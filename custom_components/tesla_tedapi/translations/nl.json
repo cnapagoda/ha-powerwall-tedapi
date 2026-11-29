@@ -27,7 +27,7 @@
         },
         "data_description": {
           "host": "Het adres van de gateway op je thuisnetwerk, bijvoorbeeld `192.168.1.50`. Je router toont het als `teslapw_…`.",
-          "gw_pwd": "Het volledige wachtwoord op de QR-sticker onder de kap van de Powerwall (Powerwall 3: achter het voorglas, linksonder). Letters zijn hoofdletters. De meeste gateways accepteren ook alleen de laatste 5 tekens; een Backup Gateway 1 heeft het volledige wachtwoord nodig.",
+          "gw_pwd": "Het volledige wachtwoord op de QR-sticker onder de kap van de Powerwall (Powerwall 3: achter het voorglas, linksonder). Letters zijn hoofdletters. De meeste gateways accepteren ook alleen de laatste 5 tekens. Vul bij een Backup Gateway 1 in plaats daarvan het Legacy-wachtwoord in dat in de Tesla One-app is ingesteld.",
           "wifi_host": "Optioneel. Vul het adres van de wifi-hotspot van de Powerwall in (meestal `192.168.91.1`) alleen als Home Assistant ook met de eigen `TeslaPW_…`-wifi van de Powerwall verbonden is; laat het anders leeg. Het wordt via dezelfde ondertekende verbinding gebruikt als het thuisnetwerkadres niet meer antwoordt, en om volg-Powerwall 3's te lezen, die de ondertekende verbinding niet via het thuisnetwerk bereikt.",
           "customer_password": "Alleen als het klant-inlogwachtwoord van de gateway is gewijzigd en niet meer overeenkomt met de sticker (bijvoorbeeld door een installateur, of op de webpagina van oudere firmware). Wordt zo gebruikt voor die aanmelding; laat leeg om het af te leiden van het gateway-wachtwoord."
         }
@@ -145,7 +145,7 @@
           "customer_password": "Klantwachtwoord (optioneel)"
         },
         "data_description": {
-          "gw_pwd": "Het volledige wachtwoord op de QR-sticker onder de kap van de Powerwall (Powerwall 3: achter het voorglas, linksonder). Letters zijn hoofdletters. De meeste gateways accepteren ook alleen de laatste 5 tekens; een Backup Gateway 1 heeft het volledige wachtwoord nodig.",
+          "gw_pwd": "Het volledige wachtwoord op de QR-sticker onder de kap van de Powerwall (Powerwall 3: achter het voorglas, linksonder). Letters zijn hoofdletters. De meeste gateways accepteren ook alleen de laatste 5 tekens. Vul bij een Backup Gateway 1 in plaats daarvan het Legacy-wachtwoord in dat in de Tesla One-app is ingesteld.",
           "customer_password": "Alleen als het klant-inlogwachtwoord van de gateway is gewijzigd en niet meer overeenkomt met de sticker (bijvoorbeeld door een installateur, of op de webpagina van oudere firmware). Wordt zo gebruikt voor die aanmelding; laat leeg om het af te leiden van het gateway-wachtwoord."
         }
       },
@@ -161,7 +161,7 @@
         },
         "data_description": {
           "host": "Het adres van de gateway op je thuisnetwerk, bijvoorbeeld `192.168.1.50`. Je router toont het als `teslapw_…`.",
-          "gw_pwd": "Het volledige wachtwoord op de QR-sticker onder de kap van de Powerwall (Powerwall 3: achter het voorglas, linksonder). Letters zijn hoofdletters. De meeste gateways accepteren ook alleen de laatste 5 tekens; een Backup Gateway 1 heeft het volledige wachtwoord nodig.",
+          "gw_pwd": "Het volledige wachtwoord op de QR-sticker onder de kap van de Powerwall (Powerwall 3: achter het voorglas, linksonder). Letters zijn hoofdletters. De meeste gateways accepteren ook alleen de laatste 5 tekens. Vul bij een Backup Gateway 1 in plaats daarvan het Legacy-wachtwoord in dat in de Tesla One-app is ingesteld.",
           "rsa_key_path": "Volledig pad naar het bestand met de private sleutel op de Home Assistant-host, bijvoorbeeld `/config/tesla_tedapi/tedapi_rsa_private.pem`. Laat leeg om de verbinding met wifi-wachtwoord te gebruiken (alleen lezen).",
           "wifi_host": "Het adres van de wifi-hotspot van de Powerwall (meestal `192.168.91.1`), gebruikt als het thuisnetwerkadres niet meer antwoordt. Laat leeg als Home Assistant de hotspot niet kan bereiken. Ook gebruikt om volg-Powerwall 3's te lezen, die de ondertekende verbinding niet via het thuisnetwerk bereikt.",
           "customer_password": "Alleen als het klant-inlogwachtwoord van de gateway is gewijzigd en niet meer overeenkomt met de sticker (bijvoorbeeld door een installateur, of op de webpagina van oudere firmware). Wordt zo gebruikt voor die aanmelding; laat leeg om het af te leiden van het gateway-wachtwoord."
@@ -213,6 +213,7 @@
       "wifi_password_refused": "De Powerwall antwoordde maar weigerde het wachtwoord. Controleer het op de QR-sticker (hoofdletters). Het wachtwoord alleen werkt alleen via de eigen wifi van de Powerwall (`192.168.91.1`), niet op zijn adres in het thuisnetwerk: gebruik daar een ondertekende verbinding.",
       "invalid_gw_pwd": "De gateway heeft dit wachtwoord geweigerd. Controleer de QR-sticker (letters zijn hoofdletters). Is het klantwachtwoord gewijzigd en kent niemand het, verbind Home Assistant dan met de wifi `TeslaPW_…` van de Powerwall en vul `192.168.91.1` in: daar kan de installatie zonder doorgaan, als verbinding met wifi-wachtwoord.",
       "invalid_customer_pwd": "De gateway heeft dit klantwachtwoord geweigerd. Laat het veld leeg om het wachtwoord van de sticker te gebruiken.",
+      "default_password_refused": "De gateway accepteert zijn standaardwachtwoord niet meer: de firmware wil een eigen klantwachtwoord. Stel er een in via de Tesla One-app (het Legacy-wachtwoord) en vul het in als klantwachtwoord, of bij een Backup Gateway 1 als gatewaywachtwoord.",
       "wifi_fallback_password_refused": "De eigen wifi van de Powerwall (het wifi-terugvaladres) antwoordde maar weigerde het gatewaywachtwoord. Controleer het op de QR-sticker (letters zijn hoofdletters). Met een klantwachtwoord wordt het gatewaywachtwoord hier gecontroleerd.",
       "password_required": "Ondertekende toegang heeft het gateway-wachtwoord nodig.",
       "invalid_rsa_key": "Dat is geen private RSA-sleutel in PEM-formaat. Upload het bestand met de private sleutel (het begint met `-----BEGIN`), niet de publieke sleutel.",

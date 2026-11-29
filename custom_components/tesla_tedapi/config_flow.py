@@ -359,6 +359,8 @@ def _store_key(hass: HomeAssistant, file_id: str, folder: str) -> str:
 def _gateway_errors(err: Exception) -> dict[str, str]:
     if isinstance(err, gateway.GatewayLocked):
         return {"base": "gateway_locked"}
+    if isinstance(err, gateway.GatewayDefaultPasswordRefused):
+        return {CONF_GW_PWD: "default_password_refused"}
     if isinstance(err, gateway.GatewayPasswordRejected):
         return {CONF_GW_PWD: "invalid_gw_pwd"}
     if isinstance(err, PasswordRequired):
@@ -374,6 +376,8 @@ def _gateway_errors(err: Exception) -> dict[str, str]:
 
 def _password_errors(err: Exception, customer_pwd: str) -> dict[str, str]:
     """A refused customer password is shown at its own field."""
+    if customer_pwd and isinstance(err, gateway.GatewayDefaultPasswordRefused):
+        return {CONF_CUSTOMER_PASSWORD: "default_password_refused"}
     if customer_pwd and isinstance(err, gateway.GatewayPasswordRejected):
         return {CONF_CUSTOMER_PASSWORD: "invalid_customer_pwd"}
     return _gateway_errors(err)
@@ -686,7 +690,10 @@ class TedapiConfigFlow(TeslaLoginMixin, config_entry_oauth2_flow.AbstractOAuth2F
             except (gateway.GatewayUnreachable, gateway.GatewayPasswordRejected) as err:
                 _LOGGER.debug("Gateway check at %s failed: %s", host, err)
                 errors = _password_errors(err, customer_pwd)
-                if isinstance(err, gateway.GatewayPasswordRejected) and not customer_pwd:
+                # A gateway that no longer takes its default password has an
+                # owner who can set one: say so rather than offer Wi-Fi only.
+                if (isinstance(err, gateway.GatewayPasswordRejected) and not customer_pwd
+                        and not isinstance(err, gateway.GatewayDefaultPasswordRefused)):
                     try:
                         din = await self.hass.async_add_executor_job(_wifi_only_din, host, gw_pwd)
                     except (gateway.GatewayUnreachable, gateway.GatewayPasswordRejected):

@@ -3,6 +3,8 @@
 ## 2.9.1
 
 - **Calibration alert** blueprint: a notification when the Powerwall asks to calibrate its battery (`CalibrationRequested`), with a button to postpone it by the hours you choose and one to let it run, then whether the Powerwall took the postponement. Optionally also a notification when it reports it's calibrating (`BatteryCalibration`). Needs the Companion app for the buttons, and a signed connection and firmware that allows it to postpone ([Automations](docs/automations.md#blueprints); #42, thanks [@BJReplay](https://github.com/BJReplay) for the idea and the first version).
+- Setup: when the gateway refuses its default password (`default password not supported`, seen on Powerwall 2 gateways since firmware 24.36), setup now says so and asks for a customer password set in the Tesla One app, rather than "The gateway refused this password". Also in reauthentication and Reconfigure.
+- Docs and the setup hint: a Backup Gateway 1 usually logs in with the Legacy password set in the Tesla One app, not the sticker password; they said the whole sticker password (thanks [@BJReplay](https://github.com/BJReplay)).
 
 ## 2.9.0
 

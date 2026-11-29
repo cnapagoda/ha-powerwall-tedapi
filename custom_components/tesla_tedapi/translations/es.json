@@ -27,7 +27,7 @@
         },
         "data_description": {
           "host": "La dirección de la pasarela en tu red doméstica, por ejemplo `192.168.1.50`. Tu router la muestra como `teslapw_…`.",
-          "gw_pwd": "La contraseña completa de la pegatina QR dentro de la tapa de la Powerwall (Powerwall 3: detrás del cristal frontal, abajo a la izquierda). Las letras van en mayúsculas. La mayoría de los gateways también aceptan solo sus últimos 5 caracteres; un Backup Gateway 1 necesita la contraseña completa.",
+          "gw_pwd": "La contraseña completa de la pegatina QR dentro de la tapa de la Powerwall (Powerwall 3: detrás del cristal frontal, abajo a la izquierda). Las letras van en mayúsculas. La mayoría de los gateways también aceptan solo sus últimos 5 caracteres. En un Backup Gateway 1, introduce en su lugar la contraseña Legacy configurada en la app Tesla One.",
           "wifi_host": "Opcional. Escribe la dirección del punto de acceso Wi-Fi de la Powerwall (normalmente `192.168.91.1`) solo si Home Assistant también está conectado a la red `TeslaPW_…` de la Powerwall; si no, déjalo vacío. Se usa con la misma conexión firmada cuando la dirección de la red doméstica deja de responder, y para leer los Powerwall 3 seguidores, que la conexión firmada no alcanza por la red de casa.",
           "customer_password": "Solo si la contraseña de inicio de sesión de cliente de la pasarela se cambió y ya no coincide con la etiqueta (por ejemplo, el instalador o en la página web de un firmware antiguo). Se usa tal cual para ese inicio de sesión; déjala vacía para obtenerla de la contraseña de la pasarela."
         }
@@ -145,7 +145,7 @@
           "customer_password": "Contraseña de cliente (opcional)"
         },
         "data_description": {
-          "gw_pwd": "La contraseña completa de la pegatina QR dentro de la tapa de la Powerwall (Powerwall 3: detrás del cristal frontal, abajo a la izquierda). Las letras van en mayúsculas. La mayoría de los gateways también aceptan solo sus últimos 5 caracteres; un Backup Gateway 1 necesita la contraseña completa.",
+          "gw_pwd": "La contraseña completa de la pegatina QR dentro de la tapa de la Powerwall (Powerwall 3: detrás del cristal frontal, abajo a la izquierda). Las letras van en mayúsculas. La mayoría de los gateways también aceptan solo sus últimos 5 caracteres. En un Backup Gateway 1, introduce en su lugar la contraseña Legacy configurada en la app Tesla One.",
           "customer_password": "Solo si la contraseña de inicio de sesión de cliente de la pasarela se cambió y ya no coincide con la etiqueta (por ejemplo, el instalador o en la página web de un firmware antiguo). Se usa tal cual para ese inicio de sesión; déjala vacía para obtenerla de la contraseña de la pasarela."
         }
       },
@@ -161,7 +161,7 @@
         },
         "data_description": {
           "host": "La dirección de la pasarela en tu red doméstica, por ejemplo `192.168.1.50`. Tu router la muestra como `teslapw_…`.",
-          "gw_pwd": "La contraseña completa de la pegatina QR dentro de la tapa de la Powerwall (Powerwall 3: detrás del cristal frontal, abajo a la izquierda). Las letras van en mayúsculas. La mayoría de los gateways también aceptan solo sus últimos 5 caracteres; un Backup Gateway 1 necesita la contraseña completa.",
+          "gw_pwd": "La contraseña completa de la pegatina QR dentro de la tapa de la Powerwall (Powerwall 3: detrás del cristal frontal, abajo a la izquierda). Las letras van en mayúsculas. La mayoría de los gateways también aceptan solo sus últimos 5 caracteres. En un Backup Gateway 1, introduce en su lugar la contraseña Legacy configurada en la app Tesla One.",
           "rsa_key_path": "Ruta completa al archivo de clave privada en el equipo de Home Assistant, por ejemplo `/config/tesla_tedapi/tedapi_rsa_private.pem`. Déjalo vacío para usar la conexión con contraseña Wi-Fi (solo lectura).",
           "wifi_host": "La dirección del punto de acceso Wi-Fi de la Powerwall (normalmente `192.168.91.1`), usada cuando la dirección de la red doméstica deja de responder. Déjalo vacío si Home Assistant no puede llegar al punto de acceso. También se usa para leer los Powerwall 3 seguidores, que la conexión firmada no alcanza por la red de casa.",
           "customer_password": "Solo si la contraseña de inicio de sesión de cliente de la pasarela se cambió y ya no coincide con la etiqueta (por ejemplo, el instalador o en la página web de un firmware antiguo). Se usa tal cual para ese inicio de sesión; déjala vacía para obtenerla de la contraseña de la pasarela."
@@ -213,6 +213,7 @@
       "wifi_password_refused": "El Powerwall respondió pero rechazó la contraseña. Compruébala en la etiqueta QR (las letras van en mayúsculas). La contraseña sola solo funciona a través de la Wi-Fi propia del Powerwall (`192.168.91.1`), no en su dirección de la red doméstica: allí, usa una conexión firmada.",
       "invalid_gw_pwd": "La pasarela rechazó esta contraseña. Revisa la etiqueta QR (las letras son mayúsculas). Si se cambió la contraseña de cliente y nadie la conoce, conecta Home Assistant a la Wi-Fi `TeslaPW_…` del Powerwall e introduce `192.168.91.1`: allí la configuración puede continuar sin ella, como conexión con contraseña Wi-Fi.",
       "invalid_customer_pwd": "La pasarela rechazó esta contraseña de cliente. Deja el campo vacío para usar la contraseña de la etiqueta.",
+      "default_password_refused": "La pasarela ya no acepta su contraseña predeterminada: su firmware exige una contraseña de cliente propia. Configura una en la app Tesla One (la contraseña Legacy) e introdúcela como contraseña de cliente, o como contraseña del gateway en un Backup Gateway 1.",
       "wifi_fallback_password_refused": "La Wi-Fi propia del Powerwall (la dirección Wi-Fi de respaldo) respondió pero rechazó la contraseña del gateway. Compruébala en la etiqueta QR (las letras van en mayúsculas). Con una contraseña de cliente configurada, la contraseña del gateway se comprueba aquí.",
       "password_required": "El acceso firmado necesita la contraseña de la pasarela.",
       "invalid_rsa_key": "Eso no es una clave privada RSA en formato PEM. Sube el archivo de clave privada (empieza por `-----BEGIN`), no la clave pública.",

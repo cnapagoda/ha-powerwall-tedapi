@@ -398,6 +398,9 @@ def fake_gateway():
     FakeGateway.customer = ""
     FakeGateway.part_number = None
     FakeGateway.locked = False
+    # Firmware that no longer takes the default customer password (the last
+    # 5 characters): it says "default password not supported" (2.9.1).
+    FakeGateway.default_refused = False
     FakeGateway.logins: list[str] = []
     # The Powerwall's own Wi-Fi (gateway.check_wifi_password): None = no
     # answer there (Home Assistant isn't on it), else the password it takes.
@@ -411,6 +414,8 @@ def fake_gateway():
             raise gateway.GatewayLocked("too many login attempts")
         sent = gateway.customer_password(gw_pwd, full)
         FakeGateway.logins.append(sent)
+        if FakeGateway.default_refused and sent == gateway.customer_password(FakeGateway.password):
+            raise gateway.GatewayDefaultPasswordRefused("HTTP 401, default password not supported")
         expected = FakeGateway.customer or gateway.customer_password(
             FakeGateway.password, FakeGateway.gateway1 or FakeGateway.full_only)
         if sent != expected:
