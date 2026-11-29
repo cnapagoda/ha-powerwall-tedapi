@@ -36,7 +36,9 @@ blueprint:
         text:
     delay_hours:
       name: Postpone by
-      description: The Tesla app offers 1 to 3 days.
+      description: >-
+        The Tesla app offers 1 to 3 days on a Powerwall 3; on a Powerwall 2 it
+        offered only 1 day for a calibration already running.
       default: 24
       selector:
         number:

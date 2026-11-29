@@ -268,7 +268,7 @@ A gateway that keeps dropping off usually has a weak link to the home network: s
 |---|---|---|
 | Powerwall Alerts | | `sensor.powerwall_tedapi_alerts`. |
 | Notify action | `notify.notify` | Your phone's Companion app action, for example `notify.mobile_app_your_phone`. Other notify actions don't show the buttons. |
-| Postpone by | 24 h | 1–168. The Tesla app offers 1 to 3 days. |
+| Postpone by | 24 h | 1–168. The Tesla app offers 1 to 3 days on a Powerwall 3; on a Powerwall 2 it offered only 1 day for a calibration already running. |
 | Wait for an answer | 1 hour | How long the buttons work. |
 | Also when it's calibrating | On | When the Powerwall reports `BatteryCalibration`. Not every firmware does. |
 
