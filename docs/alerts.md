@@ -71,7 +71,7 @@ More cards in [Dashboards](dashboards.md).
 | `SelfConsumptionReservedLimit` | status | At backup reserve | Battery is at the backup reserve |
 | `RampRateLimited` | status | Power ramp limited | How fast the power may change is being limited (seen often while charging) |
 | `PCH_a054_pwsDisabledMpptEnableLine` | status | Built-in solar inputs off | The Powerwall's built-in solar inputs (MPPT) are off, normal when solar uses a separate inverter |
-| `BMS_a045_SW_SOC_Change` | status | Charge level recalibrated | Battery recalibrated its state of charge (seen on a Powerwall 3 as a calibration ended) |
+| `BMS_a045_SW_SOC_Change` | status | Charge level recalibrated | Battery recalibrated its state of charge (seen on a Powerwall 3 as a calibration ended; turns **Battery calibrating** off) |
 | `BatteryCalibration` | status | Battery calibrating | Battery is calibrating its charge level (also **Battery calibrating**) |
 | `CalibrationRequested` | status | Calibration requested | A battery calibration has started, or one postponed in the Tesla app is waiting: it may run the battery almost empty, exporting whatever the settings, then charge it to full (also **Battery calibrating**) |
 | `RealPowerConfigLimited` | status | Power limited by settings | Power is held below a configured limit |
@@ -83,7 +83,7 @@ More cards in [Dashboards](dashboards.md).
 | `EVSEMIA` | notice | EV charger not responding | The gateway can't reach an EV charger (Wall Connector) |
 | `UserEVSEMIA` | notice | EV charger not responding (user alert) | The gateway can't reach an EV charger (Wall Connector), user-facing alert |
 | `EVSENotChargingWhenAllowed` | notice | EV charger not charging | An EV charger (Wall Connector) is not charging although it is allowed to |
-| `BMS_a023_SW_Assertion` | notice | Battery software error | Battery management software reported an internal error |
+| `BMS_a023_SW_Assertion` | notice | Battery software error | Battery management software reported an internal error (seen on a Powerwall 3 as a calibration ended; turns **Battery calibrating** off) |
 | `PWS_a082_PowerLimits` | notice | Power held at a limit | The Powerwall held its power at a limit for a moment (seen while exporting at the site's export limit) |
 | `HighControlLoopJitter` | notice | Control timing irregular | The gateway's control timing was briefly irregular (seen during full-power export) |
 | `BMS_a083_Nvram_Filecache` | notice | Battery data cache problem | Battery management reported a problem with its stored-data cache (seen after a firmware update) |

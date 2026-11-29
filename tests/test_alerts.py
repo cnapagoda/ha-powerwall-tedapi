@@ -18,6 +18,7 @@ from custom_components.tesla_tedapi.alerts import (
     level,
     summary,
 )
+from custom_components.tesla_tedapi.binary_sensor import calibrating
 from custom_components.tesla_tedapi.const import DOMAIN
 
 from .conftest import DIN
@@ -217,7 +218,30 @@ async def test_battery_calibrating_sensor(hass: HomeAssistant, fake_powerwall) -
     await entry.runtime_data.coordinator.async_refresh()
     await hass.async_block_till_done()
     assert hass.states.get(calibrating).state == "on"
+    # Still listed after the calibration ended, with an end alert: off.
+    fake_powerwall.alert_list = ["SystemConnectedToGrid", "CalibrationRequested", "BMS_a045_SW_SOC_Change"]
+    await entry.runtime_data.coordinator.async_refresh()
+    await hass.async_block_till_done()
+    assert hass.states.get(calibrating).state == "off"
     fake_powerwall.alert_list = ["SystemConnectedToGrid", "BMS_a045_SW_SOC_Change"]
     await entry.runtime_data.coordinator.async_refresh()
     await hass.async_block_till_done()
     assert hass.states.get(calibrating).state == "off"
+
+
+def _row(alert: str, since: str) -> dict:
+    return {"alert": alert, "since": since}
+
+
+def test_calibrating_ends_at_an_end_alert_raised_after_the_request() -> None:
+    req = _row("CalibrationRequested", "2026-11-29T02:57:47+00:00")
+    assert calibrating([req])
+    assert calibrating([_row("BatteryCalibration", "2026-11-29T03:00:00+00:00")])
+    assert not calibrating([])
+    # Ended: an end alert raised with or after the request.
+    assert not calibrating([req, _row("BMS_a045_SW_SOC_Change", "2026-11-29T08:44:43+00:00")])
+    assert not calibrating([req, _row("BMS_a023_SW_Assertion", "2026-11-29T02:57:47+00:00")])
+    # An end alert left over from before the request doesn't end the new one.
+    assert calibrating([_row("BMS_a023_SW_Assertion", "2026-11-27T14:05:00+00:00"), req])
+    # A time that can't be read: assume the calibration ended.
+    assert not calibrating([req, _row("BMS_a023_SW_Assertion", "")])
