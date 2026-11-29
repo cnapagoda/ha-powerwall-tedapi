@@ -1,8 +1,9 @@
 blueprint:
   name: Powerwall - calibration alert
   description: >-
-    Send a notification when the Powerwall asks to calibrate its battery
-    (`CalibrationRequested` in **Alerts**), with a button to postpone it and
+    Send a notification when the Powerwall starts calibrating its battery
+    (`CalibrationRequested` in **Alerts**; on a Powerwall 3 it appears as the
+    calibration starts, not ahead of it), with a button to postpone it and
     one to let it run. A calibration may run the battery almost empty,
     exporting whatever the settings, then charge it to full. The buttons need
     the Home Assistant Companion app: choose its notify action. Postponing
@@ -107,11 +108,12 @@ actions:
     default:
       - action: "{{ notify_action }}"
         data:
-          title: Powerwall calibration requested
+          title: Powerwall calibration started
           message: >-
-            The Powerwall wants to calibrate its battery. It may run the
-            battery almost empty, exporting whatever the settings, then
-            charge it to full. Postpone it by {{ delay_hours | int }} h?
+            The Powerwall has started, or is about to start, calibrating its
+            battery. It may run the battery almost empty, exporting whatever
+            the settings, then charge it to full. Postpone it by
+            {{ delay_hours | int }} h?
           data:
             tag: "tedapi_calibration_{{ context.id }}"
             actions:

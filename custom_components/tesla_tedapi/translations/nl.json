@@ -1517,7 +1517,7 @@
         "pws_a044_hvprsdfault": "Storing in de snelle uitschakeling van de batterij",
         "pws_a045_battvrationality": "Batterijspanning is onwaarschijnlijk",
         "batterycalibration": "De batterij kalibreert haar laadniveau",
-        "calibrationrequested": "De Powerwall heeft gevraagd haar laadniveau te kalibreren: ze kan de batterij bijna leeg laten lopen, met teruglevering ongeacht de instellingen, en daarna volledig laden (gezien voor en tijdens een kalibratie)",
+        "calibrationrequested": "Een batterijkalibratie is begonnen, of een in de Tesla-app uitgestelde kalibratie wacht: ze kan de batterij bijna leeg laten lopen, met teruglevering ongeacht de instellingen, en daarna volledig laden",
         "realpowerconfiglimited": "Het vermogen blijft onder een ingestelde limiet",
         "batterycomms": "De gateway kan niet communiceren met een batterij",
         "gridcodeswrite": "De gateway schrijft zijn netcode-instellingen",

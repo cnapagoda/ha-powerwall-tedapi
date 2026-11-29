@@ -1517,7 +1517,7 @@
         "pws_a044_hvprsdfault": "Usterka szybkiego wyłączenia baterii",
         "pws_a045_battvrationality": "Odczyt napięcia baterii jest nieprawdopodobny",
         "batterycalibration": "Bateria kalibruje poziom naładowania",
-        "calibrationrequested": "Powerwall poprosił o kalibrację poziomu naładowania: może prawie całkowicie rozładować baterię, oddając energię do sieci niezależnie od ustawień, a potem naładować ją do pełna (widziane przed kalibracją i w jej trakcie)",
+        "calibrationrequested": "Rozpoczęła się kalibracja baterii albo czeka kalibracja odłożona w aplikacji Tesla: może prawie całkowicie rozładować baterię, oddając energię do sieci niezależnie od ustawień, a potem naładować ją do pełna",
         "realpowerconfiglimited": "Moc jest utrzymywana poniżej skonfigurowanego limitu",
         "batterycomms": "Bramka nie może komunikować się z baterią",
         "gridcodeswrite": "Bramka zapisuje ustawienia kodu sieci",

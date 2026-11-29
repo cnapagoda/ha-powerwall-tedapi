@@ -107,9 +107,15 @@ class AlertProblemSensor(TedapiEntity, BinarySensorEntity):
         }
 
 
+# Either code means a calibration: a Powerwall 3 (26.34.3) never reports
+# BatteryCalibration, and lists CalibrationRequested from the moment the
+# calibration starts (also while one postponed in the Tesla app waits).
+CALIBRATION_ALERTS = ("BatteryCalibration", "CalibrationRequested")
+
+
 class BatteryCalibratingSensor(TedapiEntity, BinarySensorEntity):
-    """On while the gateway reports the BatteryCalibration alert: the
-    Powerwall is calibrating its charge level."""
+    """On while the gateway reports a calibration alert: the Powerwall is
+    calibrating its charge level, or a postponed calibration waits."""
 
     _attr_translation_key = "battery_calibrating"
     _attr_device_class = BinarySensorDeviceClass.RUNNING
@@ -123,7 +129,8 @@ class BatteryCalibratingSensor(TedapiEntity, BinarySensorEntity):
 
     @property
     def is_on(self) -> bool:
-        return "BatteryCalibration" in (self.data.get("alerts") or [])
+        alerts = self.data.get("alerts") or []
+        return any(code in alerts for code in CALIBRATION_ALERTS)
 
 
 class DispatchActiveSensor(TedapiEntity, BinarySensorEntity):

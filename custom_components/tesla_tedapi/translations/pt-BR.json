@@ -1517,7 +1517,7 @@
         "pws_a044_hvprsdfault": "Falha do desligamento rápido da bateria",
         "pws_a045_battvrationality": "A leitura de tensão da bateria é implausível",
         "batterycalibration": "A bateria está calibrando o nível de carga",
-        "calibrationrequested": "O Powerwall pediu para calibrar o nível de carga: pode esvaziar quase toda a bateria, exportando independentemente das configurações, e depois carregá-la por completo (visto antes e durante uma calibração)",
+        "calibrationrequested": "Uma calibração da bateria começou, ou uma adiada no app da Tesla está aguardando: pode esvaziar quase toda a bateria, exportando independentemente das configurações, e depois carregá-la por completo",
         "realpowerconfiglimited": "A potência é mantida abaixo de um limite configurado",
         "batterycomms": "O gateway não consegue se comunicar com uma bateria",
         "gridcodeswrite": "O gateway está gravando as configurações de código de rede",

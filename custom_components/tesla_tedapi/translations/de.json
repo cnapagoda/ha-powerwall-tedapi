@@ -1517,7 +1517,7 @@
         "pws_a044_hvprsdfault": "Störung der Schnellabschaltung der Batterie",
         "pws_a045_battvrationality": "Batteriespannung ist unplausibel",
         "batterycalibration": "Die Batterie kalibriert ihren Ladestand",
-        "calibrationrequested": "Die Powerwall hat eine Kalibrierung ihres Ladestands angefordert: Sie kann die Batterie fast leeren, mit Einspeisung unabhängig von den Einstellungen, und dann voll laden (vor und während einer Kalibrierung beobachtet)",
+        "calibrationrequested": "Eine Batteriekalibrierung hat begonnen, oder eine in der Tesla-App verschobene wartet: Sie kann die Batterie fast leeren, mit Einspeisung unabhängig von den Einstellungen, und sie dann voll laden",
         "realpowerconfiglimited": "Die Leistung wird unter einer eingestellten Grenze gehalten",
         "batterycomms": "Das Gateway kann nicht mit einer Batterie kommunizieren",
         "gridcodeswrite": "Das Gateway schreibt seine Netzcode-Einstellungen",

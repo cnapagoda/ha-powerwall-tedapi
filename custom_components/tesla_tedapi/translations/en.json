@@ -1517,7 +1517,7 @@
         "pws_a044_hvprsdfault": "Battery rapid-shutdown fault",
         "pws_a045_battvrationality": "Battery voltage reading is implausible",
         "batterycalibration": "Battery is calibrating its charge level",
-        "calibrationrequested": "The Powerwall has asked to calibrate its charge level: it may run the battery almost empty, exporting whatever the settings, then charge it to full (seen before and during a calibration)",
+        "calibrationrequested": "A battery calibration has started, or one postponed in the Tesla app is waiting: it may run the battery almost empty, exporting whatever the settings, then charge it to full",
         "realpowerconfiglimited": "Power is held below a configured limit",
         "batterycomms": "The gateway can't communicate with a battery",
         "gridcodeswrite": "The gateway is writing its grid-code settings",

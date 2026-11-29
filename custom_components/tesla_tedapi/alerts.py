@@ -53,13 +53,15 @@ CATALOGUE: dict[str, tuple[str, str]] = {
     ),
     "BMS_a045_SW_SOC_Change": (SEVERITY_STATUS, "Battery recalibrated its state of charge"),
     "BatteryCalibration": (SEVERITY_STATUS, "Battery is calibrating its charge level"),
-    # Raised all day before a calibration on a Powerwall 3 (26.34.3) and while
-    # it ran; BatteryCalibration was never reported. The calibration exported
-    # at full power whatever the operation mode and export settings.
+    # On two Powerwall 3 sites (26.34.3) raised in the same reading as the
+    # calibration's discharge started, and listed while it ran and while a
+    # calibration postponed in the Tesla app waited; BatteryCalibration was
+    # never reported. The calibration exported at full power whatever the
+    # operation mode and export settings (#42).
     "CalibrationRequested": (
         SEVERITY_STATUS,
-        "The Powerwall has asked to calibrate its charge level: it may run the battery almost empty, "
-        "exporting whatever the settings, then charge it to full (seen before and during a calibration)",
+        "A battery calibration has started, or one postponed in the Tesla app is waiting: it may run the "
+        "battery almost empty, exporting whatever the settings, then charge it to full",
     ),
     "RealPowerConfigLimited": (SEVERITY_STATUS, "Power is held below a configured limit"),
     "GridCodesWrite": (SEVERITY_STATUS, "The gateway is writing its grid-code settings"),

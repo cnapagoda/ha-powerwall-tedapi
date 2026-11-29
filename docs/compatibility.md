@@ -40,6 +40,7 @@ This integration uses interfaces Tesla doesn't document, so what works depends o
 | Site import and export limits | ✅ read on 26.34.3; setting a limit not yet tested | ❓ reports welcome |
 | Registered keys (list, remove) | ✅ on 26.34.3 | ❓ reports welcome |
 | Battery calibration delay | ❌ not supported on 26.34.3 | ❓ reports welcome |
+| Battery calibrating | ✅ on 26.34.3, from `CalibrationRequested` | ❓ reports welcome |
 | Dropped-settings restore | ✅ seen and restored on firmware 26.x | ❓ |
 | On-grid solar curtailment (experimental) | ❓ not tested on a real Powerwall | ❓ |
 

@@ -157,8 +157,8 @@ def test_calibration_comms_and_power_limit_alerts() -> None:
 def test_calibration_requested_is_a_status() -> None:
     severity, text = describe("CalibrationRequested")
     assert severity == SEVERITY_STATUS
-    assert "calibrate" in text
-    # Listed for hours before a calibration: it must not raise the level.
+    assert "calibration has started" in text
+    # Listed while a calibration runs or waits: it must not raise the level.
     assert level(["SystemConnectedToGrid", "CalibrationRequested"]) == "ok"
     assert summary(["CalibrationRequested"]) == "Calibration requested"
 
@@ -212,3 +212,12 @@ async def test_battery_calibrating_sensor(hass: HomeAssistant, fake_powerwall) -
     await hass.async_block_till_done()
     assert hass.states.get(calibrating).state == "on"
     assert hass.states.get(_eid(hass, "sensor", "alert_level")).state == "ok"
+    # A Powerwall 3 lists only CalibrationRequested while it calibrates.
+    fake_powerwall.alert_list = ["SystemConnectedToGrid", "CalibrationRequested"]
+    await entry.runtime_data.coordinator.async_refresh()
+    await hass.async_block_till_done()
+    assert hass.states.get(calibrating).state == "on"
+    fake_powerwall.alert_list = ["SystemConnectedToGrid", "BMS_a045_SW_SOC_Change"]
+    await entry.runtime_data.coordinator.async_refresh()
+    await hass.async_block_till_done()
+    assert hass.states.get(calibrating).state == "off"

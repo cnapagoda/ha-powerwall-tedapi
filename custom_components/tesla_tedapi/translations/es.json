@@ -1517,7 +1517,7 @@
         "pws_a044_hvprsdfault": "Fallo del apagado rápido de la batería",
         "pws_a045_battvrationality": "La lectura de tensión de la batería es inverosímil",
         "batterycalibration": "La batería está calibrando su nivel de carga",
-        "calibrationrequested": "La Powerwall ha pedido calibrar su nivel de carga: puede vaciar casi la batería, exportando sea cual sea la configuración, y luego cargarla por completo (visto antes y durante una calibración)",
+        "calibrationrequested": "Ha empezado una calibración de la batería, o espera una aplazada en la app de Tesla: puede vaciar casi la batería, exportando sea cual sea la configuración, y luego cargarla por completo",
         "realpowerconfiglimited": "La potencia se mantiene por debajo de un límite configurado",
         "batterycomms": "La pasarela no puede comunicarse con una batería",
         "gridcodeswrite": "La puerta de enlace está escribiendo su configuración de código de red",
