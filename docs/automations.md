@@ -34,6 +34,7 @@ The price blueprints work with any price sensor (Amber, Octopus, Nord Pool, Tibb
 | **Run a load on surplus solar** | Turns a load on while the battery is nearly full and the house still exports, and off when the house imports or the battery falls below a level. | [![Import](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fcnapagoda%2Fha-powerwall-tedapi%2Fblob%2Fv2.8.0%2Fblueprints%2Fautomation%2Ftesla_tedapi%2Fsolar_surplus_load.yaml) |
 | **Problem alert** | A notification when the **Problem** sensor turns on, with what the Powerwall reports, and when it clears. | [![Import](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fcnapagoda%2Fha-powerwall-tedapi%2Fblob%2Fv2.8.0%2Fblueprints%2Fautomation%2Ftesla_tedapi%2Fproblem_alert.yaml) |
 | **Connection alert** | A notification when Home Assistant hasn't reached the gateway for a while, or the gateway has lost its home-network internet and runs on cellular, and when it's back. | [![Import](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fcnapagoda%2Fha-powerwall-tedapi%2Fblob%2Fv2.8.3%2Fblueprints%2Fautomation%2Ftesla_tedapi%2Fconnection_alert.yaml) |
+| **Calibration alert** | A notification when the Powerwall asks to calibrate its battery, with a button to postpone it (where the firmware allows) and one to let it run. Needs the Companion app for the buttons and a signed connection to postpone. | [![Import](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fcnapagoda%2Fha-powerwall-tedapi%2Fblob%2Fv2.9.1%2Fblueprints%2Fautomation%2Ftesla_tedapi%2Fcalibration_alert.yaml) |
 
 ⚠️ These use battery dispatch: see [Safety](safety.md) about the warranty.
 
@@ -257,6 +258,21 @@ It doesn't change the Powerwall. A stop condition also turns off a load you swit
 | Also when the connection is back | On | Sent only after an alert, and not if Home Assistant restarted in between. |
 
 A gateway that keeps dropping off usually has a weak link to the home network: see [Troubleshooting](troubleshooting.md).
+
+</details>
+
+<details>
+<summary><b>Calibration alert</b></summary>
+
+| Input | Default | |
+|---|---|---|
+| Powerwall Alerts | | `sensor.powerwall_tedapi_alerts`. |
+| Notify action | `notify.notify` | Your phone's Companion app action, for example `notify.mobile_app_your_phone`. Other notify actions don't show the buttons. |
+| Postpone by | 24 h | 1–168. The Tesla app offers 1 to 3 days. |
+| Wait for an answer | 1 hour | How long the buttons work. |
+| Also when it's calibrating | On | When the Powerwall reports `BatteryCalibration`. Not every firmware does. |
+
+**Postpone** calls [`delay_battery_calibration`](actions.md#tesla_tedapidelay_battery_calibration), and a last notification says whether the Powerwall took it, with the postponements left where the firmware reports them. Some firmware can't postpone a calibration (a Powerwall 3 on 26.34.3 can't). The request may stay listed while it's postponed, so you aren't asked again before the postponed calibration starts. A request already listed before a restart, or before the gateway was unreachable, isn't announced again.
 
 </details>
 

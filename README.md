@@ -97,7 +97,7 @@ Which sign-in to use: see [Setup](https://github.com/cnapagoda/ha-powerwall-teda
 - [pypowerwall](https://github.com/jasonacox/pypowerwall) by Jason Cox and contributors: TEDAPI, v1r signing, dispatch and Tesla login.
 - [aiopytedapi](https://github.com/cnapagoda/aiopytedapi): async TEDAPI client for the network status, site limits, calibration delay and registered keys. Its wire schema comes from pypowerwall.
 - [Tesla-API](https://github.com/Matthew1471/Tesla-API) research by Matthew1471 into the gateway's battery dispatch fields.
-- [BJReplay](https://github.com/BJReplay) for testing on a Powerwall 2 with a Backup Gateway 1: setup, readings, settings, battery dispatch, max backup and going off-grid over the signed connection.
+- [BJReplay](https://github.com/BJReplay) for testing on a Powerwall 2 with a Backup Gateway 1: setup, readings, settings, battery dispatch, max backup and going off-grid over the signed connection, and for the calibration alert blueprint idea.
 
 ## Contributing
 

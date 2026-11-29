@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.9.1
+
+- **Calibration alert** blueprint: a notification when the Powerwall asks to calibrate its battery (`CalibrationRequested`), with a button to postpone it by the hours you choose and one to let it run, then whether the Powerwall took the postponement. Optionally also a notification when it reports it's calibrating (`BatteryCalibration`). Needs the Companion app for the buttons, and a signed connection and firmware that allows it to postpone ([Automations](docs/automations.md#blueprints); #42, thanks [@BJReplay](https://github.com/BJReplay) for the idea and the first version).
+
 ## 2.9.0
 
 - **MQTT publishing (optional, off by default):** **Configure → MQTT** publishes the readings, settings, status and events through Home Assistant's MQTT integration, for tools outside Home Assistant ([MQTT](docs/mqtt.md)). Nothing in the topics or messages identifies the Powerwall. Without the MQTT integration, a repair says so and everything else keeps working.
