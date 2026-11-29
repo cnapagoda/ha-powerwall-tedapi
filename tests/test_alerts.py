@@ -1,7 +1,7 @@
 """Alert tracking, problem sensor, events and repairs."""
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 from unittest.mock import patch
 
 from homeassistant.core import HomeAssistant
@@ -14,11 +14,12 @@ from custom_components.tesla_tedapi.alerts import (
     SEVERITY_NOTICE,
     SEVERITY_STATUS,
     AlertTracker,
+    CalibrationTracker,
+    calibrating,
     describe,
     level,
     summary,
 )
-from custom_components.tesla_tedapi.binary_sensor import calibrating
 from custom_components.tesla_tedapi.const import DOMAIN
 
 from .conftest import DIN
@@ -223,10 +224,14 @@ async def test_battery_calibrating_sensor(hass: HomeAssistant, fake_powerwall) -
     await entry.runtime_data.coordinator.async_refresh()
     await hass.async_block_till_done()
     assert hass.states.get(calibrating).state == "off"
+    attrs = hass.states.get(calibrating).attributes
+    assert attrs["last_end"] == "recalibrated" and attrs["last_ended"] and attrs["started"] is None
     fake_powerwall.alert_list = ["SystemConnectedToGrid", "BMS_a045_SW_SOC_Change"]
     await entry.runtime_data.coordinator.async_refresh()
     await hass.async_block_till_done()
     assert hass.states.get(calibrating).state == "off"
+    saved = entry.runtime_data.coordinator._state_to_save()["calibration"]
+    assert saved["last_end"] == "recalibrated"
 
 
 def _row(alert: str, since: str) -> dict:
@@ -245,3 +250,34 @@ def test_calibrating_ends_at_an_end_alert_raised_after_the_request() -> None:
     assert calibrating([_row("BMS_a023_SW_Assertion", "2026-11-27T14:05:00+00:00"), req])
     # A time that can't be read: assume the calibration ended.
     assert not calibrating([req, _row("BMS_a023_SW_Assertion", "")])
+
+
+def _t(text: str):
+    return datetime.fromisoformat(text)
+
+
+def test_calibration_tracker_says_how_it_ended() -> None:
+    t = CalibrationTracker()
+    req = _row("CalibrationRequested", "2026-11-27T07:12:44+00:00")
+    old_error = _row("BMS_a023_SW_Assertion", "2026-11-20T00:00:00+00:00")
+    t.update([old_error], _t("2026-11-27T07:00:00+00:00"))
+    assert t.attributes() == {"started": None, "last_ended": None, "last_end": None}
+    t.update([old_error, req], _t("2026-11-27T07:12:44+00:00"))
+    assert t.attributes()["started"] == "2026-11-27T07:12:44+00:00"
+    # Ours: the request cleared in the reading the batteries raised BMS_a023.
+    t.update([_row("BMS_a023_SW_Assertion", "2026-11-27T14:05:00+00:00")], _t("2026-11-27T14:05:00+00:00"))
+    assert t.attributes() == {"started": None, "last_ended": "2026-11-27T14:05:00+00:00",
+                              "last_end": "software_error"}
+    # An end alert left over from before the calibration: just "cleared".
+    t.update([old_error, req], _t("2026-11-28T01:00:00+00:00"))
+    t.update([old_error], _t("2026-11-28T02:00:00+00:00"))
+    assert t.last_end == "cleared"
+    # Saved and restored; rubbish is dropped.
+    again = CalibrationTracker()
+    again.restore(t.as_dict())
+    assert again.attributes() == t.attributes()
+    again.restore({"started": "not a time", "last_ended": "2026-11-28T02:00:00", "last_end": "exploded"})
+    assert again.attributes() == {"started": None, "last_ended": None, "last_end": None}
+    # A request whose time can't be read starts now.
+    t.update([{"alert": "CalibrationRequested", "since": None}], _t("2026-11-29T00:00:00+00:00"))
+    assert t.attributes()["started"] == "2026-11-29T00:00:00+00:00"

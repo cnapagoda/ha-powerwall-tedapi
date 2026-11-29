@@ -436,7 +436,23 @@
         "name": "Problema"
       },
       "battery_calibrating": {
-        "name": "Batería calibrando"
+        "name": "Batería calibrando",
+        "state_attributes": {
+          "started": {
+            "name": "Empezó"
+          },
+          "last_ended": {
+            "name": "Última vez terminada"
+          },
+          "last_end": {
+            "name": "Último final",
+            "state": {
+              "recalibrated": "Nivel de carga recalibrado",
+              "software_error": "Error de software de la batería",
+              "cleared": "Alerta borrada"
+            }
+          }
+        }
       },
       "backup_event": {
         "name": "Evento de respaldo"

@@ -6,9 +6,8 @@ from typing import Any
 from homeassistant.components.binary_sensor import BinarySensorDeviceClass, BinarySensorEntity
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.util import dt as dt_util
 
-from .alerts import describe
+from .alerts import calibrating, describe
 from .coordinator import TedapiConfigEntry, TedapiCoordinator
 from .dispatch import DispatchSession
 from .entity import AddConfigEntryEntitiesCallback, TedapiCloudEntity, TedapiEntity, add_when_reported
@@ -108,29 +107,6 @@ class AlertProblemSensor(TedapiEntity, BinarySensorEntity):
         }
 
 
-# A Powerwall 3 (26.34.3) never reports BatteryCalibration. It lists
-# CalibrationRequested from the moment the calibration starts (also while one
-# postponed in the Tesla app waits), and can keep listing it after the
-# calibration has ended: one of these alerts appeared as it ended (#42).
-CALIBRATION_ENDED = ("BMS_a045_SW_SOC_Change", "BMS_a023_SW_Assertion")
-
-
-def calibrating(details: list[dict[str, Any]]) -> bool:
-    """BatteryCalibration listed, or CalibrationRequested listed with no end
-    alert raised since the request (an older one doesn't count: BMS_a023
-    stayed listed for days)."""
-    since = {d.get("alert"): dt_util.parse_datetime(str(d.get("since") or "")) for d in details}
-    if "BatteryCalibration" in since:
-        return True
-    if "CalibrationRequested" not in since:
-        return False
-    requested = since["CalibrationRequested"]
-    return not any(
-        code in since and (requested is None or since[code] is None or since[code] >= requested)
-        for code in CALIBRATION_ENDED
-    )
-
-
 class BatteryCalibratingSensor(TedapiEntity, BinarySensorEntity):
     """On while the Powerwall calibrates its charge level, or a postponed
     calibration waits (see calibrating())."""
@@ -148,6 +124,12 @@ class BatteryCalibratingSensor(TedapiEntity, BinarySensorEntity):
     @property
     def is_on(self) -> bool:
         return calibrating(self.data.get("alert_details") or [])
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """When the current calibration started, and when and how the last
+        one ended (seen here; kept across restarts)."""
+        return dict(self.data.get("calibration") or {})
 
 
 class DispatchActiveSensor(TedapiEntity, BinarySensorEntity):

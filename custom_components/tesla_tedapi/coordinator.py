@@ -26,7 +26,16 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from homeassistant.util import dt as dt_util
 
 from . import gateway, phases as phases_mod, tariff as tariff_mod, tesla_cloud
-from .alerts import SEVERITY_FAULT, AlertChange, AlertTracker, describe, level, problem_after, summary
+from .alerts import (
+    SEVERITY_FAULT,
+    AlertChange,
+    AlertTracker,
+    CalibrationTracker,
+    describe,
+    level,
+    problem_after,
+    summary,
+)
 from .battery_net import NetBatteryEnergy
 from .client import local_kwargs
 from .cloud import CloudBackend, OwnerSettings, live_readings, live_time, wall_connectors
@@ -620,6 +629,8 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # Alert descriptions and summaries in Home Assistant's language.
         self.texts = shared_texts(hass)
         self.alerts = AlertTracker(self.texts)
+        # When a calibration started, and when and how the last one ended.
+        self.calibration = CalibrationTracker()
         # Alerts raised or cleared by the latest reading (for the event entity).
         self.alert_changes: list[AlertChange] = []
         self._issues: set[str] = set()
@@ -1732,6 +1743,7 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.wanted["grid_charging"] = stored.get("grid_charging_wanted")
         self.grid_charging_by_dispatch = stored.get("grid_charging_by_dispatch") is True
         self.alerts.restore(stored.get("alerts") or {})
+        self.calibration.restore(stored.get("calibration") or {})
         self.outages.restore(stored.get("outages") or {})
         self.firmware.restore(stored.get("firmware") or {})
         self.daily.restore(stored.get("daily") or {})
@@ -1763,6 +1775,7 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 "grid_charging_wanted": self.wanted["grid_charging"],
                 "grid_charging_by_dispatch": self.grid_charging_by_dispatch,
                 "alerts": self.alerts.as_dict(),
+                "calibration": self.calibration.as_dict(),
                 "outages": self.outages.as_dict(),
                 "firmware": self.firmware.as_dict(),
                 "daily": self.daily.as_dict(),
@@ -2531,6 +2544,9 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         data["alert_level"] = level(active)
         data["alert_summary"] = summary(active, self.texts)
         data["alert_details"] = self.alerts.details()
+        if data.get("local_ok") and data.get("alerts") is not None:
+            self.calibration.update(data["alert_details"], now)
+        data["calibration"] = self.calibration.attributes()
         data["alert_problems"] = self.alerts.problems(now, self.problem_after)
         self._sync_issues(data["alert_problems"])
 

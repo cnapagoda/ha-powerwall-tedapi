@@ -436,7 +436,23 @@
         "name": "Problema"
       },
       "battery_calibrating": {
-        "name": "Batteria in calibrazione"
+        "name": "Batteria in calibrazione",
+        "state_attributes": {
+          "started": {
+            "name": "Iniziata"
+          },
+          "last_ended": {
+            "name": "Ultima fine"
+          },
+          "last_end": {
+            "name": "Ultimo esito",
+            "state": {
+              "recalibrated": "Carica ricalibrata",
+              "software_error": "Errore software della batteria",
+              "cleared": "Avviso cessato"
+            }
+          }
+        }
       },
       "backup_event": {
         "name": "Evento di backup"

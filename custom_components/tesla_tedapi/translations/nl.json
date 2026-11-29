@@ -436,7 +436,23 @@
         "name": "Probleem"
       },
       "battery_calibrating": {
-        "name": "Batterij kalibreert"
+        "name": "Batterij kalibreert",
+        "state_attributes": {
+          "started": {
+            "name": "Gestart"
+          },
+          "last_ended": {
+            "name": "Laatst beëindigd"
+          },
+          "last_end": {
+            "name": "Laatste einde",
+            "state": {
+              "recalibrated": "Laadniveau gekalibreerd",
+              "software_error": "Softwarefout batterij",
+              "cleared": "Melding verdwenen"
+            }
+          }
+        }
       },
       "backup_event": {
         "name": "Back-upgebeurtenis"

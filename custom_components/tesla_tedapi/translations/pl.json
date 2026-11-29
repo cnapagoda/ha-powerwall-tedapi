@@ -436,7 +436,23 @@
         "name": "Problem"
       },
       "battery_calibrating": {
-        "name": "Kalibracja baterii"
+        "name": "Kalibracja baterii",
+        "state_attributes": {
+          "started": {
+            "name": "Rozpoczęta"
+          },
+          "last_ended": {
+            "name": "Ostatnio zakończona"
+          },
+          "last_end": {
+            "name": "Ostatnie zakończenie",
+            "state": {
+              "recalibrated": "Poziom naładowania skalibrowany",
+              "software_error": "Błąd oprogramowania baterii",
+              "cleared": "Alert ustąpił"
+            }
+          }
+        }
       },
       "backup_event": {
         "name": "Zdarzenie awaryjne"

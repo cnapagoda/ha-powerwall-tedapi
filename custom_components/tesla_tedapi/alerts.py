@@ -236,6 +236,95 @@ def describe(name: str, texts: Texts = ENGLISH) -> tuple[str, str]:
     return severity, texts.get(ALERT_DESCRIPTION, name, description)
 
 
+# A Powerwall 3 (26.34.3) never reports BatteryCalibration. It lists
+# CalibrationRequested from the moment the calibration starts (also while one
+# postponed in the Tesla app waits), and can keep listing it after the
+# calibration has ended. One of these appeared from the batteries as a
+# calibration ended (#42): BMS_a045 on one site, BMS_a023 on another, there
+# in the same reading the request cleared.
+CALIBRATION_ENDED = {"BMS_a045_SW_SOC_Change": "recalibrated", "BMS_a023_SW_Assertion": "software_error"}
+CALIBRATION_ENDS = ("recalibrated", "software_error", "cleared")
+
+
+def _since_times(details: list[dict[str, Any]]) -> dict[str, datetime | None]:
+    times: dict[str, datetime | None] = {}
+    for row in details:
+        try:
+            times[str(row.get("alert"))] = datetime.fromisoformat(str(row.get("since")))
+        except ValueError:
+            times[str(row.get("alert"))] = None
+    return times
+
+
+def _ended_since(times: dict[str, datetime | None], start: datetime | None) -> str | None:
+    """How a calibration that began at `start` ended, by an end alert raised
+    with it or later (an older one doesn't count: BMS_a023 stayed listed for
+    days). A time that can't be read counts."""
+    for code, end in CALIBRATION_ENDED.items():
+        if code in times:
+            raised = times[code]
+            if start is None or raised is None or raised >= start:
+                return end
+    return None
+
+
+def calibrating(details: list[dict[str, Any]]) -> bool:
+    """BatteryCalibration listed, or CalibrationRequested listed with no end
+    alert raised since the request."""
+    times = _since_times(details)
+    if "BatteryCalibration" in times:
+        return True
+    if "CalibrationRequested" not in times:
+        return False
+    return _ended_since(times, times["CalibrationRequested"]) is None
+
+
+class CalibrationTracker:
+    """When the current calibration started, and when and how the last one
+    ended: `recalibrated` (BMS_a045), `software_error` (BMS_a023) or
+    `cleared` (the calibration alert went without either)."""
+
+    def __init__(self) -> None:
+        self.started: datetime | None = None
+        self.last_ended: datetime | None = None
+        self.last_end: str | None = None
+
+    def update(self, details: list[dict[str, Any]], now: datetime) -> None:
+        times = _since_times(details)
+        if calibrating(details):
+            if self.started is None:
+                self.started = times.get("BatteryCalibration") or times.get("CalibrationRequested") or now
+            return
+        if self.started is None:
+            return
+        self.last_end = _ended_since(times, self.started) or "cleared"
+        self.last_ended = now
+        self.started = None
+
+    def attributes(self) -> dict[str, Any]:
+        return {
+            "started": self.started.isoformat() if self.started else None,
+            "last_ended": self.last_ended.isoformat() if self.last_ended else None,
+            "last_end": self.last_end,
+        }
+
+    def as_dict(self) -> dict[str, Any]:
+        return self.attributes()
+
+    def restore(self, saved: dict[str, Any]) -> None:
+        def when(key: str) -> datetime | None:
+            try:
+                value = datetime.fromisoformat(str(saved.get(key)))
+            except ValueError:
+                return None
+            return value if value.tzinfo is not None else None
+
+        self.started = when("started")
+        self.last_ended = when("last_ended")
+        end = saved.get("last_end")
+        self.last_end = end if end in CALIBRATION_ENDS else None
+
+
 @dataclass
 class AlertChange:
     kind: str  # "raised" or "cleared"

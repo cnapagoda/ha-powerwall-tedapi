@@ -436,7 +436,23 @@
         "name": "Problem"
       },
       "battery_calibrating": {
-        "name": "Batterie kalibriert"
+        "name": "Batterie kalibriert",
+        "state_attributes": {
+          "started": {
+            "name": "Begonnen"
+          },
+          "last_ended": {
+            "name": "Zuletzt beendet"
+          },
+          "last_end": {
+            "name": "Letztes Ende",
+            "state": {
+              "recalibrated": "Ladestand kalibriert",
+              "software_error": "Batterie-Softwarefehler",
+              "cleared": "Meldung aufgehoben"
+            }
+          }
+        }
       },
       "backup_event": {
         "name": "Backup-Ereignis"
