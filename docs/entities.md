@@ -93,7 +93,7 @@ One set per Powerwall and expansion pack, named after the pack (*Powerwall 3*, *
 
 The **(net)** pair is the battery counters as the Tesla app counts them: charged and discharged are netted in 5-minute windows, so energy the gateway counts both ways at once is left out. They start from the gateway's counters and are kept across restarts. The Energy dashboard guide recommends them for the battery.
 
-A reading that is missing or zero is ignored, and so is a reading lower than the last one, so a glitch never looks like a meter reset in your statistics. Only a lower reading that stays for 10 readings in a row is taken as a real counter reset (for example a replaced gateway).
+A reading that is missing or zero is ignored, and so is a reading lower than the last one, so a glitch never looks like a meter reset in your statistics. Only a reading below 90 % of the last one that stays for 10 readings in a row is taken as a real counter reset (for example a replaced gateway); after a smaller dip the sensor keeps its last value until the counter passes it.
 
 ### Today
 

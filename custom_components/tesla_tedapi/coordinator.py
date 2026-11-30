@@ -79,6 +79,7 @@ from .const import (
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
     DROPPABLE_SETTINGS,
+    ENERGY_RESET_FRACTION,
     ENERGY_RESET_POLLS,
     EVENT_FIRMWARE_UPDATED,
     EVENT_GRID_OUTAGE,
@@ -616,9 +617,11 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._pw = None
         # Last good lifetime counters: a missing, zero or lower reading keeps the
         # previous value so total_increasing statistics never see a fake reset.
-        # A lower reading that persists (ENERGY_RESET_POLLS) is a real reset.
+        # A much lower reading that persists (ENERGY_RESET_POLLS) is a real
+        # reset; a small dip is held (ENERGY_RESET_FRACTION).
         self._energy_last: dict[str, float] = {}
         self._energy_lower: dict[str, int] = {}
+        self._energy_dip: dict[str, int] = {}
         self.din: str | None = entry.unique_id
         self.firmware_version: str | None = None
         # When the gateway last gave a battery level (UTC): set only by a
@@ -1155,9 +1158,12 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     def _take_energy(self, key: str, value: Any) -> None:
         """Keep a lifetime counter reading (Wh) if it's plausible: positive and
-        not lower than the last one. A lower reading only counts once it has
-        stayed lower for ENERGY_RESET_POLLS readings in a row: the counter was
-        reset, and Home Assistant's statistics start a new cycle from it."""
+        not lower than the last one. A reading below ENERGY_RESET_FRACTION of
+        the last one only counts once it has stayed that low for
+        ENERGY_RESET_POLLS readings in a row: the counter was reset, and Home
+        Assistant's statistics start a new cycle from it. A smaller dip never
+        counts: the last value is kept until the counter passes it again, as a
+        reset taken there would add the whole counter to today's energy."""
         if not isinstance(value, (int, float)) or isinstance(value, bool) or value <= 0:
             return
         kwh = round(value / 1000, 3)
@@ -1165,7 +1171,17 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if last is None or kwh >= last:
             self._energy_last[key] = kwh
             self._energy_lower.pop(key, None)
+            self._energy_dip.pop(key, None)
             return
+        if kwh >= last * ENERGY_RESET_FRACTION:
+            self._energy_lower.pop(key, None)
+            dip = self._energy_dip.get(key, 0) + 1
+            self._energy_dip[key] = dip
+            if dip == ENERGY_RESET_POLLS:
+                _LOGGER.warning("The Powerwall's %s counter reads %s kWh, below its last reading of %s kWh; "
+                                "keeping %s kWh until it passes it", key.replace("_", " "), kwh, last, last)
+            return
+        self._energy_dip.pop(key, None)
         lower = self._energy_lower.get(key, 0) + 1
         if lower < ENERGY_RESET_POLLS:
             self._energy_lower[key] = lower
@@ -1747,6 +1763,10 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.outages.restore(stored.get("outages") or {})
         self.firmware.restore(stored.get("firmware") or {})
         self.daily.restore(stored.get("daily") or {})
+        # The counters before the restart, so a lower first reading is checked too.
+        for key, kwh in self.daily.last.items():
+            if key in ENERGY_COUNTERS and kwh > 0:
+                self._energy_last.setdefault(key, kwh)
         self.battery_net.restore(stored.get("battery_net") or {})
         self.grid_check.restore(stored.get("grid_check") or {})
         self.flows.restore(stored.get("flows") or {})
