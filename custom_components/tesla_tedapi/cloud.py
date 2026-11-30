@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 import logging
 import time
 from typing import Any
@@ -190,18 +190,45 @@ LIVE_READINGS = {
 LIVE_ENERGY = {"battery_remaining_kwh": "energy_left", "battery_full_kwh": "total_pack_energy"}
 
 
-def live_time(live: dict[str, Any], read_at: datetime) -> datetime:
-    """The time the live status is for: its own "timestamp" when it has a
-    valid one, else when it was read."""
+def _live_timestamp(live: dict[str, Any]) -> datetime | None:
     stamp = (live or {}).get("timestamp")
     if isinstance(stamp, str):
         try:
             parsed = datetime.fromisoformat(stamp.replace("Z", "+00:00"))
         except ValueError:
-            parsed = None
-        if parsed is not None and parsed.tzinfo is not None:
-            return min(parsed, read_at)
-    return read_at
+            return None
+        if parsed.tzinfo is not None:
+            return parsed
+    return None
+
+
+def live_time(live: dict[str, Any], read_at: datetime) -> datetime:
+    """The time the live status is for, bounded by when it was read."""
+    return min(_live_timestamp(live) or read_at, read_at)
+
+
+GRID_ISLAND_STATES = {
+    "on_grid": "UP",
+    "off_grid": "DOWN",  # Older Owner API response.
+    "off_grid_intentional": "DOWN",
+    "off_grid_unintentional": "DOWN",
+}
+
+
+def live_grid_status(live: dict[str, Any], now: datetime, max_age: timedelta) -> tuple[str, str] | None:
+    """The site's connection and sample time, if both are known and current.
+
+    Tesla can report grid_status Active while the site is islanded. The
+    island status describes the site's connection; it has no syncing state.
+    """
+    island = live.get("island_status")
+    status = GRID_ISLAND_STATES.get(island) if isinstance(island, str) else None
+    if status is None:
+        return None
+    stamp = _live_timestamp(live)
+    if stamp is None or not timedelta(0) <= now - stamp <= max_age:
+        return None
+    return status, stamp.isoformat()
 
 
 def live_readings(live: dict[str, Any]) -> dict[str, float]:

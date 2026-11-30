@@ -323,7 +323,7 @@
             },
             "data_description": {
               "tesla_tariff": "Leggere dal backup cloud la tariffa che Tesla usa per il controllo a fasce orarie (sensori, calendari e azioni di lettura/impostazione). Solo cloud.",
-              "cloud_readings": "Mentre il gateway non è raggiungibile, mostrare potenza, livello ed energia della batteria (residua e capacità totale) dal backup cloud (hanno l'attributo `source: cloud` e possono essere vecchi di qualche minuto). I contatori di energia e tutto il resto restano non disponibili. Disattivato: tutte le letture sono non disponibili finché il gateway non risponde.",
+              "cloud_readings": "Mentre il gateway non è raggiungibile, mostrare potenza, livello ed energia della batteria (residua e capacità totale) dal backup cloud (hanno l'attributo `source: cloud` e possono essere vecchi di qualche minuto). Anche Stato della rete e Rete connessa usano il cloud se è disponibile una lettura recente. I contatori di energia restano non disponibili. Disattivato: tutte le letture sono non disponibili finché il gateway non risponde.",
               "diagnostics_gateway_config": "Aggiungere la configurazione del gateway ai download di diagnostica, senza numeri di serie, posizione, nomi e credenziali. Utile per le segnalazioni di bug."
             }
           },

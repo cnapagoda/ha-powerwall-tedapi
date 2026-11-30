@@ -9,10 +9,12 @@ from unittest.mock import patch
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er, issue_registry as ir
 import homeassistant.helpers.config_validation as cv
+import pytest
+from pytest_homeassistant_custom_component.common import async_capture_events
 import voluptuous_serialize
 
-from custom_components.tesla_tedapi.cloud import live_readings, live_time, wall_connectors
-from custom_components.tesla_tedapi.const import DOMAIN
+from custom_components.tesla_tedapi.cloud import live_grid_status, live_readings, live_time, wall_connectors
+from custom_components.tesla_tedapi.const import DOMAIN, EVENT_GRID_OUTAGE
 from custom_components.tesla_tedapi.coordinator import FOLLOWER_MISSING_POLLS
 from custom_components.tesla_tedapi.diagnostics import async_get_config_entry_diagnostics
 
@@ -144,6 +146,33 @@ def test_live_time() -> None:
         assert live_time(live, read) == read
 
 
+@pytest.mark.parametrize(("island_status", "expected"), [
+    ("on_grid", "UP"),
+    ("off_grid_intentional", "DOWN"),
+    ("off_grid_unintentional", "DOWN"),
+    ("off_grid", "DOWN"),
+    ("island_status_unknown", None),
+    ("future_state", None),
+    (None, None),
+    (["on_grid"], None),
+])
+def test_live_grid_status(island_status, expected) -> None:
+    now = datetime(2026, 11, 11, 1, 0, tzinfo=UTC)
+    stamp = "2026-11-11T11:29:00+10:30"
+    live = {"island_status": island_status, "grid_status": "Active", "grid_power": 0, "timestamp": stamp}
+    assert live_grid_status(live, now, timedelta(minutes=2)) == ((expected, stamp) if expected else None)
+
+
+@pytest.mark.parametrize("stamp", [None, 123, "bad", "2026-11-11T00:59:59", "2026-11-11T01:00:01Z",
+                                  "2026-11-11T00:57:59Z"])
+def test_live_grid_status_rejects_unverifiable_samples(stamp) -> None:
+    now = datetime(2026, 11, 11, 1, 0, tzinfo=UTC)
+    live = {"island_status": "on_grid"}
+    if stamp is not None:
+        live["timestamp"] = stamp
+    assert live_grid_status(live, now, timedelta(minutes=2)) is None
+
+
 def test_live_status_helpers() -> None:
     live = LIVE["response"]
     assert wall_connectors(live) == {WALL_CONNECTOR: {"power": 7200.4, "state": 2, "fault_state": 2}}
@@ -235,6 +264,92 @@ async def test_cloud_readings_while_the_gateway_is_down(hass: HomeAssistant, fak
         assert coordinator.flows.last is None
 
 
+async def test_cloud_grid_states_and_local_recovery(hass: HomeAssistant, fake_powerwall, fleet) -> None:
+    stamp = datetime.now(UTC).isoformat()
+    fleet.live = {"grid_status": "Active", "island_status": "off_grid_intentional", "timestamp": stamp}
+    entry = await _setup_fleet(hass, {**V1R, **TESLEMETRY}, options={"cloud_readings": True})
+    coordinator = entry.runtime_data.coordinator
+    events = async_capture_events(hass, EVENT_GRID_OUTAGE)
+    status = _eid(hass, "sensor", "grid_status")
+    connected = _eid(hass, "binary_sensor", "grid_connected")
+
+    assert hass.states.get(status).state == "up"
+    assert hass.states.get(connected).state == "on"
+    assert coordinator.backends[0].live is None  # the settings/extras check may read the endpoint
+
+    fake_powerwall.fail_local = True
+    local(fake_powerwall).power = _down
+    await _refresh(hass, entry)
+    assert hass.states.get(status).state == "down"
+    assert hass.states.get(connected).state == "off"
+    assert hass.states.get(connected).attributes["grid_status"] == "DOWN"
+    for entity in (status, connected):
+        assert hass.states.get(entity).attributes["source"] == "cloud"
+        assert hass.states.get(entity).attributes["last_updated"] == stamp
+    assert coordinator.data.get("grid_status") is None
+    assert not events and not fleet.posts
+
+    fleet.live = {**fleet.live, "island_status": "on_grid", "grid_power": 0}
+    coordinator.backends[0].live = None
+    await _refresh(hass, entry)
+    assert hass.states.get(status).state == "up"
+    assert hass.states.get(connected).state == "on"
+
+    # A successful HTTP refresh can still return an old sample.
+    fleet.live = {**fleet.live, "timestamp": (datetime.now(UTC) - timedelta(minutes=3)).isoformat()}
+    coordinator.backends[0].live = None
+    await _refresh(hass, entry)
+    assert hass.states.get(status).state == hass.states.get(connected).state == "unavailable"
+    assert hass.states.get(_eid(hass, "sensor", "grid_power")).state == "0.0"
+
+    fleet.live = {**fleet.live, "timestamp": stamp}
+    coordinator.backends[0].live = None
+    await _refresh(hass, entry)
+    assert hass.states.get(connected).state == "on"
+    assert not events and not fleet.posts
+
+    # Local SYNCING takes priority over the last cloud UP.
+    fake_powerwall.grid = "SYNCING"
+    fake_powerwall.fail_local = False
+    await _refresh(hass, entry)
+    assert hass.states.get(status).state == "syncing"
+    assert hass.states.get(connected).state == "off"
+    assert all("source" not in hass.states.get(entity).attributes for entity in (status, connected))
+
+
+async def test_grid_fallback_uses_next_backend_without_replacing_power(hass: HomeAssistant, fake_powerwall,
+                                                                      fleet) -> None:
+    stamp = datetime.now(UTC).isoformat()
+    fleet.live = {"grid_power": 900, "island_status": "off_grid_unintentional", "timestamp": stamp}
+    owner = {"response": {"grid_power": 100, "grid_status": "Active", "timestamp": stamp}}
+    with patch.object(FakePowerwall, "_site_power", lambda self, force=False: owner):
+        fake_powerwall.fail_local = True
+        entry = await _setup_fleet(hass, {**V1R, **ACCOUNT, **TESLEMETRY}, "owner_then_fleet",
+                                   {"cloud_readings": True})
+        coordinator = entry.runtime_data.coordinator
+        status = _eid(hass, "sensor", "grid_status")
+        connected = _eid(hass, "binary_sensor", "grid_connected")
+        assert hass.states.get(status).state == "down"
+        assert hass.states.get(connected).state == "off"
+        assert hass.states.get(_eid(hass, "sensor", "grid_power")).state == "100.0"
+        assert coordinator.data.get("grid_status") is None
+
+        # A usable Owner sample takes precedence over a conflicting Fleet sample.
+        owner["response"]["island_status"] = "on_grid"
+        coordinator.backends[0].live = None
+        await _refresh(hass, entry)
+        assert hass.states.get(status).state == "up"
+        assert hass.states.get(connected).state == "on"
+
+        # Lose both reports: the previous enabled state must disappear.
+        owner["response"].pop("island_status")
+        fleet.live = {}
+        for backend in coordinator.backends:
+            backend.live = None
+        await _refresh(hass, entry)
+        assert hass.states.get(status).state == hass.states.get(connected).state == "unavailable"
+
+
 async def test_cloud_readings_include_the_battery_energy(hass: HomeAssistant, fake_powerwall) -> None:
     """2.9.0: Battery energy remaining and Battery full capacity (the pair
     Predbat reads) come from the live status too, on the gateway's scale."""
@@ -263,13 +378,16 @@ def test_live_battery_energy() -> None:
 
 
 async def test_no_cloud_readings_unless_the_option_is_on(hass: HomeAssistant, fake_powerwall) -> None:
-    with patch.object(FakePowerwall, "_site_power", _live):
+    live = {"response": {**LIVE["response"], "island_status": "on_grid", "timestamp": datetime.now(UTC).isoformat()}}
+    with patch.object(FakePowerwall, "_site_power", lambda self, force=False: live):
         entry = await _setup(hass, {**V1R, **ACCOUNT})
         fake_powerwall.fail_local = True
         local(fake_powerwall).power = _down
         await _refresh(hass, entry)
         assert "readings_source" not in entry.runtime_data.coordinator.data
-        assert hass.states.get(_eid(hass, "sensor", "solar_power")).state == "unavailable"
+        entities = (("sensor", "solar_power"), ("sensor", "grid_status"), ("binary_sensor", "grid_connected"))
+        for platform, key in entities:
+            assert hass.states.get(_eid(hass, platform, key)).state == "unavailable"
 
 
 async def test_cloud_live_read_failing(hass: HomeAssistant, fake_powerwall) -> None:
