@@ -10,6 +10,7 @@
 - Battery dispatch: a new power for a running dispatch in the same direction (a script re-sizing a discharge every 30 seconds, say) logged the warranty warning again each time. It's now logged once at the start; a change is logged as info.
 - Setup: when the gateway refuses its default password (`default password not supported`, seen on Powerwall 2 gateways since firmware 24.36), setup now says so and asks for a customer password set in the Tesla One app, rather than "The gateway refused this password". Also in reauthentication and Reconfigure.
 - Docs and the setup hint: a Backup Gateway 1 usually logs in with the Legacy password set in the Tesla One app, not the sticker password; they said the whole sticker password (thanks [@BJReplay](https://github.com/BJReplay)).
+- **pypowerwall 0.26.0** (was 0.25.0): a request the gateway answers with a refusal (a Powerwall 2 timing out on one request over the signed connection) no longer counts toward switching to the Wi-Fi fallback, and a reply that only contains the words "authorization not verified" (in a Wi-Fi network name, say) is no longer taken as a key waiting for confirmation. Home Assistant installs it at the restart after the update.
 
 ## 2.9.0
 

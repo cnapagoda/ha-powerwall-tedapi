@@ -91,7 +91,7 @@ CONF_FULL_PASSWORD_LOGIN = "full_password_login"
 CONF_CUSTOMER_PASSWORD = "customer_password"
 # The oldest pypowerwall this version works with: the same as the lower
 # bound in manifest.json (a test keeps them in step).
-MIN_PYPOWERWALL = (0, 25, 0)
+MIN_PYPOWERWALL = (0, 26, 0)
 
 # Cloud backups: a Tesla account signed in here (Owner API), or a Fleet API
 # sign-in made here (Tesla Fleet with the user's own developer app, or
