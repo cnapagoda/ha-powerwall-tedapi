@@ -267,7 +267,7 @@ SENSORS: tuple[TedapiSensorEntityDescription, ...] = (
         device_class=SensorDeviceClass.ENUM,
         options=list(GRID_STATUSES),
         # The gateway reports UP, DOWN or SYNCING; the states are translated.
-        value_fn=lambda d: _grid_status(d.get("grid_status")),
+        value_fn=lambda d: _grid_status(d.get("grid_status") if d.get("local_ok") else d.get("cloud_grid_status")),
     ),
     TedapiSensorEntityDescription(
         key="grid_frequency",
@@ -1106,6 +1106,8 @@ class TedapiSensor(TedapiEntity, SensorEntity):
     def _from_cloud(self) -> bool:
         """The gateway can't be reached and this reading comes from the cloud
         backup's live status instead (the cloud readings option)."""
+        if self.entity_description.key == "grid_status":
+            return self.data.get("cloud_grid_status") is not None
         return (self.data.get("readings_source") == "cloud"
                 and self.entity_description.key in CLOUD_READING_SENSORS
                 and self.entity_description.value_fn(self.data) is not None)
@@ -1125,7 +1127,8 @@ class TedapiSensor(TedapiEntity, SensorEntity):
         attrs = self.entity_description.attrs_fn(self.data) if self.entity_description.attrs_fn and self.data else None
         if self._from_cloud:
             # Says so while the reading isn't the gateway's own.
-            return {**(attrs or {}), "source": "cloud", "last_updated": self.data.get("readings_updated")}
+            updated = "cloud_grid_updated" if self.entity_description.key == "grid_status" else "readings_updated"
+            return {**(attrs or {}), "source": "cloud", "last_updated": self.data.get(updated)}
         return attrs
 
 

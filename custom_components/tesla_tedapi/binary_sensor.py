@@ -60,22 +60,29 @@ class GridConnectedSensor(TedapiEntity, BinarySensorEntity):
 
     _attr_translation_key = "grid_connected"
     _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
+    _unrecorded_attributes = frozenset({"last_updated"})
 
     def __init__(self, coordinator: TedapiCoordinator, off_grid: OffGridSession | None) -> None:
         super().__init__(coordinator, "grid_connected")
         self._off_grid = off_grid
 
     @property
+    def _grid_status(self) -> str | None:
+        return self.data.get("grid_status") if self.data.get("local_ok") else self.data.get("cloud_grid_status")
+
+    @property
     def available(self) -> bool:
-        return super().available and bool(self.data.get("local_ok")) and self.data.get("grid_status") is not None
+        return super().available and self._grid_status is not None
 
     @property
     def is_on(self) -> bool:
-        return self.data.get("grid_status") == "UP"
+        return self._grid_status == "UP"
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        attrs: dict[str, Any] = {"grid_status": self.data.get("grid_status")}
+        attrs: dict[str, Any] = {"grid_status": self._grid_status}
+        if self.data.get("cloud_grid_status") is not None:
+            attrs.update(source="cloud", last_updated=self.data.get("cloud_grid_updated"))
         if self._off_grid is not None:
             attrs.update(self._off_grid.as_dict())
         return attrs

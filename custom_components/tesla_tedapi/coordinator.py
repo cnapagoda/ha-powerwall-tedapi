@@ -38,7 +38,7 @@ from .alerts import (
 )
 from .battery_net import NetBatteryEnergy
 from .client import local_kwargs
-from .cloud import CloudBackend, OwnerSettings, live_readings, live_time, wall_connectors
+from .cloud import CloudBackend, OwnerSettings, live_grid_status, live_readings, live_time, wall_connectors
 from .const import (
     APP_HIDDEN_PCT,
     AUTH_FILE,
@@ -2065,8 +2065,11 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         data["wall_connectors"] = {}
         if not self.backends or not ((data.get("cloud_extras") or {}).get("wall_connectors") or stand_in):
             return
-        live, read_at = await self.hass.async_add_executor_job(self._cloud_live)
+        live, read_at, grid = await self.hass.async_add_executor_job(self._cloud_live, stand_in)
         data["wall_connectors"] = wall_connectors(live)
+        if grid is not None:
+            # Keep the gateway's grid_status for outage tracking and controls.
+            data["cloud_grid_status"], data["cloud_grid_updated"] = grid
         if stand_in:
             readings = live_readings(live)
             if readings:
@@ -2075,9 +2078,16 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 # The Owner API's is read only every few minutes: say how old.
                 data["readings_updated"] = live_time(live, read_at or dt_util.utcnow()).isoformat()
 
-    def _cloud_live(self) -> tuple[dict[str, Any], datetime | None]:
-        """The live status from the first cloud backup (in order) that gives
-        one, read at most every CLOUD_LIVE_SECONDS_*, and when it was read."""
+    def _cloud_live(
+        self, need_grid: bool,
+    ) -> tuple[dict[str, Any], datetime | None, tuple[str, str] | None]:
+        """Read the first live status and, if requested, the first fresh grid state.
+
+        Existing live readings use the first backend that returns data.
+        Only the grid entities look further if that response lacks a usable state.
+        """
+        live: dict[str, Any] = {}
+        read_at = None
         for backend in self.backends:
             if backend.failing:
                 continue
@@ -2092,9 +2102,18 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     _LOGGER.debug("%s live status read failed: %s", backend.label, err)
                     values = {}
                 backend.live, backend.live_at = (now, values), dt_util.utcnow()
-            if values:
-                return values, backend.live_at
-        return {}, None
+            if not values:
+                continue
+            if not live:
+                live, read_at = values, backend.live_at
+            if not need_grid:
+                break
+            # Allow one minute for reporting delay in addition to the poll cadence.
+            checked_at = dt_util.utcnow()
+            grid = live_grid_status(values, backend.live_at or checked_at, checked_at, timedelta(seconds=seconds + 60))
+            if grid is not None:
+                return live, read_at, grid
+        return live, read_at, None
 
     def _track_flows(self, data: dict[str, Any]) -> None:
         """Energy flows from the gateway's power readings (never the cloud's)."""
