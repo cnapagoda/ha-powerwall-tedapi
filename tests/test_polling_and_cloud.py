@@ -160,17 +160,29 @@ def test_live_grid_status(island_status, expected) -> None:
     now = datetime(2026, 11, 11, 1, 0, tzinfo=UTC)
     stamp = "2026-11-11T11:29:00+10:30"
     live = {"island_status": island_status, "grid_status": "Active", "grid_power": 0, "timestamp": stamp}
-    assert live_grid_status(live, now, timedelta(minutes=2)) == ((expected, stamp) if expected else None)
+    assert live_grid_status(live, now, now, timedelta(minutes=2)) == ((expected, stamp) if expected else None)
 
 
-@pytest.mark.parametrize("stamp", [None, 123, "bad", "2026-11-11T00:59:59", "2026-11-11T01:00:01Z",
+@pytest.mark.parametrize("stamp", [None, 123, "bad", "2026-11-11T00:59:59", "2026-11-11T01:01:01Z",
                                   "2026-11-11T00:57:59Z"])
 def test_live_grid_status_rejects_unverifiable_samples(stamp) -> None:
     now = datetime(2026, 11, 11, 1, 0, tzinfo=UTC)
     live = {"island_status": "on_grid"}
     if stamp is not None:
         live["timestamp"] = stamp
-    assert live_grid_status(live, now, timedelta(minutes=2)) is None
+    assert live_grid_status(live, now, now, timedelta(minutes=2)) is None
+
+
+@pytest.mark.parametrize("skew", [1, 60])
+def test_live_grid_status_caps_small_clock_skew_at_original_read(skew) -> None:
+    read_at = datetime(2026, 11, 11, 1, 0, tzinfo=UTC)
+    stamp = read_at + timedelta(seconds=skew)
+    live = {"island_status": "on_grid", "timestamp": stamp.isoformat()}
+    max_age = timedelta(minutes=2)
+    expected = ("UP", read_at.isoformat())
+    assert live_grid_status(live, read_at, read_at, max_age) == expected
+    assert live_grid_status(live, read_at, read_at + timedelta(seconds=30), max_age) == expected
+    assert live_grid_status(live, read_at, read_at + max_age + timedelta(seconds=1), max_age) is None
 
 
 def test_live_status_helpers() -> None:

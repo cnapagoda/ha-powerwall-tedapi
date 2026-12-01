@@ -215,7 +215,9 @@ GRID_ISLAND_STATES = {
 }
 
 
-def live_grid_status(live: dict[str, Any], now: datetime, max_age: timedelta) -> tuple[str, str] | None:
+def live_grid_status(
+    live: dict[str, Any], read_at: datetime, now: datetime, max_age: timedelta,
+) -> tuple[str, str] | None:
     """The site's connection and sample time, if both are known and current.
 
     Tesla can report grid_status Active while the site is islanded. The
@@ -226,7 +228,11 @@ def live_grid_status(live: dict[str, Any], now: datetime, max_age: timedelta) ->
     if status is None:
         return None
     stamp = _live_timestamp(live)
-    if stamp is None or not timedelta(0) <= now - stamp <= max_age:
+    if stamp is None or stamp - read_at > timedelta(seconds=60):
+        return None
+    # Allow small clock differences. Cap at the original read, even on later polls.
+    stamp = min(stamp, read_at)
+    if not timedelta(0) <= now - stamp <= max_age:
         return None
     return status, stamp.isoformat()
 

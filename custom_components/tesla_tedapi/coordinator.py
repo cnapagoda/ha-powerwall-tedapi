@@ -2109,7 +2109,8 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             if not need_grid:
                 break
             # Allow one minute for reporting delay in addition to the poll cadence.
-            grid = live_grid_status(values, dt_util.utcnow(), timedelta(seconds=seconds + 60))
+            checked_at = dt_util.utcnow()
+            grid = live_grid_status(values, backend.live_at or checked_at, checked_at, timedelta(seconds=seconds + 60))
             if grid is not None:
                 return live, read_at, grid
         return live, read_at, None
