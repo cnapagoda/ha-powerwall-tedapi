@@ -368,6 +368,55 @@ async def test_pack_alerts_survive_a_failed_vitals_read(hass: HomeAssistant, fak
     assert [c.kind for c in coordinator.alert_changes] == ["cleared"]
 
 
+async def test_gateway_alerts_survive_partial_alert_lists(hass: HomeAssistant, fake_powerwall) -> None:
+    """On 12-02 a gateway timing out gave pypowerwall's alerts an empty list,
+    then only the grid status's alert: no data, so no alert restarts."""
+    entry = await _setup(hass, V1R)
+    coordinator = entry.runtime_data.coordinator
+    fake_powerwall.alert_list = ["FWUpdateSucceeded", "SystemConnectedToGrid"]
+    await _refresh(hass, entry)
+    since = dict(coordinator.alerts.since)
+
+    def no_vitals(self):
+        raise RuntimeError("vitals timed out")
+
+    # Vitals failed: an empty list, then the grid status's alert alone.
+    fake_powerwall.alert_list = []
+    with patch.object(FakePowerwall, "vitals", no_vitals):
+        await _refresh(hass, entry)
+        assert coordinator.alert_changes == []
+        fake_powerwall.alert_list = ["SystemConnectedToGrid"]
+        await _refresh(hass, entry)
+        assert coordinator.alert_changes == []
+    # The grid status failed (vitals read): its alert is missing.
+    fake_powerwall.alert_list = ["FWUpdateSucceeded"]
+    with patch.object(FakePowerwall, "grid_status", lambda self: None):
+        await _refresh(hass, entry)
+    assert coordinator.alert_changes == []
+    assert coordinator.alerts.since == since
+    # A full reading without one: it has cleared.
+    await _refresh(hass, entry)
+    assert [(c.kind, c.name) for c in coordinator.alert_changes] == [("cleared", "SystemConnectedToGrid")]
+
+
+async def test_vitals_alerts_kept_when_the_alert_read_misses_them(hass: HomeAssistant, fake_powerwall) -> None:
+    """pypowerwall reads vitals again for its alerts; when that read fails,
+    the alerts in this reading's vitals are still listed."""
+    entry = await _setup(hass, V1R)
+    coordinator = entry.runtime_data.coordinator
+    real = FakePowerwall.vitals
+
+    def with_alert(self):
+        vitals = real(self)
+        vitals["STSTSM--1232100-00-E--TG0123456789AB"] = {"alerts": ["FWUpdateSucceeded"]}
+        return vitals
+
+    with patch.object(FakePowerwall, "vitals", with_alert):
+        await _refresh(hass, entry)
+    assert "FWUpdateSucceeded" in coordinator.alerts.since
+    assert "FWUpdateSucceeded" not in fake_powerwall.alert_list
+
+
 async def test_saving_the_same_options_does_nothing(hass: HomeAssistant, fake_powerwall) -> None:
     entry = await _setup(hass, V1R, {"problem_minutes": 10})
     coordinator = entry.runtime_data.coordinator

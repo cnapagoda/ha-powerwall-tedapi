@@ -416,6 +416,12 @@ def _extract_packs(vitals: dict) -> dict[str, dict[str, Any]]:
     return packs
 
 
+def _vitals_alerts(vitals: dict) -> set[str]:
+    """Every alert the vitals blocks list (gateway, packs, inverters)."""
+    return {alert for block in (vitals or {}).values() if isinstance(block, dict)
+            for alert in block.get("alerts") or []}
+
+
 def name_packs(packs: dict[str, dict[str, Any]], names: dict[str, str], din: str | None,
                count: int | None = None) -> dict[str, dict[str, Any]]:
     """Give every pack a name of its own, and keep it.
@@ -995,7 +1001,7 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "tedapi_mode": getattr(pw, "tedapi_mode", None),
             "lan_failed": _lan_failed(pw),
             "backup_event": self._read_backup_event(pw),
-            **self._fetch_extras(pw, vitals, aggregates),
+            **self._fetch_extras(pw, vitals, aggregates, grid_status),
             "local_ok": True,
             **{key: control.get(key) for key in CONTROL_KEYS},
             "control_source": control.get("source"),
@@ -1236,7 +1242,8 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return {}
         return aggregates if isinstance(aggregates, dict) else {}
 
-    def _fetch_extras(self, pw, vitals: dict, aggregates: dict[str, Any]) -> dict[str, Any]:
+    def _fetch_extras(self, pw, vitals: dict, aggregates: dict[str, Any],
+                      grid_status: str | None) -> dict[str, Any]:
         """Lifetime energy, capacity, temperatures, alerts and backup time.
         Each read is independent so one failing never blocks the rest."""
         energy: dict[str, float | None] = {}
@@ -1261,11 +1268,18 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         except Exception:  # noqa: BLE001
             pass
 
+        # pypowerwall lists the alerts in vitals plus one for the grid status,
+        # and leaves out what it couldn't read: on 12-02 a gateway timing out
+        # gave an empty list, then only SystemConnectedToGrid, for 7 minutes,
+        # and every alert started again. So no list (no data) unless this
+        # reading has vitals and the grid status, and the vitals' own alerts
+        # are always in it.
         alerts: list[str] | None = None
-        try:
-            alerts = sorted(pw.alerts() or [])
-        except Exception:  # noqa: BLE001
-            pass
+        if vitals and grid_status is not None:
+            try:
+                alerts = sorted(set(pw.alerts() or []) | _vitals_alerts(vitals))
+            except Exception:  # noqa: BLE001
+                pass
 
         backup_hours = None
         try:
