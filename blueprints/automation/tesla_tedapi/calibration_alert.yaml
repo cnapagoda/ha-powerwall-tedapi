@@ -72,10 +72,14 @@ variables:
   known: >-
     {{ trigger.from_state is not none
        and trigger.from_state.state not in ['unavailable', 'unknown'] }}
+  # The integration's list (details), which keeps a calibration alert missing
+  # from a single reading, rather than the gateway's (alerts).
   before: >-
-    {{ (trigger.from_state.attributes.get('alerts') or []) if trigger.from_state is not none else [] }}
+    {{ (trigger.from_state.attributes.get('details') or []) | map(attribute='alert') | list
+       if trigger.from_state is not none else [] }}
   after: >-
-    {{ (trigger.to_state.attributes.get('alerts') or []) if trigger.to_state is not none else [] }}
+    {{ (trigger.to_state.attributes.get('details') or []) | map(attribute='alert') | list
+       if trigger.to_state is not none else [] }}
   requested: "{{ 'CalibrationRequested' in after and 'CalibrationRequested' not in before }}"
   calibrating: "{{ 'BatteryCalibration' in after and 'BatteryCalibration' not in before }}"
 

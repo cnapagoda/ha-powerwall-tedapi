@@ -751,7 +751,7 @@ async def _calibration_alert(hass: HomeAssistant, inputs: dict | None = None, *,
     entry.add_to_hass(hass)
     er.async_get(hass).async_get_or_create("sensor", DOMAIN, "din_alerts", suggested_object_id="powerwall_alerts",
                                            config_entry=entry)
-    hass.states.async_set(ALERTS, "1", {"alerts": ["SystemConnectedToGrid"]})
+    hass.states.async_set(ALERTS, "1", _alert_attrs("SystemConnectedToGrid"))
     phone = _calls(hass, "notify", "my_phone")["my_phone"]
     delays = []
 
@@ -775,8 +775,14 @@ async def _yield() -> None:
         await asyncio.sleep(0)
 
 
-async def _raise(hass: HomeAssistant, *codes: str) -> None:
-    hass.states.async_set(ALERTS, str(len(codes) + 1), {"alerts": ["SystemConnectedToGrid", *codes]})
+def _alert_attrs(*codes: str, held: tuple[str, ...] = ()) -> dict:
+    """The Alerts sensor's attributes: the gateway's list, and the
+    integration's details, which also keep `held` alerts."""
+    return {"alerts": list(codes), "details": [{"alert": code} for code in (*codes, *held)]}
+
+
+async def _raise(hass: HomeAssistant, *codes: str, held: tuple[str, ...] = ()) -> None:
+    hass.states.async_set(ALERTS, str(len(codes) + 1), _alert_attrs("SystemConnectedToGrid", *codes, held=held))
     await _yield()
 
 
@@ -827,6 +833,10 @@ async def test_calibration_alert_only_for_a_new_request(hass: HomeAssistant, blu
     phone, _ = await _calibration_alert(hass)
     await _raise(hass, "CalibrationRequested")
     await _raise(hass, "CalibrationRequested", "BackfeedLimited")  # still listed: not asked again
+    assert len(phone) == 1
+    # One reading without it, which the integration keeps in details: not asked again.
+    await _raise(hass, held=("CalibrationRequested",))
+    await _raise(hass, "CalibrationRequested")
     assert len(phone) == 1
     # After the gateway was unreachable (or a restart), a request already there isn't new.
     hass.states.async_set(ALERTS, "unavailable", {})

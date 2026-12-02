@@ -244,6 +244,10 @@ def describe(name: str, texts: Texts = ENGLISH) -> tuple[str, str]:
 # in the same reading the request cleared.
 CALIBRATION_ENDED = {"BMS_a045_SW_SOC_Change": "recalibrated", "BMS_a023_SW_Assertion": "software_error"}
 CALIBRATION_ENDS = ("recalibrated", "software_error", "cleared")
+# Kept through one reading that doesn't list them: on 11-27 a single reading
+# mid-calibration came back without CalibrationRequested (and other gateway
+# alerts), which ended the calibration and announced it again a minute later.
+HELD_ALERTS = ("BatteryCalibration", "CalibrationRequested")
 
 
 def _since_times(details: list[dict[str, Any]]) -> dict[str, datetime | None]:
@@ -342,6 +346,8 @@ class AlertTracker:
         self.since: dict[str, datetime] = {}
         self.sources: dict[str, list[str]] = {}
         self._initialised = False
+        # Held alerts missing from the last reading (see HELD_ALERTS).
+        self._held: set[str] = set()
         # Language of the descriptions in changes and details.
         self.texts = texts
 
@@ -354,6 +360,11 @@ class AlertTracker:
         for pack, names in packs.items():
             for name in names:
                 current.setdefault(name, []).append(pack)
+        held = {name for name in HELD_ALERTS
+                if name in self.since and name not in current and name not in self._held}
+        for name in held:
+            current[name] = self.sources.get(name, [])
+        self._held = held
 
         changes: list[AlertChange] = []
         if self._initialised:

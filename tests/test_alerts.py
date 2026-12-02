@@ -234,6 +234,32 @@ async def test_battery_calibrating_sensor(hass: HomeAssistant, fake_powerwall) -
     assert saved["last_end"] == "recalibrated"
 
 
+def test_calibration_alert_kept_through_one_reading_without_it() -> None:
+    """11-27: one reading mid-calibration listed neither CalibrationRequested
+    nor FWUpdateSucceeded. A calibration alert is cleared only when the next
+    reading misses it too; other alerts clear at once."""
+    t = AlertTracker()
+    now = _t("2026-11-27T07:00:00+00:00")
+    t.update(["SystemConnectedToGrid", "FWUpdateSucceeded"], {}, now)
+    t.update(["SystemConnectedToGrid", "FWUpdateSucceeded", "CalibrationRequested"], {}, now + timedelta(minutes=1))
+    changes = t.update(["SystemConnectedToGrid"], {}, now + timedelta(minutes=2))
+    assert [(c.kind, c.name) for c in changes] == [("cleared", "FWUpdateSucceeded")]
+    assert t.since["CalibrationRequested"] == now + timedelta(minutes=1)
+    assert calibrating(t.details())
+    # Back in the next reading: no change, same start time.
+    assert t.update(["SystemConnectedToGrid", "CalibrationRequested"], {}, now + timedelta(minutes=3)) == []
+    assert t.since["CalibrationRequested"] == now + timedelta(minutes=1)
+    # Missing from two readings in a row: cleared at the second.
+    assert t.update(["SystemConnectedToGrid"], {}, now + timedelta(minutes=4)) == []
+    changes = t.update(["SystemConnectedToGrid"], {}, now + timedelta(minutes=5))
+    assert [(c.kind, c.name) for c in changes] == [("cleared", "CalibrationRequested")]
+    assert not calibrating(t.details())
+    # An end alert in the reading that misses the request still ends it at once.
+    t.update(["CalibrationRequested"], {}, now + timedelta(minutes=6))
+    t.update([], {"Powerwall 3": ["BMS_a045_SW_SOC_Change"]}, now + timedelta(minutes=7))
+    assert "CalibrationRequested" in t.since and not calibrating(t.details())
+
+
 def _row(alert: str, since: str) -> dict:
     return {"alert": alert, "since": since}
 
