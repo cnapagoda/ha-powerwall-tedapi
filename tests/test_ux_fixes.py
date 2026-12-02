@@ -490,9 +490,11 @@ async def test_scan_interval_change_reschedules(hass: HomeAssistant, fake_powerw
     original = pw.power
     pw.power = lambda: calls.append(1) or original()
     await _set_options(hass, entry, scan_interval=120)
+    # The poll already due on the old interval still runs, as a background
+    # task: wait for it, or it may land after `first` and fail the test.
     async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=31))
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     first = len(calls)
     async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=62))
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     assert len(calls) == first  # not every 30 s any more
