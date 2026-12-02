@@ -27,7 +27,7 @@
         },
         "data_description": {
           "host": "Adres bramy w sieci domowej, na przykład `192.168.1.50`. Router pokazuje go jako `teslapw_…`.",
-          "gw_pwd": "Wpisz wielkimi literami pełne hasło z naklejki QR pod pokrywą Powerwall. W przypadku Powerwall 3 użyj naklejki wewnątrz samej jednostki Powerwall, w lewym dolnym rogu za przednią szybą. Użyj tej samej naklejki, gdy Powerwall 3 współpracuje z Backup Gateway 2. Backup Gateway 2 ma własną naklejkę i hasło. Nie używaj hasła Backup Gateway 2 do tej konfiguracji. Jeśli naklejka Powerwall 3 jest niedostępna, poproś instalatora o hasło. W przypadku Backup Gateway 1 wpisz hasło Legacy ustawione w aplikacji Tesla One.",
+          "gw_pwd": "Całe hasło z naklejki QR pod pokrywą Powerwall, wielkimi literami. W Powerwall 3 to naklejka wewnątrz samej Powerwall 3 (za przednią szybą, na dole po lewej), także z Backup Gateway 2, którego własne hasło nie zadziała. Jeśli nie masz do niej dostępu, hasło może podać instalator lub wsparcie Tesli. W przypadku Backup Gateway 1 wpisz zamiast tego hasło Legacy ustawione w aplikacji Tesla One.",
           "wifi_host": "Opcjonalne. Wpisz adres hotspotu Wi-Fi Powerwall (zwykle `192.168.91.1`) tylko wtedy, gdy Home Assistant jest też połączony z własną siecią `TeslaPW_…` Powerwall; w przeciwnym razie zostaw puste. Jest używany przez to samo podpisane połączenie, gdy adres w sieci domowej przestaje odpowiadać, oraz do odczytu podrzędnych Powerwall 3, których połączenie podpisane nie osiąga przez sieć domową.",
           "customer_password": "Tylko jeśli hasło logowania klienta bramy zostało zmienione i nie pasuje już do naklejki (na przykład przez instalatora lub na stronie internetowej starszego oprogramowania). Używane bez zmian do tego logowania; pozostaw puste, aby wyliczyć je z hasła bramy."
         }
@@ -145,7 +145,7 @@
           "customer_password": "Hasło klienta (opcjonalne)"
         },
         "data_description": {
-          "gw_pwd": "Wpisz wielkimi literami pełne hasło z naklejki QR pod pokrywą Powerwall. W przypadku Powerwall 3 użyj naklejki wewnątrz samej jednostki Powerwall, w lewym dolnym rogu za przednią szybą. Użyj tej samej naklejki, gdy Powerwall 3 współpracuje z Backup Gateway 2. Backup Gateway 2 ma własną naklejkę i hasło. Nie używaj hasła Backup Gateway 2 do tej konfiguracji. Jeśli naklejka Powerwall 3 jest niedostępna, poproś instalatora o hasło. W przypadku Backup Gateway 1 wpisz hasło Legacy ustawione w aplikacji Tesla One.",
+          "gw_pwd": "Całe hasło z naklejki QR pod pokrywą Powerwall, wielkimi literami. W Powerwall 3 to naklejka wewnątrz samej Powerwall 3 (za przednią szybą, na dole po lewej), także z Backup Gateway 2, którego własne hasło nie zadziała. Jeśli nie masz do niej dostępu, hasło może podać instalator lub wsparcie Tesli. W przypadku Backup Gateway 1 wpisz zamiast tego hasło Legacy ustawione w aplikacji Tesla One.",
           "customer_password": "Tylko jeśli hasło logowania klienta bramy zostało zmienione i nie pasuje już do naklejki (na przykład przez instalatora lub na stronie internetowej starszego oprogramowania). Używane bez zmian do tego logowania; pozostaw puste, aby wyliczyć je z hasła bramy."
         }
       },
@@ -161,7 +161,7 @@
         },
         "data_description": {
           "host": "Adres bramy w sieci domowej, na przykład `192.168.1.50`. Router pokazuje go jako `teslapw_…`.",
-          "gw_pwd": "Wpisz wielkimi literami pełne hasło z naklejki QR pod pokrywą Powerwall. W przypadku Powerwall 3 użyj naklejki wewnątrz samej jednostki Powerwall, w lewym dolnym rogu za przednią szybą. Użyj tej samej naklejki, gdy Powerwall 3 współpracuje z Backup Gateway 2. Backup Gateway 2 ma własną naklejkę i hasło. Nie używaj hasła Backup Gateway 2 do tej konfiguracji. Jeśli naklejka Powerwall 3 jest niedostępna, poproś instalatora o hasło. W przypadku Backup Gateway 1 wpisz hasło Legacy ustawione w aplikacji Tesla One.",
+          "gw_pwd": "Całe hasło z naklejki QR pod pokrywą Powerwall, wielkimi literami. W Powerwall 3 to naklejka wewnątrz samej Powerwall 3 (za przednią szybą, na dole po lewej), także z Backup Gateway 2, którego własne hasło nie zadziała. Jeśli nie masz do niej dostępu, hasło może podać instalator lub wsparcie Tesli. W przypadku Backup Gateway 1 wpisz zamiast tego hasło Legacy ustawione w aplikacji Tesla One.",
           "rsa_key_path": "Pełna ścieżka do pliku klucza prywatnego na hoście Home Assistant, na przykład `/config/tesla_tedapi/tedapi_rsa_private.pem`. Zostaw puste, aby użyć połączenia hasłem Wi-Fi (tylko odczyt).",
           "wifi_host": "Adres hotspotu Wi-Fi Powerwall (zwykle `192.168.91.1`), używany, gdy adres w sieci domowej przestaje odpowiadać. Zostaw puste, jeśli Home Assistant nie ma dostępu do hotspotu. Służy też do odczytu podrzędnych Powerwall 3, których połączenie podpisane nie osiąga przez sieć domową.",
           "customer_password": "Tylko jeśli hasło logowania klienta bramy zostało zmienione i nie pasuje już do naklejki (na przykład przez instalatora lub na stronie internetowej starszego oprogramowania). Używane bez zmian do tego logowania; pozostaw puste, aby wyliczyć je z hasła bramy."
