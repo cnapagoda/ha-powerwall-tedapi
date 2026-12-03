@@ -9,7 +9,8 @@ blueprint:
     the Home Assistant Companion app: choose its notify action. Postponing
     calls `tesla_tedapi.delay_battery_calibration` over the signed connection,
     and a last notification says whether the Powerwall took it. Some firmware
-    can't postpone it (a Powerwall 3 on 26.34.3 can't). The request may stay
+    may refuse; a Powerwall 3 on 26.34.3 accepts it, but doesn't say how many
+    postponements are left. The request may stay
     listed while it's postponed, so you're not asked again before the
     postponed calibration starts. Optionally also a notification when the
     Powerwall reports it's calibrating (`BatteryCalibration`; not every
