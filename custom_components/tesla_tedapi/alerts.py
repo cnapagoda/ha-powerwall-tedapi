@@ -244,7 +244,7 @@ def describe(name: str, texts: Texts = ENGLISH) -> tuple[str, str]:
 # in the same reading the request cleared.
 CALIBRATION_ENDED = {"BMS_a045_SW_SOC_Change": "recalibrated", "BMS_a023_SW_Assertion": "software_error"}
 CALIBRATION_ENDS = ("recalibrated", "software_error", "cleared")
-# Kept through one reading that doesn't list them: on 11-27 a single reading
+# Kept through one full reading that doesn't list them: on 11-27 a single reading
 # mid-calibration came back without CalibrationRequested (and other gateway
 # alerts), which ended the calibration and announced it again a minute later.
 HELD_ALERTS = ("BatteryCalibration", "CalibrationRequested")
@@ -292,10 +292,24 @@ class CalibrationTracker:
         self.started: datetime | None = None
         self.last_ended: datetime | None = None
         self.last_end: str | None = None
+        # The request (its start time) still listed when the last calibration
+        # ended: once its end alert clears, it doesn't start another.
+        self.ended_request: datetime | None = None
+
+    def calibrating(self, details: list[dict[str, Any]]) -> bool:
+        """calibrating(), except for a request whose calibration has ended."""
+        if not calibrating(details):
+            return False
+        times = _since_times(details)
+        return (
+            "BatteryCalibration" in times
+            or self.ended_request is None
+            or times["CalibrationRequested"] != self.ended_request
+        )
 
     def update(self, details: list[dict[str, Any]], now: datetime) -> None:
         times = _since_times(details)
-        if calibrating(details):
+        if self.calibrating(details):
             if self.started is None:
                 self.started = times.get("BatteryCalibration") or times.get("CalibrationRequested") or now
             return
@@ -304,6 +318,7 @@ class CalibrationTracker:
         self.last_end = _ended_since(times, self.started) or "cleared"
         self.last_ended = now
         self.started = None
+        self.ended_request = times.get("CalibrationRequested")
 
     def attributes(self) -> dict[str, Any]:
         return {
@@ -313,7 +328,8 @@ class CalibrationTracker:
         }
 
     def as_dict(self) -> dict[str, Any]:
-        return self.attributes()
+        return {**self.attributes(),
+                "ended_request": self.ended_request.isoformat() if self.ended_request else None}
 
     def restore(self, saved: dict[str, Any]) -> None:
         def when(key: str) -> datetime | None:
@@ -325,6 +341,7 @@ class CalibrationTracker:
 
         self.started = when("started")
         self.last_ended = when("last_ended")
+        self.ended_request = when("ended_request")
         end = saved.get("last_end")
         self.last_end = end if end in CALIBRATION_ENDS else None
 

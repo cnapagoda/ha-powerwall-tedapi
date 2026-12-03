@@ -7,7 +7,7 @@ from homeassistant.components.binary_sensor import BinarySensorDeviceClass, Bina
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant, callback
 
-from .alerts import calibrating, describe
+from .alerts import describe
 from .coordinator import TedapiConfigEntry, TedapiCoordinator
 from .dispatch import DispatchSession
 from .entity import AddConfigEntryEntitiesCallback, TedapiCloudEntity, TedapiEntity, add_when_reported
@@ -116,7 +116,7 @@ class AlertProblemSensor(TedapiEntity, BinarySensorEntity):
 
 class BatteryCalibratingSensor(TedapiEntity, BinarySensorEntity):
     """On while the Powerwall calibrates its charge level, or a postponed
-    calibration waits (see calibrating())."""
+    calibration waits (see CalibrationTracker.calibrating())."""
 
     _attr_translation_key = "battery_calibrating"
     _attr_device_class = BinarySensorDeviceClass.RUNNING
@@ -130,7 +130,8 @@ class BatteryCalibratingSensor(TedapiEntity, BinarySensorEntity):
 
     @property
     def is_on(self) -> bool:
-        return calibrating(self.data.get("alert_details") or [])
+        # The tracker's: it remembers a request whose calibration has ended.
+        return bool((self.data.get("calibration") or {}).get("started"))
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:

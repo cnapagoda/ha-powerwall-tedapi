@@ -226,6 +226,12 @@ async def test_battery_calibrating_sensor(hass: HomeAssistant, fake_powerwall) -
     assert hass.states.get(calibrating).state == "off"
     attrs = hass.states.get(calibrating).attributes
     assert attrs["last_end"] == "recalibrated" and attrs["last_ended"] and attrs["started"] is None
+    # The end alert clears before the request: still off, still the same end.
+    fake_powerwall.alert_list = ["SystemConnectedToGrid", "CalibrationRequested"]
+    await entry.runtime_data.coordinator.async_refresh()
+    await hass.async_block_till_done()
+    assert hass.states.get(calibrating).state == "off"
+    assert hass.states.get(calibrating).attributes == attrs
     fake_powerwall.alert_list = ["SystemConnectedToGrid", "BMS_a045_SW_SOC_Change"]
     await entry.runtime_data.coordinator.async_refresh()
     await hass.async_block_till_done()
@@ -307,3 +313,65 @@ def test_calibration_tracker_says_how_it_ended() -> None:
     # A request whose time can't be read starts now.
     t.update([{"alert": "CalibrationRequested", "since": None}], _t("2026-11-29T00:00:00+00:00"))
     assert t.attributes()["started"] == "2026-11-29T00:00:00+00:00"
+
+
+def test_calibration_does_not_start_again_when_its_end_alert_clears() -> None:
+    """The request can stay listed after the calibration ended. When the end
+    alert (BMS_a045, short-lived) clears first, that request doesn't start
+    another calibration; BatteryCalibration or a new request does."""
+    t = CalibrationTracker()
+    req = _row("CalibrationRequested", "2026-12-01T02:00:00+00:00")
+    t.update([req], _t("2026-12-01T02:00:00+00:00"))
+    t.update([req, _row("BMS_a045_SW_SOC_Change", "2026-12-01T08:00:00+00:00")], _t("2026-12-01T08:00:00+00:00"))
+    ended = {"started": None, "last_ended": "2026-12-01T08:00:00+00:00", "last_end": "recalibrated"}
+    assert t.attributes() == ended
+    t.update([req], _t("2026-12-01T08:05:00+00:00"))
+    assert not t.calibrating([req]) and t.attributes() == ended
+    # Kept across a restart.
+    again = CalibrationTracker()
+    again.restore(t.as_dict())
+    assert not again.calibrating([req])
+    assert again.calibrating([req, _row("BatteryCalibration", "2026-12-02T00:00:00+00:00")])
+    again.update([_row("CalibrationRequested", "2026-12-05T02:00:00+00:00")], _t("2026-12-05T02:00:00+00:00"))
+    assert again.attributes()["started"] == "2026-12-05T02:00:00+00:00"
+
+
+async def test_calibration_hold_lasts_until_the_next_full_read(hass: HomeAssistant, fake_powerwall) -> None:
+    """With fast polling, a fast poll carries the last full read's alerts: a
+    calibration alert missing from one full read is kept until the next full
+    read, not cleared at the next fast poll."""
+    entry = MockConfigEntry(domain=DOMAIN, unique_id=DIN, data=V1R, options={"power_interval": 5}, title="Powerwall")
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    coordinator = entry.runtime_data.coordinator
+    calibrating_id = _eid(hass, "binary_sensor", "battery_calibrating")
+
+    async def poll(full: bool) -> None:
+        if full:
+            coordinator._full_at -= 60  # noqa: SLF001 (the polling interval has passed)
+        await coordinator._async_refresh(log_failures=True, scheduled=True)  # noqa: SLF001
+        await hass.async_block_till_done()
+        assert coordinator.data["full_read"] is full
+
+    fake_powerwall.alert_list = ["SystemConnectedToGrid", "CalibrationRequested"]
+    await poll(True)
+    since = coordinator.alerts.since["CalibrationRequested"]
+    fake_powerwall.alert_list = ["SystemConnectedToGrid"]
+    await poll(True)
+    await poll(False)
+    await poll(False)
+    assert coordinator.alerts.since.get("CalibrationRequested") == since
+    assert hass.states.get(calibrating_id).state == "on"
+    fake_powerwall.alert_list = ["SystemConnectedToGrid", "CalibrationRequested"]
+    await poll(True)
+    assert coordinator.alerts.since["CalibrationRequested"] == since
+    assert coordinator.calibration.last_end is None
+    # Missing from two full reads: cleared.
+    fake_powerwall.alert_list = ["SystemConnectedToGrid"]
+    await poll(True)
+    await poll(False)
+    await poll(True)
+    assert "CalibrationRequested" not in coordinator.alerts.since
+    assert hass.states.get(calibrating_id).state == "off"
+    assert coordinator.calibration.last_end == "cleared"

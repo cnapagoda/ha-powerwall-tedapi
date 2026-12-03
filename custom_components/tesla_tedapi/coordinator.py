@@ -2577,7 +2577,10 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     def _process_alerts(self, data: dict[str, Any]) -> None:
         now = dt_util.utcnow()
         self.alert_changes = []
-        if data.get("local_ok") and data.get("alerts") is not None:
+        # Full reads only: a fast poll carries the last full read's alerts, and
+        # counted as a reading it would end the hold of a missing calibration
+        # alert (HELD_ALERTS) at the next fast poll.
+        if data.get("local_ok") and data.get("alerts") is not None and data.get("full_read", True):
             read = (data.get("packs") or {}).values()
             packs = {p["name"]: list(p["alerts"]) for p in read if p.get("alerts")}
             # A pack missing from this reading (the vitals read failed, or a
