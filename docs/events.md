@@ -1,6 +1,6 @@
 # Events
 
-The integration fires these events on Home Assistant's event bus. Use them as automation triggers (**Trigger → Event**). Each one carries `config_entry_id`, so with several Powerwalls you can tell them apart. All except the alert event also appear in the **Logbook**.
+The integration fires these events on Home Assistant's event bus. Use them as automation triggers (**Trigger → Event**). Each one carries `config_entry_id`, so with several Powerwalls you can tell them apart. The four bus events also appear in the **Logbook** with a description; the alert event entity appears there as any entity does.
 
 | Event | When |
 |---|---|

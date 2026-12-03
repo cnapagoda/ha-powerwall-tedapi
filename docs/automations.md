@@ -297,9 +297,6 @@ conditions:
     entity_id: sensor.powerwall_tedapi_battery_level
     below: 90
 actions:
-  - action: switch.turn_on
-    target:
-      entity_id: switch.powerwall_tedapi_grid_charging
   - action: tesla_tedapi.charge_to
     data:
       target_soc: 90
@@ -307,6 +304,8 @@ actions:
       max_minutes: 60
 mode: single
 ```
+
+A charge draws from the grid only while **Grid charging** is on. Turn on the option **Turn on grid charging for a charge** (**Configure → Settings → Battery dispatch**): each charge then turns it on, and off again when it ends. Turning the switch on in the automation would leave it on.
 
 ### Switch modes without dispatching
 
@@ -317,22 +316,20 @@ alias: Powerwall - save the battery for the evening peak
 triggers:
   - trigger: time
     at: "14:00:00"
+    id: hold
+  - trigger: time
+    at: "17:00:00"
+    id: release
 actions:
   - action: number.set_value
     target:
       entity_id: number.powerwall_tedapi_backup_reserve
     data:
-      value: 80
-  - wait_for_trigger:
-      - trigger: time
-        at: "17:00:00"
-  - action: number.set_value
-    target:
-      entity_id: number.powerwall_tedapi_backup_reserve
-    data:
-      value: 20
+      value: "{{ 80 if trigger.id == 'hold' else 20 }}"
 mode: single
 ```
+
+Two triggers rather than one run that waits: a Home Assistant restart in between would otherwise leave the reserve at 80 %.
 
 The **Backup reserve schedule** [blueprint](#blueprints) does this for you.
 

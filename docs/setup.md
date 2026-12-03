@@ -7,6 +7,7 @@ _Screenshots come from a test Home Assistant with example data (no real Powerwal
 - [Which connection and which sign-in?](#which-connection-and-which-sign-in)
 - [Installation](#installation)
 - [1. Find the gateway](#1-find-the-gateway)
+  - [Which password?](#which-password)
 - [2. Choose how to connect](#2-choose-how-to-connect)
   - [Register a new key (recommended)](#a-register-a-new-key-recommended)
   - [Tesla Fleet: your own developer app](#tesla-fleet-your-own-developer-app)
@@ -62,7 +63,20 @@ Go to **Settings → Devices & services → Add integration → Tesla Powerwall 
 - **Search my network** scans your network for Tesla gateways (about 20 seconds) and lists what it finds, or
 - **Enter the gateway address** yourself. Your router lists the gateway as `teslapw_…`.
 
-Then enter the **gateway password**. You need it for every way of connecting: it's printed on the QR sticker inside the Powerwall's cover (Powerwall 3: behind the front glass, lower left). For a Powerwall 3 that's the sticker inside the Powerwall 3 itself, even with a Backup Gateway 2, whose own password is refused. If you can't reach it, your installer or Tesla support can give it to you. Home Assistant logs in to the gateway with its last 5 characters. If the gateway refuses them, it tries the whole password. Enter the whole password and it works either way. A Backup Gateway 1 (part number `1118431-…`), which setup recognises by itself, gets the password unchanged; there it's usually not the sticker password but the **Legacy password** set in the Tesla One app, so enter that one as the gateway password. Since firmware 24.36 some gateways no longer take their default password at all (setup then says so): set a customer password in the Tesla One app and enter it under **Customer password**. Tesla One is Tesla's app for installers, and in some regions only certified installers can sign in: ask your installer if you can't. If the gateway's customer login password was changed (for example by an installer, or on an older firmware's web page), enter that one under **Customer password**: it's then used as it is for that login, and the sticker password only for the Powerwall's Wi-Fi (checked at the Wi-Fi fallback address, if you enter one and it answers). If nobody knows it, connect Home Assistant to the Powerwall's own `TeslaPW_…` Wi-Fi and enter `192.168.91.1` as the gateway address: the Powerwall's Wi-Fi takes the sticker password without the customer login, so setup offers the **Wi-Fi password** connection there (monitoring; settings through a Tesla account). It is checked straight away, so a wrong password or address is reported here, not after the Tesla sign-in.
+Then enter the **gateway password**. You need it for every way of connecting. It is checked straight away, so a wrong password or address is reported here, not after the Tesla sign-in.
+
+### Which password?
+
+| Your system | Gateway password | Customer password |
+|---|---|---|
+| Most Powerwalls | The whole password on the QR sticker inside the Powerwall's cover (Powerwall 3: behind the front glass, lower left). | Leave empty. |
+| Powerwall 3 with a Backup Gateway 2 | The sticker inside the Powerwall 3 itself: the Backup Gateway 2's own password is refused. If you can't reach the sticker, your installer or Tesla support can give you the password. | Leave empty. |
+| Backup Gateway 1 (part number `1118431-…`) | Usually the **Legacy password** set in the Tesla One app, not the sticker password. Setup recognises this gateway by itself. | Leave empty. |
+| The gateway no longer takes its default password (some do since firmware 24.36; setup says so) | The sticker password. On a Backup Gateway 1: the password you set in the Tesla One app. | A customer password of your own, set in the Tesla One app. |
+| The customer login password was changed (by an installer, or on an older firmware's web page) | The sticker password. It's then used only for the Powerwall's Wi-Fi, and checked at the Wi-Fi fallback address if you enter one and it answers. | The changed password, used as it is. |
+| The customer password was changed and nobody knows it | The sticker password, with Home Assistant connected to the Powerwall's own `TeslaPW_…` Wi-Fi and `192.168.91.1` as the gateway address. Setup then offers the **Wi-Fi password** connection (monitoring; settings through a Tesla account). | Leave empty. |
+
+Enter the whole password: Home Assistant logs in with its last 5 characters and, if the gateway refuses them, with all of it, so the whole password works either way. Tesla One is Tesla's app for installers, and in some regions only certified installers can sign in: ask your installer if you can't.
 
 **Wi-Fi fallback address** (optional, signed connection only): `192.168.91.1` if Home Assistant can also reach the Powerwall's own Wi-Fi network. Readings then switch to it when the home-network address stops answering. Leave it empty otherwise (it's empty unless you enter it).
 

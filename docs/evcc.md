@@ -1,6 +1,6 @@
 # evcc
 
-[evcc](https://evcc.io) charges your car from surplus solar and cheap prices, and can keep the home battery from emptying into the car or charge it when the grid is cheap. Its Home Assistant meter controls the battery through four scripts, which drive the Powerwall with [battery dispatches](actions.md#battery-dispatch-start-here).
+[evcc](https://evcc.io) charges your car from surplus solar and cheap prices, and can keep the home battery from emptying into the car or charge it when the grid is cheap. Its Home Assistant meter controls the battery through five scripts, which drive the Powerwall with [battery dispatches](actions.md#battery-dispatch-start-here).
 
 > ⚠️ Battery dispatch may affect your warranty. Read [Safety](safety.md) first.
 
@@ -36,6 +36,7 @@ meters:
     modeNormal: script.powerwall_evcc_normal
     modeHold: script.powerwall_evcc_hold
     modeCharge: script.powerwall_evcc_charge
+    modeHoldCharge: script.powerwall_evcc_hold_charge
     modeDischarge: script.powerwall_evcc_discharge
 
 site:
@@ -49,6 +50,6 @@ Adjust the entity IDs if yours differ (see [conventions](README.md#conventions-i
 
 ## Notes
 
-- **Hold** keeps the battery idle at 0 W: it neither discharges nor charges, so surplus solar goes to the car, the house or the grid while it lasts.
-- **evcc's *hold charge* mode isn't offered:** the Powerwall can't stop charging while still discharging to the house.
+- **Hold** keeps the battery idle at 0 W: it neither discharges nor charges, so surplus solar goes to the car, the house or the grid while it lasts. evcc only asks that the battery doesn't discharge: to let surplus solar still charge it, call [`freeze_battery`](actions.md#tesla_tedapifreeze_battery) with `charge_only` in the hold script instead.
+- **Hold charge** covers the house from the battery but never charges it (`freeze_battery` with `discharge_only`), so surplus solar goes to the car or the grid.
 - evcc calls a script only when its mode changes, so each dispatch runs for up to 24 hours until the next mode ends it. A charge also ends at 100 % and a discharge at the backup reserve. If evcc stops while a mode is on, run **Powerwall - evcc normal** or press **Stop battery dispatch**.

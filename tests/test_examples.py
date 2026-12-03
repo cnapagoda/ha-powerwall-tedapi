@@ -18,9 +18,10 @@ EXAMPLES = Path(__file__).parent.parent / "examples"
 
 async def test_evcc_scripts(hass: HomeAssistant) -> None:
     scripts = load_yaml(EXAMPLES / "evcc_scripts.yaml")
-    assert set(scripts) == {"powerwall_evcc_normal", "powerwall_evcc_hold",
-                            "powerwall_evcc_charge", "powerwall_evcc_discharge"}
+    assert set(scripts) == {"powerwall_evcc_normal", "powerwall_evcc_hold", "powerwall_evcc_charge",
+                            "powerwall_evcc_hold_charge", "powerwall_evcc_discharge"}
     dispatch = async_mock_service(hass, DOMAIN, "dispatch_battery_power", schema=DISPATCH_SCHEMA)
+    freeze = async_mock_service(hass, DOMAIN, "freeze_battery", schema=FREEZE_SCHEMA)
     resume = async_mock_service(hass, DOMAIN, "resume_battery_operation", schema=RESUME_SCHEMA)
     assert await async_setup_component(hass, "script", {"script": scripts})
     for name in scripts:
@@ -28,6 +29,8 @@ async def test_evcc_scripts(hass: HomeAssistant) -> None:
     assert [c.data["power_watts"] for c in dispatch] == [0, -5000, 5000]
     assert all(c.data["duration_seconds"] == 86400 for c in dispatch)
     assert dispatch[1].data["max_soc"] == 100
+    # Hold charge: cover the house, never charge.
+    assert [(c.data["direction"], c.data["duration_seconds"]) for c in freeze] == [("discharge_only", 86400)]
     assert len(resume) == 1
 
 

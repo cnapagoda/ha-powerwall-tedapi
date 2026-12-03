@@ -1,5 +1,5 @@
 # Scripts for evcc's Home Assistant battery meter (modeNormal, modeHold,
-# modeCharge, modeDischarge), for Tesla Powerwall TEDAPI. Paste them into
+# modeCharge, modeHoldCharge, modeDischarge), for Tesla Powerwall TEDAPI. Paste them into
 # scripts.yaml; see docs/evcc.md for the evcc side.
 #
 # evcc calls a script when its battery mode changes, not again while the mode
@@ -41,6 +41,16 @@ powerwall_evcc_charge:
         power_watts: -5000
         duration_seconds: 86400
         max_soc: 100
+
+powerwall_evcc_hold_charge:
+  alias: Powerwall - evcc hold charge
+  description: Cover the house from the battery, but never charge it.
+  mode: queued
+  sequence:
+    - action: tesla_tedapi.freeze_battery
+      data:
+        direction: discharge_only
+        duration_seconds: 86400
 
 powerwall_evcc_discharge:
   alias: Powerwall - evcc discharge

@@ -18,7 +18,7 @@ Not with the recommended signed connection, which works over your normal home ne
 No. Everything runs on your network. The Tesla sign-in that registers the key, and the cloud backup if you keep one, only make outgoing calls: to Tesla, or to Teslemetry with a Teslemetry sign-in.
 
 **Where's the gateway password?**
-On the QR sticker inside the Powerwall's cover. On a Powerwall 3 it's behind the front glass, lower left; that is the one to use also with a Backup Gateway 2, whose own password is refused. A Backup Gateway 1, or a gateway that no longer takes its default password, needs another one: see [Setup](setup.md#1-find-the-gateway).
+On the QR sticker inside the Powerwall's cover. On a Powerwall 3 it's behind the front glass, lower left; that is the one to use also with a Backup Gateway 2, whose own password is refused. A Backup Gateway 1, or a gateway that no longer takes its default password, needs another one: see [Which password?](setup.md#which-password)
 
 ## Readings
 
@@ -39,6 +39,9 @@ Yes: the [energy flow](entities.md#energy-flows) sensors split solar, battery an
 
 **Why don't the energy flows add up to Home energy consumed?**
 The flows are the energy delivered at the gateway. The gateway's **Home energy consumed** also counts the Powerwall's own conversion and standby use, typically 80–220 W. For the same reason, **Battery round-trip efficiency** is measured at the battery and reads higher than the round trip seen from the grid: a figure in the high 90s is normal. Its attributes show the two lifetime counters it divides (`charged_kwh`, `discharged_kwh`) and `basis: battery_side_lifetime`.
+
+**Why does Solar energy produced rise a little at night?**
+With solar on a separate inverter, measured by one of the gateway's current transformers, the gateway's own solar counter can step up by a few Wh during the night (steps of 0.004 kWh, a few kWh a year at most) while **Solar power** reads 0 or a few watts below. Most likely the gateway adds up measurement noise. The sensor passes the gateway's counter on unchanged, so its total matches the gateway's.
 
 **What happens during a power cut?**
 **Grid connected** turns off within one poll, the outage is counted, and `tesla_tedapi_grid_outage` fires, as long as Home Assistant and your network have power (a UPS helps).

@@ -66,7 +66,7 @@ Nothing in the local connection depends on the region. The Tesla cloud parts (ke
 
 | Version | |
 |---|---|
-| 2025.11 or newer | Required. |
+| 2026.1 or newer | Required. |
 | 2026.3 or newer | Shows the integration's icon. |
 | 2026.8 or newer | Entity IDs follow **Settings → System → Entity ID format** (area + device + entity by default). |
 

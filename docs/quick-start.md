@@ -6,7 +6,7 @@ This is the recommended path: a **signed (v1r) connection** over your home netwo
 
 You need:
 
-- **Home Assistant 2025.11 or newer**, with [HACS](https://hacs.xyz) installed.
+- **Home Assistant 2026.1 or newer**, with [HACS](https://hacs.xyz) installed.
 - **The gateway password.** It's printed on the QR sticker inside the Powerwall's cover. On a Powerwall 3 it's behind the front glass, lower left. Take a photo of it.
 - **One Tesla sign-in**, needed once to register the key: your **Tesla account** (most people), a **Teslemetry** token, or your own **Tesla Fleet** developer app. See [which sign-in](setup.md#which-connection-and-which-sign-in).
 - **Physical access to the Powerwall** for a few minutes: you'll switch it off and on once.
@@ -75,11 +75,11 @@ That's it. You now have a **Powerwall TEDAPI** device with its sensors and contr
 
 | Message | What to do |
 |---|---|
-| *The gateway refused this password* | Use the whole password from the QR sticker, in upper case. With a Powerwall 3, the sticker inside the Powerwall 3, also when it has a Backup Gateway 2. More cases in [Setup](setup.md#1-find-the-gateway). |
+| *The gateway refused this password* | Use the whole password from the QR sticker, in upper case. With a Powerwall 3, the sticker inside the Powerwall 3, also when it has a Backup Gateway 2. More cases in [Which password?](setup.md#which-password) |
 | *The gateway no longer takes its default password* | Some gateways need a customer password of your own since firmware 24.36: set one in the Tesla One app, or ask your installer to, and enter it under **Customer password**. See [Troubleshooting](troubleshooting.md#setup). |
 | *The gateway is refusing logins after too many attempts* | Wait about 15 minutes, then try again. |
 | *Could not reach the Powerwall* | Check the address; make sure Home Assistant and the Powerwall are on the same network. |
 | The wizard keeps waiting at the switch step | Leave the switch **off for a full 15 seconds**. If the window closes, the wizard registers the key once more by itself; after that it asks you to try again. |
-| *The Tesla Owner API refused the token (HTTP 403)* | Make sure you run 2.3.0 or newer; then sign in again. |
+| *The Tesla Owner API refused the token (HTTP 403)* | Sign in again. If it keeps coming back, see [Troubleshooting](troubleshooting.md#tesla-sign-in). |
 
 More in [Troubleshooting](troubleshooting.md).
