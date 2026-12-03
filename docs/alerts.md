@@ -19,7 +19,7 @@ The gateway reports status and fault codes such as `SystemConnectedToGrid`, `Bac
 | **Settings → Repairs** | One entry per lasting warning or fault, with an explanation. It disappears when the alert clears. |
 | **Alert level** (sensor) | The most serious active alert: *OK* (only status alerts), *Notice*, *Warning* or *Fault*. |
 | **Active alerts** (sensor) | A short readable list, most serious first, for example "Built-in solar inputs off · Connected to the grid · Firmware update succeeded". |
-| **Alerts** (sensor) | The number of alerts. Attribute `details`: each alert's severity, description, start time and source (gateway or battery pack). |
+| **Alerts** (sensor) | The number of alerts. Attribute `details`: each alert's severity, description, start time and source (gateway or battery pack). *Unknown* for a reading that came without alert data (for example while the gateway times out); `details` then keeps the alerts as they were. |
 | **Alert** (event entity) | Every notice, warning or fault raised or cleared. Shown in the device's activity and the logbook; automations can trigger on it. Status alerts are left out unless you turn on **Alert events for status alerts too**: some (such as *Export limited*) come and go every few minutes. |
 
 The gateway doesn't say when an alert started, so the start time is when Home Assistant first saw it. It's kept across restarts.
@@ -57,6 +57,15 @@ content: >-
 ```
 
 More cards in [Dashboards](dashboards.md).
+
+## Battery calibration
+
+Now and then the Powerwall calibrates its battery's charge level. It runs the battery almost empty, **at full power and exporting whatever the operation mode and export setting**, then charges it to full. With a feed-in price below zero that can cost money.
+
+- **Battery calibrating** (binary sensor) is on while a calibration runs, and while one postponed in the Tesla app waits. Its attributes say when it started, and when and how the last one ended.
+- The alert is `CalibrationRequested`, a status alert. On a Powerwall 3 it appears as the calibration starts, not ahead of it; some firmware also reports `BatteryCalibration`.
+- The **[Calibration alert](automations.md#blueprints)** blueprint sends a notification with a button to postpone it. The Tesla app can postpone it too.
+- Postponing can't be undone, and only a limited number of postponements is allowed: see [`delay_battery_calibration`](actions.md#tesla_tedapidelay_battery_calibration).
 
 ## Known codes
 

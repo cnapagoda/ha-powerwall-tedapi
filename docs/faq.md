@@ -15,10 +15,10 @@ Usually not. When your router gives the gateway a new address, Home Assistant no
 Not with the recommended signed connection, which works over your normal home network. Only the Wi-Fi password connection needs Home Assistant on the Powerwall's own Wi-Fi.
 
 **Does this expose Home Assistant or my Powerwall to the internet?**
-No. Everything runs on your network. The cloud backup, if you set one up, makes outgoing calls to Tesla only.
+No. Everything runs on your network. The Tesla sign-in that registers the key, and the cloud backup if you keep one, only make outgoing calls: to Tesla, or to Teslemetry with a Teslemetry sign-in.
 
 **Where's the gateway password?**
-On the QR sticker inside the Powerwall's cover. On a Powerwall 3 it's behind the front glass, lower left.
+On the QR sticker inside the Powerwall's cover. On a Powerwall 3 it's behind the front glass, lower left; that is the one to use also with a Backup Gateway 2, whose own password is refused. A Backup Gateway 1, or a gateway that no longer takes its default password, needs another one: see [Setup](setup.md#1-find-the-gateway).
 
 ## Readings
 
@@ -57,6 +57,9 @@ The Powerwall sometimes drops the setting from its own configuration. The integr
 **Why does the backup reserve stop at 80 %?**
 When the change goes through Tesla's cloud, Tesla caps it at 80 %. Over the signed local connection any value up to 100 % works. To charge to full, use [max backup](actions.md#tesla_tedapistart_max_backup).
 
+**Why did my Powerwall empty itself into the grid, although export is off?**
+Most likely a battery calibration: the Powerwall runs the battery almost empty at full power, whatever the operation mode and export setting, then charges it to full. **Battery calibrating** is on while it runs. See [Battery calibration](alerts.md#battery-calibration).
+
 **What's the difference between dispatch and changing the operation mode?**
 Changing the mode or reserve is what the Tesla app does: the Powerwall still decides how to run. A dispatch tells it exactly what power to charge or discharge at, overriding the export setting. Dispatching may affect your warranty; see [Safety](safety.md).
 
@@ -86,7 +89,7 @@ For local monitoring and control, yes, including on a Powerwall 3. See [Migratin
 It's stored with owner-only permissions in `config/tesla_tedapi/`. Anyone with the key and access to your network can control the Powerwall, so keep your backups private. See [SECURITY.md](../SECURITY.md).
 
 **How do I remove the key?**
-In the Tesla app. The integration can't remove it. See [Removing the integration](configuration.md#removing-the-integration).
+The key this integration uses: in the Tesla app (the integration refuses to remove its own). See [Removing the integration](configuration.md#removing-the-integration). Other keys registered with the gateway, for example one that never verified, can be removed with [`remove_registered_key`](actions.md#tesla_tedapiremove_registered_key).
 
 **Is it affiliated with Tesla?**
 No. It uses interfaces Tesla doesn't document and can change at any time.

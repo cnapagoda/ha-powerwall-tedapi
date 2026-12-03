@@ -54,6 +54,10 @@ The integration helps:
 
 `start_max_backup` charges the battery to full, from the grid if needed, and holds it. It's the same command Storm Watch uses. Grid charging during a max backup may cost money on your tariff.
 
+## Postponing a calibration
+
+`delay_battery_calibration` (and the **Postpone** button of the Calibration alert blueprint) can't be undone. The gateway allows only a limited number of postponements, and a call may use one even when no calibration is waiting; not every firmware says how many are left. Use it only while **Battery calibrating** is on.
+
 ## MQTT commands
 
 [MQTT commands](mqtt.md#commands) are off by default. With them on, anyone who can publish to your MQTT broker can change settings, and with battery control on also dispatch the battery, within the same limits as the actions here. Restrict publishing to `<base>/cmd/#` with the broker's access rules, and set a command secret.
@@ -62,7 +66,7 @@ The integration helps:
 
 - The RSA private key and the Tesla sign-in are stored in `config/tesla_tedapi/` with owner-only permissions. **Anyone with the key and access to your network can control the Powerwall.** Treat both like passwords.
 - They're included in Home Assistant backups. Keep your backups private.
-- A registered key can't be removed from here: remove it in the Tesla app if you stop using it.
+- The key this integration uses can't be removed from here: remove it in the Tesla app if you stop using it. Other registered keys can be removed with [`remove_registered_key`](actions.md#tesla_tedapiremove_registered_key).
 - See [SECURITY.md](../SECURITY.md) for reporting vulnerabilities and what to do if a secret leaks.
 
 ## Experimental features

@@ -127,8 +127,8 @@ The flows are the energy delivered at the gateway. **Home energy consumed** and 
 
 | Entity | Entity ID | Notes |
 |---|---|---|
-| **Grid connected** | `binary_sensor.powerwall_tedapi_grid_connected` | On while the Powerwall is on the grid. Off during an outage, *Go off-grid*, and while it syncs to reconnect. Attribute `grid_status`: `UP`, `DOWN` or `SYNCING`. With a signed connection it also shows an [off-grid run](actions.md#tesla_tedapigo_off_grid) started here: `off_grid_run`, `off_grid_since`, `reconnect_at`, `reconnect_below`, `curtailment` (a run started to limit solar), `last_end_reason`. |
-| Grid status | `sensor.powerwall_tedapi_grid_status` | `up`, `down` or `syncing` (shown as *Up*, *Down*, *Syncing* in your language). Before 2.5.1 the states were upper case. |
+| **Grid connected** | `binary_sensor.powerwall_tedapi_grid_connected` | On while the Powerwall is on the grid. Off during an outage, *Go off-grid*, and while it syncs to reconnect. Attribute `grid_status`: `UP`, `DOWN` or `SYNCING`. From a [cloud reading](cloud-backup.md#how-it-behaves): `source: cloud` and `last_updated` (when the cloud took it). With a signed connection it also shows an [off-grid run](actions.md#tesla_tedapigo_off_grid) started here: `off_grid_run`, `off_grid_since`, `reconnect_at`, `reconnect_below`, `curtailment` (a run started to limit solar), `last_end_reason`. |
+| Grid status | `sensor.powerwall_tedapi_grid_status` | `up`, `down` or `syncing` (shown as *Up*, *Down*, *Syncing* in your language). From a [cloud reading](cloud-backup.md#how-it-behaves): attributes `source: cloud` and `last_updated`. Before 2.5.1 the states were upper case. |
 | Grid frequency 🩺 | `sensor.powerwall_tedapi_grid_frequency` | Hz. |
 | Grid voltage 🩺 | `sensor.powerwall_tedapi_grid_voltage` | V. |
 | Last grid outage | `sensor.powerwall_tedapi_last_grid_outage` | When the last (or current) outage started. Attributes: `ended`, `ongoing`. |
@@ -247,7 +247,7 @@ See [Alerts](alerts.md) for what they mean.
 | **Battery calibrating** | `binary_sensor.powerwall_tedapi_battery_calibrating` | On while the gateway lists `BatteryCalibration` or `CalibrationRequested` in **Alerts**. A Powerwall 3 on firmware 26.34.3 lists only `CalibrationRequested`, from the moment the calibration starts, and sometimes still after it ended: this turns off when `BMS_a045_SW_SOC_Change` or `BMS_a023_SW_Assertion` appears after the request. The request stays listed while a calibration postponed in the Tesla app waits, so this is on then too. Attributes: `started`, and when and how the last one ended, `last_ended` and `last_end`: `recalibrated` (`BMS_a045_SW_SOC_Change`), `software_error` (`BMS_a023_SW_Assertion`) or `cleared` (the alert went without either). |
 | Alert level 🩺 | `sensor.powerwall_tedapi_alert_level` | *OK*, *Notice*, *Warning* or *Fault*: the most serious active alert. |
 | Active alerts 🩺 | `sensor.powerwall_tedapi_active_alerts` | Short readable list, most serious first. Attribute `details`. |
-| Alerts 🩺 | `sensor.powerwall_tedapi_alerts` | Number of alerts. Attributes: `alerts` (raw codes), `pack_alerts`, `details` (each with `alert`, `severity`, `description`, `since`, `sources`). |
+| Alerts 🩺 | `sensor.powerwall_tedapi_alerts` | Number of alerts. Attributes: `alerts` (raw codes), `pack_alerts`, `details` (each with `alert`, `severity`, `description`, `since`, `sources`). *Unknown* for a reading that came without alert data (for example while the gateway times out); `details` keeps the alerts as they were, so use it in automations. |
 | Alert | `event.powerwall_tedapi_alert` | Event types `raised` and `cleared`, with `alert`, `severity`, `description`, `sources`. |
 
 ## Wall Connector

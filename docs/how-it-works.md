@@ -28,7 +28,7 @@
 └──────────────────────────────────┘
 ```
 
-- **Readings** come from the gateway on your network. With the **Cloud readings while the gateway is unreachable** option, power, battery level and battery energy come from the cloud backup while the gateway can't be reached.
+- **Readings** come from the gateway on your network. With the **Cloud readings while the gateway is unreachable** option, power, battery level, battery energy and the grid status come from the cloud backup while the gateway can't be reached.
 - **Wall Connectors** come from the cloud backup.
 - **Two libraries talk to the gateway:** [pypowerwall](https://github.com/jasonacox/pypowerwall) for readings, settings and commands, and [aiopytedapi](https://pypi.org/project/aiopytedapi/) for the network status, site limits, calibration delay and registered keys. aiopytedapi uses Home Assistant's own connection pool, so it doesn't block Home Assistant.
 - **Settings** are written to the gateway over the signed connection. The [cloud backup](cloud-backup.md) is only used when that fails, or on a Wi-Fi password connection.
@@ -54,7 +54,7 @@ The integration polls the gateway every 30 seconds by default (**Polling interva
 
 After you change a setting, the integration reads the Powerwall again straight away, so the entity shows the new value within seconds. A change made through the cloud is read back for up to 5 minutes.
 
-If the gateway can't be reached, readings show *unavailable* until it answers again (or, with the **Cloud readings** option, power, battery level and battery energy come from the cloud backup). Nothing is filled in for the missed time, except that the lifetime energy counters catch up.
+If the gateway can't be reached, readings show *unavailable* until it answers again (or, with the **Cloud readings** option, power, battery level, battery energy and the grid status come from the cloud backup). Nothing is filled in for the missed time, except that the lifetime energy counters catch up.
 
 **Choosing a polling interval:** 30 s suits most people. Shorter intervals give smoother power graphs and quicker dispatch limits, but more load on the gateway and a bigger database. If you also run Powerwall-Dashboard or another poller, consider a longer interval. For smooth power graphs, set **Fast polling interval for power** (5–60 s) and keep the polling interval for everything else.
 
@@ -70,7 +70,7 @@ If the gateway can't be reached, readings show *unavailable* until it answers ag
 
 ## Privacy and security
 
-- **No data leaves your network** unless you set up a cloud backup, and then only to Tesla (directly, or through Teslemetry).
+- **No data leaves your network**, except with the Tesla sign-in that registers the key and, if you keep it, the cloud backup. Both go only to Tesla (directly, or through Teslemetry).
 - The key and the Tesla sign-in are secrets: anyone with the key on your network can control the Powerwall. They're included in Home Assistant backups.
 - **Diagnostics downloads** hide the password, email, site ID, serial numbers, MAC addresses and the tariff's plan and retailer names. The optional gateway configuration in diagnostics also removes location (the country, grid code and time zone stay), names and credentials. Check a download before you share it.
 - See [SECURITY.md](../SECURITY.md).
@@ -83,10 +83,10 @@ If the gateway can't be reached, readings show *unavailable* until it answers ag
 - **Cloud-only settings:** Storm Watch, grid services and the off-grid vehicle charging reserve need a cloud backup.
 - **Through the cloud, backup reserve stops at 80 %.** Tesla's cloud caps it. Locally any value up to 100 % works, and max backup charges to full; neither is available through the cloud.
 - **Battery dispatch, max backup, going off-grid and reconnecting are local only**, with no cloud fallback.
-- **A registered key can't be removed from here.** Remove it in the Tesla app.
+- **The key this integration uses can't be removed from here.** Remove it in the Tesla app. Other registered keys can be removed with [`remove_registered_key`](actions.md#tesla_tedapiremove_registered_key).
 - **Tested on Powerwall 3, with and without Expansion Packs.** Powerwall 2 / Powerwall+ are less tested; some readings depend on the model and firmware. See [Compatibility](compatibility.md).
 - **No history backfill** for readings missed while the gateway was unreachable (battery history from Tesla Fleet / Teslemetry can be [imported](actions.md#tesla_tedapiimport_battery_history)).
-- **Changing the Tesla tariff option, the cloud backup, a linked account or the connection reloads the integration**, which ends a running battery dispatch. Other settings apply without a reload.
+- **Some changes reload the integration**, which ends a running battery dispatch: [which ones](configuration.md#settings). Other settings apply without a reload.
 - **Outages are only seen while Home Assistant and your network have power.**
 
 ## Quality
