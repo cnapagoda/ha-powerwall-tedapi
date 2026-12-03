@@ -98,9 +98,10 @@ actions:
       delay_action: "TEDAPI_CALIBRATION_DELAY_{{ context.id }}"
       run_action: "TEDAPI_CALIBRATION_RUN_{{ context.id }}"
   - choose:
+      # A request new in the same update gets the offer to postpone (default).
       - conditions:
           - condition: template
-            value_template: "{{ calibrating }}"
+            value_template: "{{ calibrating and not requested }}"
         sequence:
           - condition: template
             value_template: "{{ notify_calibrating }}"

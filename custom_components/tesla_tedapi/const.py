@@ -218,6 +218,10 @@ OWNER_EXTRAS_SECONDS = 1800
 # read when one of the two needs it. The Owner API is rate limited.
 CLOUD_LIVE_SECONDS_FLEET = 60
 CLOUD_LIVE_SECONDS_OWNER = 300
+# A backend read only for the grid state (the one before it had none) whose
+# sample had none either is read again this often: with the site offline to
+# Tesla too, it would otherwise be one more call every poll for nothing.
+CLOUD_GRID_RETRY_SECONDS = 600
 # Tesla tariff (cloud, optional): read every 6 hours.
 TARIFF_SECONDS = 6 * 3600
 # After a write, the tariff is read back after these waits (at 0, 1, 3, 7, 15

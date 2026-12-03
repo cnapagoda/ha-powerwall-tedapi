@@ -248,6 +248,16 @@ CALIBRATION_ENDS = ("recalibrated", "software_error", "cleared")
 # mid-calibration came back without CalibrationRequested (and other gateway
 # alerts), which ended the calibration and announced it again a minute later.
 HELD_ALERTS = ("BatteryCalibration", "CalibrationRequested")
+# A second reading without them counts only this long after the first: a
+# refresh sooner (after a setting change, a dispatch call) can be pypowerwall's
+# cached copy of the same reading, kept up to 5 s.
+HELD_FOR = timedelta(seconds=8)
+# The alert pypowerwall adds for the grid status (one of these, always).
+GRID_ALERTS = frozenset({
+    "SystemConnectedToGrid", "SystemGridConnected", "SystemIslandedActive", "SystemIslandedReady",
+    "SystemTransitionToGrid", "SystemTransitionToIsland", "SystemMicroGridFaulted", "SystemWaitForUser",
+    "GridServicesActive",
+})
 
 
 def _since_times(details: list[dict[str, Any]]) -> dict[str, datetime | None]:
@@ -363,8 +373,9 @@ class AlertTracker:
         self.since: dict[str, datetime] = {}
         self.sources: dict[str, list[str]] = {}
         self._initialised = False
-        # Held alerts missing from the last reading (see HELD_ALERTS).
-        self._held: set[str] = set()
+        # Held alerts missing from the last reading, and since when (see
+        # HELD_ALERTS).
+        self._held: dict[str, datetime] = {}
         # Language of the descriptions in changes and details.
         self.texts = texts
 
@@ -377,8 +388,9 @@ class AlertTracker:
         for pack, names in packs.items():
             for name in names:
                 current.setdefault(name, []).append(pack)
-        held = {name for name in HELD_ALERTS
-                if name in self.since and name not in current and name not in self._held}
+        held = {name: self._held.get(name, now) for name in HELD_ALERTS
+                if name in self.since and name not in current}
+        held = {name: missed for name, missed in held.items() if now - missed < HELD_FOR}
         for name in held:
             current[name] = self.sources.get(name, [])
         self._held = held

@@ -73,6 +73,8 @@ class CloudBackend:
     live: tuple[float, dict[str, Any]] | None = None
     # When that live status was read (UTC).
     live_at: datetime | None = None
+    # That live status had no usable grid state (see CLOUD_GRID_RETRY_SECONDS).
+    live_no_grid: bool = False
     # The name shown for it, when it isn't the backend's own (Teslemetry).
     display: str | None = None
 
@@ -213,6 +215,11 @@ GRID_ISLAND_STATES = {
     "off_grid_intentional": "DOWN",
     "off_grid_unintentional": "DOWN",
 }
+
+
+def shown_grid_status(data: dict[str, Any]) -> str | None:
+    """The gateway's grid status, or the cloud's while the gateway can't be reached."""
+    return data.get("grid_status") if data.get("local_ok") else data.get("cloud_grid_status")
 
 
 def live_grid_status(

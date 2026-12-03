@@ -27,6 +27,7 @@ from homeassistant.util import dt as dt_util
 
 from . import gateway, phases as phases_mod, tariff as tariff_mod, tesla_cloud
 from .alerts import (
+    GRID_ALERTS,
     SEVERITY_FAULT,
     AlertChange,
     AlertTracker,
@@ -49,6 +50,7 @@ from .const import (
     CLOUD_CACHE_SECONDS,
     CLOUD_CHECK_SECONDS,
     CLOUD_CHOICES,
+    CLOUD_GRID_RETRY_SECONDS,
     CLOUD_LIVE_SECONDS_FLEET,
     CLOUD_LIVE_SECONDS_OWNER,
     CLOUD_RESERVE_CAP,
@@ -1273,13 +1275,18 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # gave an empty list, then only SystemConnectedToGrid, for 7 minutes,
         # and every alert started again. So no list (no data) unless this
         # reading has vitals and the grid status, and the vitals' own alerts
-        # are always in it.
+        # are always in it. pypowerwall reads the grid status again for its
+        # alert: a list without one means that read failed. A connection
+        # without TEDAPI has no vitals on current firmware.
         alerts: list[str] | None = None
-        if vitals and grid_status is not None:
+        if (vitals or getattr(pw, "tedapi_mode", None) == "off") and grid_status is not None:
+            listed: set[str] = set()
             try:
-                alerts = sorted(set(pw.alerts() or []) | _vitals_alerts(vitals))
+                listed = set(pw.alerts() or [])
             except Exception:  # noqa: BLE001
                 pass
+            if listed & GRID_ALERTS:
+                alerts = sorted(listed | _vitals_alerts(vitals))
 
         backup_hours = None
         try:
@@ -2098,7 +2105,8 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """Read the first live status and, if requested, the first fresh grid state.
 
         Existing live readings use the first backend that returns data.
-        Only the grid entities look further if that response lacks a usable state.
+        Only the grid entities look further if that response lacks a usable state,
+        and less often while the next one has none either.
         """
         live: dict[str, Any] = {}
         read_at = None
@@ -2107,7 +2115,9 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 continue
             now = time.monotonic()
             seconds = CLOUD_LIVE_SECONDS_OWNER if backend.name == BACKEND_OWNER else CLOUD_LIVE_SECONDS_FLEET
-            if backend.live is not None and now - backend.live[0] < seconds:
+            # Read only for the grid state, and its last sample had none.
+            keep = max(seconds, CLOUD_GRID_RETRY_SECONDS) if live and backend.live_no_grid else seconds
+            if backend.live is not None and now - backend.live[0] < keep:
                 values = backend.live[1]
             else:
                 try:
@@ -2117,6 +2127,7 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     values = {}
                 backend.live, backend.live_at = (now, values), dt_util.utcnow()
             if not values:
+                backend.live_no_grid = True
                 continue
             if not live:
                 live, read_at = values, backend.live_at
@@ -2125,6 +2136,7 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             # Allow one minute for reporting delay in addition to the poll cadence.
             checked_at = dt_util.utcnow()
             grid = live_grid_status(values, backend.live_at or checked_at, checked_at, timedelta(seconds=seconds + 60))
+            backend.live_no_grid = grid is None
             if grid is not None:
                 return live, read_at, grid
         return live, read_at, None
@@ -2596,12 +2608,11 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self.alert_changes = self.alerts.update(data["alerts"], packs, now)
             for change in self.alert_changes:
                 _LOGGER.info("Powerwall alert %s: %s (%s)", change.kind, change.name, change.description)
+            self.calibration.update(self.alerts.details(), now)
         active = list(self.alerts.since)
         data["alert_level"] = level(active)
         data["alert_summary"] = summary(active, self.texts)
         data["alert_details"] = self.alerts.details()
-        if data.get("local_ok") and data.get("alerts") is not None:
-            self.calibration.update(data["alert_details"], now)
         data["calibration"] = self.calibration.attributes()
         data["alert_problems"] = self.alerts.problems(now, self.problem_after)
         self._sync_issues(data["alert_problems"])

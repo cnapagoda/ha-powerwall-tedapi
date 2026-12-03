@@ -235,9 +235,8 @@ async def test_language_change_reloads_texts(hass: HomeAssistant, fake_powerwall
     await hass.async_block_till_done()
     assert texts(hass).language == "de"
     # The coordinator uses the same, updated texts on its next reading.
-    fake_powerwall.alert_list = []
     await _refresh(hass, entry)
-    assert hass.states.get(_eid(hass, "sensor", "active_alerts")).state == "Keine"
+    assert hass.states.get(_eid(hass, "sensor", "active_alerts")).state == "Mit dem Netz verbunden"
     # Another core config change (not the language) doesn't reload them.
     with patch("custom_components.tesla_tedapi.texts.async_get_translations") as load:
         hass.bus.async_fire(EVENT_CORE_CONFIG_UPDATE, {})
@@ -393,10 +392,27 @@ async def test_gateway_alerts_survive_partial_alert_lists(hass: HomeAssistant, f
     with patch.object(FakePowerwall, "grid_status", lambda self: None):
         await _refresh(hass, entry)
     assert coordinator.alert_changes == []
-    assert coordinator.alerts.since == since
-    # A full reading without one: it has cleared.
+    # pypowerwall's own, second read of the grid status failed: the same list.
     await _refresh(hass, entry)
-    assert [(c.kind, c.name) for c in coordinator.alert_changes] == [("cleared", "SystemConnectedToGrid")]
+    assert coordinator.alert_changes == []
+    assert coordinator.alerts.since == since
+    # A full reading with another grid alert: it has cleared.
+    fake_powerwall.alert_list = ["FWUpdateSucceeded", "SystemIslandedActive"]
+    await _refresh(hass, entry)
+    assert [(c.kind, c.name) for c in coordinator.alert_changes] == [
+        ("raised", "SystemIslandedActive"), ("cleared", "SystemConnectedToGrid")]
+
+
+async def test_alerts_without_vitals_on_a_connection_without_tedapi(hass: HomeAssistant, fake_powerwall) -> None:
+    """pypowerwall's plain local mode has no vitals on current firmware: its
+    alert list (from /api/solar_powerwall and the grid status) is used."""
+    entry = await _setup(hass, V1R)
+    coordinator = entry.runtime_data.coordinator
+    local(fake_powerwall).tedapi_mode = "off"
+    fake_powerwall.alert_list = ["SystemConnectedToGrid", "PVInverterComms"]
+    with patch.object(FakePowerwall, "vitals", lambda self: {}):
+        await _refresh(hass, entry)
+    assert [(c.kind, c.name) for c in coordinator.alert_changes] == [("raised", "PVInverterComms")]
 
 
 async def test_vitals_alerts_kept_when_the_alert_read_misses_them(hass: HomeAssistant, fake_powerwall) -> None:

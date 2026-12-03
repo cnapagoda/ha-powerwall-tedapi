@@ -8,6 +8,7 @@ from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant, callback
 
 from .alerts import describe
+from .cloud import shown_grid_status
 from .coordinator import TedapiConfigEntry, TedapiCoordinator
 from .dispatch import DispatchSession
 from .entity import AddConfigEntryEntitiesCallback, TedapiCloudEntity, TedapiEntity, add_when_reported
@@ -68,7 +69,7 @@ class GridConnectedSensor(TedapiEntity, BinarySensorEntity):
 
     @property
     def _grid_status(self) -> str | None:
-        return self.data.get("grid_status") if self.data.get("local_ok") else self.data.get("cloud_grid_status")
+        return shown_grid_status(self.data)
 
     @property
     def available(self) -> bool:

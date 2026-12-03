@@ -32,7 +32,7 @@ from homeassistant.util import dt as dt_util
 
 from . import phases
 from .alerts import LEVELS
-from .cloud import LIVE_READINGS
+from .cloud import LIVE_READINGS, shown_grid_status
 from .const import CONNECTION_PATHS, DOMAIN, PATH_CLOUD, PATH_NONE
 from .coordinator import TedapiConfigEntry, TedapiCoordinator
 from .daily import day_start
@@ -267,7 +267,7 @@ SENSORS: tuple[TedapiSensorEntityDescription, ...] = (
         device_class=SensorDeviceClass.ENUM,
         options=list(GRID_STATUSES),
         # The gateway reports UP, DOWN or SYNCING; the states are translated.
-        value_fn=lambda d: _grid_status(d.get("grid_status") if d.get("local_ok") else d.get("cloud_grid_status")),
+        value_fn=lambda d: _grid_status(shown_grid_status(d)),
     ),
     TedapiSensorEntityDescription(
         key="grid_frequency",

@@ -14,7 +14,12 @@ from pytest_homeassistant_custom_component.common import async_capture_events
 import voluptuous_serialize
 
 from custom_components.tesla_tedapi.cloud import live_grid_status, live_readings, live_time, wall_connectors
-from custom_components.tesla_tedapi.const import DOMAIN, EVENT_GRID_OUTAGE
+from custom_components.tesla_tedapi.const import (
+    CLOUD_GRID_RETRY_SECONDS,
+    CLOUD_LIVE_SECONDS_FLEET,
+    DOMAIN,
+    EVENT_GRID_OUTAGE,
+)
 from custom_components.tesla_tedapi.coordinator import FOLLOWER_MISSING_POLLS
 from custom_components.tesla_tedapi.diagnostics import async_get_config_entry_diagnostics
 
@@ -360,6 +365,43 @@ async def test_grid_fallback_uses_next_backend_without_replacing_power(hass: Hom
             backend.live = None
         await _refresh(hass, entry)
         assert hass.states.get(status).state == hass.states.get(connected).state == "unavailable"
+
+
+async def test_grid_fallback_reads_the_next_backend_less_often_without_a_grid_state(
+        hass: HomeAssistant, fake_powerwall, fleet) -> None:
+    """The site offline to Tesla too: no backend has a usable grid state. The
+    one read only for it is then read every CLOUD_GRID_RETRY_SECONDS, not at
+    its own cadence."""
+    stamp = datetime.now(UTC).isoformat()
+    fleet.live = {"grid_power": 900, "timestamp": stamp}
+    owner = {"response": {"grid_power": 100, "grid_status": "Active", "timestamp": stamp}}
+
+    def aged(backend, seconds: float) -> None:
+        backend.live = (backend.live[0] - seconds, backend.live[1])
+
+    with patch.object(FakePowerwall, "_site_power", lambda self, force=False: owner):
+        fake_powerwall.fail_local = True
+        entry = await _setup_fleet(hass, {**V1R, **ACCOUNT, **TESLEMETRY}, "owner_then_fleet",
+                                   {"cloud_readings": True})
+        fleet_backend = entry.runtime_data.coordinator.backends[1]
+        status = _eid(hass, "sensor", "grid_status")
+        assert hass.states.get(status).state == "unavailable"
+        reads = fleet.reads.count("live_status")
+        assert reads >= 1
+        # Past its own cadence, within the retry time: not read again.
+        aged(fleet_backend, CLOUD_LIVE_SECONDS_FLEET + 60)
+        await _refresh(hass, entry)
+        assert fleet.reads.count("live_status") == reads
+        aged(fleet_backend, CLOUD_GRID_RETRY_SECONDS)
+        fleet.live = {**fleet.live, "island_status": "on_grid", "timestamp": datetime.now(UTC).isoformat()}
+        await _refresh(hass, entry)
+        assert fleet.reads.count("live_status") == reads + 1
+        assert hass.states.get(status).state == "up"
+        # With a usable state, at its own cadence again.
+        aged(fleet_backend, CLOUD_LIVE_SECONDS_FLEET + 1)
+        fleet.live = {**fleet.live, "timestamp": datetime.now(UTC).isoformat()}
+        await _refresh(hass, entry)
+        assert fleet.reads.count("live_status") == reads + 2
 
 
 async def test_cloud_readings_include_the_battery_energy(hass: HomeAssistant, fake_powerwall) -> None:

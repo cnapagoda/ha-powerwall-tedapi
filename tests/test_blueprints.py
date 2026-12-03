@@ -848,10 +848,25 @@ async def test_calibration_alert_only_for_a_new_request(hass: HomeAssistant, blu
 
 async def test_calibration_alert_calibrating(hass: HomeAssistant, blueprint_dir) -> None:
     phone, delays = await _calibration_alert(hass)
+    await _raise(hass, "CalibrationRequested")
+    await _press(hass, phone, 1)
     await _raise(hass, "CalibrationRequested", "BatteryCalibration")
-    assert len(phone) == 1 and "actions" not in phone[0].data.get("data", {})
-    assert phone[0].data["message"].startswith("The Powerwall is calibrating its battery.")
+    assert len(phone) == 2 and "actions" not in phone[1].data.get("data", {})
+    assert phone[1].data["message"].startswith("The Powerwall is calibrating its battery.")
     assert delays == []
+
+
+@pytest.mark.parametrize("notify_calibrating", [True, False])
+async def test_calibration_alert_request_and_calibrating_together(hass: HomeAssistant, blueprint_dir,
+                                                                  notify_calibrating) -> None:
+    """Both new in one update: the offer to postpone, not the plain message
+    (and not nothing, with the calibrating message off)."""
+    phone, delays = await _calibration_alert(hass, {"notify_calibrating": notify_calibrating})
+    await _raise(hass, "CalibrationRequested", "BatteryCalibration")
+    assert len(phone) == 1
+    assert [a["title"] for a in phone[0].data["data"]["actions"]] == ["Postpone 24 h", "Let it run"]
+    await _press(hass, phone, 0)
+    assert len(delays) == 1
 
 
 async def test_calibration_alert_calibrating_off(hass: HomeAssistant, blueprint_dir) -> None:

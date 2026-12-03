@@ -201,7 +201,7 @@ def test_battery_software_optimiser_and_ev_charger_alerts() -> None:
     assert t.problems(now + timedelta(days=7)) == []
 
 
-async def test_battery_calibrating_sensor(hass: HomeAssistant, fake_powerwall) -> None:
+async def test_battery_calibrating_sensor(hass: HomeAssistant, fake_powerwall, freezer) -> None:
     entry = MockConfigEntry(domain=DOMAIN, unique_id=DIN, data=V1R, title="Powerwall")
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
@@ -209,35 +209,39 @@ async def test_battery_calibrating_sensor(hass: HomeAssistant, fake_powerwall) -
     calibrating = _eid(hass, "binary_sensor", "battery_calibrating")
     state = hass.states.get(calibrating)
     assert state.state == "off" and state.attributes["device_class"] == "running"
-    fake_powerwall.alert_list = ["SystemConnectedToGrid", "BatteryCalibration"]
-    await entry.runtime_data.coordinator.async_refresh()
-    await hass.async_block_till_done()
+
+    async def reading(*alerts: str) -> None:
+        freezer.tick(timedelta(seconds=30))
+        fake_powerwall.alert_list = ["SystemConnectedToGrid", *alerts]
+        await entry.runtime_data.coordinator.async_refresh()
+        await hass.async_block_till_done()
+
+    # A Powerwall 3 lists only CalibrationRequested while it calibrates.
+    await reading("CalibrationRequested")
     assert hass.states.get(calibrating).state == "on"
     assert hass.states.get(_eid(hass, "sensor", "alert_level")).state == "ok"
-    # A Powerwall 3 lists only CalibrationRequested while it calibrates.
-    fake_powerwall.alert_list = ["SystemConnectedToGrid", "CalibrationRequested"]
-    await entry.runtime_data.coordinator.async_refresh()
-    await hass.async_block_till_done()
-    assert hass.states.get(calibrating).state == "on"
     # Still listed after the calibration ended, with an end alert: off.
-    fake_powerwall.alert_list = ["SystemConnectedToGrid", "CalibrationRequested", "BMS_a045_SW_SOC_Change"]
-    await entry.runtime_data.coordinator.async_refresh()
-    await hass.async_block_till_done()
+    await reading("CalibrationRequested", "BMS_a045_SW_SOC_Change")
     assert hass.states.get(calibrating).state == "off"
     attrs = hass.states.get(calibrating).attributes
     assert attrs["last_end"] == "recalibrated" and attrs["last_ended"] and attrs["started"] is None
     # The end alert clears before the request: still off, still the same end.
-    fake_powerwall.alert_list = ["SystemConnectedToGrid", "CalibrationRequested"]
-    await entry.runtime_data.coordinator.async_refresh()
-    await hass.async_block_till_done()
+    await reading("CalibrationRequested")
     assert hass.states.get(calibrating).state == "off"
     assert hass.states.get(calibrating).attributes == attrs
-    fake_powerwall.alert_list = ["SystemConnectedToGrid", "BMS_a045_SW_SOC_Change"]
-    await entry.runtime_data.coordinator.async_refresh()
-    await hass.async_block_till_done()
-    assert hass.states.get(calibrating).state == "off"
+    await reading()
+    await reading()
+    assert hass.states.get(calibrating).attributes == attrs
     saved = entry.runtime_data.coordinator._state_to_save()["calibration"]
     assert saved["last_end"] == "recalibrated"
+    # Other firmware reports BatteryCalibration: on until two readings miss it.
+    await reading("BatteryCalibration")
+    assert hass.states.get(calibrating).state == "on"
+    await reading()
+    assert hass.states.get(calibrating).state == "on"
+    await reading()
+    assert hass.states.get(calibrating).state == "off"
+    assert hass.states.get(calibrating).attributes["last_end"] == "cleared"
 
 
 def test_calibration_alert_kept_through_one_reading_without_it() -> None:
@@ -255,8 +259,11 @@ def test_calibration_alert_kept_through_one_reading_without_it() -> None:
     # Back in the next reading: no change, same start time.
     assert t.update(["SystemConnectedToGrid", "CalibrationRequested"], {}, now + timedelta(minutes=3)) == []
     assert t.since["CalibrationRequested"] == now + timedelta(minutes=1)
-    # Missing from two readings in a row: cleared at the second.
+    # Missing from two readings in a row: cleared at the second. A refresh
+    # seconds after the first can be the same reading from pypowerwall's
+    # cache, and doesn't count.
     assert t.update(["SystemConnectedToGrid"], {}, now + timedelta(minutes=4)) == []
+    assert t.update(["SystemConnectedToGrid"], {}, now + timedelta(minutes=4, seconds=2)) == []
     changes = t.update(["SystemConnectedToGrid"], {}, now + timedelta(minutes=5))
     assert [(c.kind, c.name) for c in changes] == [("cleared", "CalibrationRequested")]
     assert not calibrating(t.details())
@@ -336,10 +343,12 @@ def test_calibration_does_not_start_again_when_its_end_alert_clears() -> None:
     assert again.attributes()["started"] == "2026-12-05T02:00:00+00:00"
 
 
-async def test_calibration_hold_lasts_until_the_next_full_read(hass: HomeAssistant, fake_powerwall) -> None:
+async def test_calibration_hold_lasts_until_the_next_full_read(hass: HomeAssistant, fake_powerwall, freezer) -> None:
     """With fast polling, a fast poll carries the last full read's alerts: a
     calibration alert missing from one full read is kept until the next full
-    read, not cleared at the next fast poll."""
+    read, not cleared at the next fast poll. Nor by a refresh asked for
+    seconds later (a setting change, a dispatch call): pypowerwall may answer
+    that from its cache."""
     entry = MockConfigEntry(domain=DOMAIN, unique_id=DIN, data=V1R, options={"power_interval": 5}, title="Powerwall")
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
@@ -349,6 +358,7 @@ async def test_calibration_hold_lasts_until_the_next_full_read(hass: HomeAssista
 
     async def poll(full: bool) -> None:
         if full:
+            freezer.tick(timedelta(seconds=30))
             coordinator._full_at -= 60  # noqa: SLF001 (the polling interval has passed)
         await coordinator._async_refresh(log_failures=True, scheduled=True)  # noqa: SLF001
         await hass.async_block_till_done()
@@ -360,6 +370,10 @@ async def test_calibration_hold_lasts_until_the_next_full_read(hass: HomeAssista
     fake_powerwall.alert_list = ["SystemConnectedToGrid"]
     await poll(True)
     await poll(False)
+    freezer.tick(timedelta(seconds=2))
+    await coordinator.async_refresh()  # asked for: a full read
+    await hass.async_block_till_done()
+    assert coordinator.data["full_read"] is True
     await poll(False)
     assert coordinator.alerts.since.get("CalibrationRequested") == since
     assert hass.states.get(calibrating_id).state == "on"
