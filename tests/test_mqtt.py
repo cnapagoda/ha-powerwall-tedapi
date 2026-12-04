@@ -182,6 +182,9 @@ async def test_alerts_kept_and_cloud_grid_status(hass: HomeAssistant, fake_power
     await _refresh(hass, entry)
     assert entry.runtime_data.coordinator.data["alerts"] is None
     assert _count(mqtt_mock, "status") == sent
+    # The Alerts sensor keeps the last list too, rather than reading unknown.
+    alerts = hass.states.get(er.async_get(hass).async_get_entity_id("sensor", DOMAIN, f"{DIN}_alerts"))
+    assert alerts.state == "2" and alerts.attributes["alerts"] == ["FWUpdateSucceeded", "SystemConnectedToGrid"]
 
     from custom_components.tesla_tedapi.mqtt_bridge import power_payload  # noqa: PLC0415
 

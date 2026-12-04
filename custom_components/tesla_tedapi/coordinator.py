@@ -644,6 +644,8 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.calibration = CalibrationTracker()
         # Alerts raised or cleared by the latest reading (for the event entity).
         self.alert_changes: list[AlertChange] = []
+        # The alert list as the gateway last gave it (the Alerts sensor).
+        self._alerts_listed: list[str] | None = None
         self._issues: set[str] = set()
 
         # Settings the gateway drops from its config now and then (export rule,
@@ -2609,6 +2611,12 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             for change in self.alert_changes:
                 _LOGGER.info("Powerwall alert %s: %s (%s)", change.kind, change.name, change.description)
             self.calibration.update(self.alerts.details(), now)
+        # A reading without alert data (the gateway timing out) keeps the
+        # last list for the Alerts sensor, which otherwise read unknown
+        # until the next full read.
+        if data.get("alerts") is not None:
+            self._alerts_listed = list(data["alerts"])
+        data["alerts_listed"] = self._alerts_listed
         active = list(self.alerts.since)
         data["alert_level"] = level(active)
         data["alert_summary"] = summary(active, self.texts)

@@ -19,7 +19,7 @@ The gateway reports status and fault codes such as `SystemConnectedToGrid`, `Bac
 | **Settings → Repairs** | One entry per lasting warning or fault, with an explanation. It disappears when the alert clears. |
 | **Alert level** (sensor) | The most serious active alert: *OK* (only status alerts), *Notice*, *Warning* or *Fault*. |
 | **Active alerts** (sensor) | A short readable list, most serious first, for example "Built-in solar inputs off · Connected to the grid · Firmware update succeeded". |
-| **Alerts** (sensor) | The number of alerts. Attribute `details`: each alert's severity, description, start time and source (gateway or battery pack). *Unknown* for a reading that came without alert data (for example while the gateway times out); `details` then keeps the alerts as they were. |
+| **Alerts** (sensor) | The number of alerts. Attribute `details`: each alert's severity, description, start time and source (gateway or battery pack). A reading that came without alert data (for example while the gateway times out) keeps the last list. |
 | **Alert** (event entity) | Every notice, warning or fault raised or cleared. Shown in the device's activity and the logbook; automations can trigger on it. Status alerts are left out unless you turn on **Alert events for status alerts too**: some (such as *Export limited*) come and go every few minutes. |
 
 The gateway doesn't say when an alert started, so the start time is when Home Assistant first saw it. It's kept across restarts.

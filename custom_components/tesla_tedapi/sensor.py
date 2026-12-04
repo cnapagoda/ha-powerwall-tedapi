@@ -410,9 +410,10 @@ SENSORS: tuple[TedapiSensorEntityDescription, ...] = (
         entity_category=EntityCategory.DIAGNOSTIC,
         # Number of alerts the gateway reports, including informational ones
         # such as SystemConnectedToGrid; the list is in the attributes.
-        value_fn=lambda d: len(d["alerts"]) if d.get("alerts") is not None else None,
+        # A reading without alert data keeps the last list (alerts_listed).
+        value_fn=lambda d: len(d["alerts_listed"]) if d.get("alerts_listed") is not None else None,
         attrs_fn=lambda d: {
-            "alerts": d.get("alerts") or [],
+            "alerts": d.get("alerts_listed") or [],
             "pack_alerts": {p["name"]: p["alerts"] for p in (d.get("packs") or {}).values()},
             # Each alert with severity, plain-language description and start time.
             "details": d.get("alert_details") or [],
