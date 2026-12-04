@@ -1543,7 +1543,7 @@
         "highcontrolloopjitter": "De regeltiming van de gateway was even onregelmatig (gezien bij teruglevering op vol vermogen)",
         "bms_a083_nvram_filecache": "Het batterijbeheer meldde een probleem met zijn cache van opgeslagen gegevens (gezien na een firmware-update)",
         "pws_a091_nvmmmigratestuck": "Een geheugenmigratie in de Powerwall is niet afgerond (gezien na een firmware-update)",
-        "solarchargeonlylimited": "Er is om laden gevraagd, maar alleen zonne-energie mag de batterij laden (laden van het net uit)",
+        "solarchargeonlylimited": "Er is om laden gevraagd, maar op dit moment mag alleen zonne-energie de batterij laden",
         "rampratelimited": "Hoe snel het vermogen mag veranderen wordt begrensd (vaak gezien tijdens het laden)",
         "pws_a007_mcipvirrationalabc": "De Powerwall vond de metingen van zijn zonne-ingangen (A–C) onwaarschijnlijk (gezien rond zonsopgang)"
       }

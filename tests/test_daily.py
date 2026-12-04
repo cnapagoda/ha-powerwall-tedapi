@@ -144,6 +144,20 @@ def test_small_dip_is_held_not_a_reset(adelaide) -> None:
     assert daily.update({"home": 5.0}, _at(adelaide, 2026, 11, 30, 9, 2)) == {"home": pytest.approx(53_008.0)}
 
 
+def test_small_dip_after_reload_is_held(adelaide) -> None:
+    """#47: after a firmware update the gateway's counters came back 10 Wh
+    lower, and the integration had reloaded while the gateway was away."""
+    daily = DailyEnergy()
+    daily.update({"grid": 397.739, "home": 1212.468}, _at(adelaide, 2026, 12, 4, 0, 0))
+    daily.update({"grid": 398.860, "home": 1213.626}, _at(adelaide, 2026, 12, 4, 1, 36))
+    copy = DailyEnergy()
+    copy.restore(daily.as_dict())
+    assert copy.update({"grid": 398.850, "home": 1213.615}, _at(adelaide, 2026, 12, 4, 1, 59)) == \
+        {"grid": pytest.approx(1.121), "home": pytest.approx(1.158)}
+    assert copy.update({"grid": 398.866, "home": 1213.632}, _at(adelaide, 2026, 12, 4, 2, 3)) == \
+        {"grid": pytest.approx(1.127), "home": pytest.approx(1.164)}
+
+
 @pytest.mark.usefixtures("entity_registry_enabled_by_default")  # disabled by default
 async def test_counter_dip_leaves_today_alone(hass: HomeAssistant, fake_powerwall, hass_storage, freezer,
                                               caplog) -> None:

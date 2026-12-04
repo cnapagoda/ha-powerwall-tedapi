@@ -76,7 +76,7 @@ Now and then the Powerwall calibrates its battery's charge level. It runs the ba
 | `BAGGR_a007_EndOfCharge` | status | Battery is full | Battery is full |
 | `BackfeedLimited` | status | Export limited | Export to the grid is being limited (export setting or export limit) |
 | `ChargeOnlyFromSolarOverride` | status | Solar-only charging | Charging from the grid is not allowed; charging from solar only |
-| `SolarChargeOnlyLimited` | status | Charge limited to solar | A charge was asked for, but only solar may charge the battery (grid charging off) |
+| `SolarChargeOnlyLimited` | status | Charge limited to solar | A charge was asked for, but only solar may charge the battery right now |
 | `SelfConsumptionReservedLimit` | status | At backup reserve | Battery is at the backup reserve |
 | `RampRateLimited` | status | Power ramp limited | How fast the power may change is being limited (seen often while charging) |
 | `PCH_a054_pwsDisabledMpptEnableLine` | status | Built-in solar inputs off | The Powerwall's built-in solar inputs (MPPT) are off, normal when solar uses a separate inverter |

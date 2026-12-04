@@ -34,10 +34,11 @@ CATALOGUE: dict[str, tuple[str, str]] = {
     "ChargeOnlyFromSolarOverride": (SEVERITY_STATUS, "Charging from the grid is not allowed; charging from solar only"),
     # Seen on a Powerwall 3 while a charge was asked for (a charging dispatch,
     # max backup) with grid charging off at night, cleared when it ended
-    # (2.9.0; also on #36's Powerwall 3).
+    # (2.9.0; also on #36's Powerwall 3). Also raised with grid charging on,
+    # on a site that may only charge from the grid for Storm Watch (#47).
     "SolarChargeOnlyLimited": (
         SEVERITY_STATUS,
-        "A charge was asked for, but only solar may charge the battery (grid charging off)",
+        "A charge was asked for, but only solar may charge the battery right now",
     ),
     "SelfConsumptionReservedLimit": (SEVERITY_STATUS, "Battery is at the backup reserve"),
     # Came and went about 50 times while a Powerwall 3 charged from the grid

@@ -1543,7 +1543,7 @@
         "highcontrolloopjitter": "La sincronización del control de la puerta de enlace fue irregular un momento (visto al exportar a plena potencia)",
         "bms_a083_nvram_filecache": "La gestión de la batería informó un problema con su caché de datos guardados (visto tras una actualización de firmware)",
         "pws_a091_nvmmmigratestuck": "Una migración de memoria en la Powerwall no ha terminado (visto tras una actualización de firmware)",
-        "solarchargeonlylimited": "Se pidió cargar, pero solo la energía solar puede cargar la batería (carga desde la red desactivada)",
+        "solarchargeonlylimited": "Se pidió cargar, pero por ahora solo la energía solar puede cargar la batería",
         "rampratelimited": "Se está limitando la rapidez con la que puede cambiar la potencia (visto a menudo durante la carga)",
         "pws_a007_mcipvirrationalabc": "El Powerwall consideró inverosímiles las lecturas de sus entradas solares (A–C) (visto al amanecer)"
       }

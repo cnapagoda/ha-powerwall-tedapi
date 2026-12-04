@@ -1543,7 +1543,7 @@
         "highcontrolloopjitter": "La temporizzazione del controllo del gateway è stata brevemente irregolare (visto durante l'esportazione a piena potenza)",
         "bms_a083_nvram_filecache": "La gestione della batteria ha segnalato un problema con la cache dei dati salvati (visto dopo un aggiornamento del firmware)",
         "pws_a091_nvmmmigratestuck": "Una migrazione della memoria nella Powerwall non è terminata (visto dopo un aggiornamento del firmware)",
-        "solarchargeonlylimited": "È stata richiesta una ricarica, ma solo il fotovoltaico può caricare la batteria (ricarica dalla rete disattivata)",
+        "solarchargeonlylimited": "È stata richiesta una ricarica, ma al momento solo il fotovoltaico può caricare la batteria",
         "rampratelimited": "La velocità con cui la potenza può cambiare è limitata (visto spesso durante la carica)",
         "pws_a007_mcipvirrationalabc": "Il Powerwall ha giudicato non plausibili le letture dei suoi ingressi solari (A–C) (visto all'alba)"
       }

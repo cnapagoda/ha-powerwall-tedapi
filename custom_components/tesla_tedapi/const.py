@@ -251,8 +251,9 @@ PASSWORD_REFUSED_POLLS = 3
 # (a gateway replaced or reset) and the new value is taken.
 ENERGY_RESET_POLLS = 10
 # Only a reading below this share of the last one can be a reset, as in Home
-# Assistant's statistics. A smaller dip (seen on a Powerwall 2) is held: the
-# last value stays until the counter passes it again.
+# Assistant's statistics. A smaller dip (seen on a Powerwall 2, and on a
+# Powerwall 3 after a firmware update) is held: the last value stays until
+# the counter passes it again.
 ENERGY_RESET_FRACTION = 0.9
 
 # Battery dispatch
