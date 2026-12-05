@@ -417,3 +417,46 @@ entities:
   - sensor.powerwall_tedapi_grid_to_home_energy
   - sensor.powerwall_tedapi_grid_to_battery_energy
 ```
+
+### What the Powerwall uses itself
+
+The gateway's **Home energy consumed** includes the Powerwall's own conversion and standby use; the three **… to home energy** flows don't. This template sensor, in `configuration.yaml`, is the difference:
+
+```yaml
+template:
+  - sensor:
+      - name: Powerwall own use
+        unique_id: powerwall_own_use_energy
+        unit_of_measurement: kWh
+        device_class: energy
+        state_class: total
+        availability: >
+          {{ ['sensor.powerwall_tedapi_home_energy_consumed',
+              'sensor.powerwall_tedapi_solar_to_home_energy',
+              'sensor.powerwall_tedapi_battery_to_home_energy',
+              'sensor.powerwall_tedapi_grid_to_home_energy']
+             | select('has_value') | list | count == 4 }}
+        state: >
+          {{ (states('sensor.powerwall_tedapi_home_energy_consumed') | float
+              - states('sensor.powerwall_tedapi_solar_to_home_energy') | float
+              - states('sensor.powerwall_tedapi_battery_to_home_energy') | float
+              - states('sensor.powerwall_tedapi_grid_to_home_energy') | float) | round(3) }}
+```
+
+Its value means nothing by itself (a lifetime counter minus sensors that started later). Chart how much it rises:
+
+```yaml
+type: statistics-graph
+title: Powerwall own use
+chart_type: bar
+period: day
+days_to_show: 14
+stat_types:
+  - change
+entities:
+  - sensor.powerwall_own_use
+```
+
+- 1 kWh in a day is about 42 W on average. Expect more on days when the battery charges or discharges hard.
+- For a daily kWh sensor, add a **Utility Meter** helper on it with **Net consumption** on: the value wobbles by a few Wh between readings.
+- The flows only count while Home Assistant runs, so a long Home Assistant outage shows up as a one-off step.

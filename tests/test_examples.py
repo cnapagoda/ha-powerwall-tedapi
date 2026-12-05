@@ -136,3 +136,24 @@ async def test_dashboard_slider_scripts(hass: HomeAssistant) -> None:
     # The buttons on the page call exactly these scripts.
     used = {tap["perform_action"] for tap in _tap_actions(_doc_yaml()) if tap["perform_action"].startswith("script.")}
     assert used == {f"script.{name}" for name in scripts}
+
+
+async def test_own_use_template_sensor(hass: HomeAssistant) -> None:
+    """The template sensor on the dashboards page: home counter minus the
+    three flows to the home, unavailable while one of them has no value."""
+    (config,) = [block for block in _doc_yaml() if "template" in block]
+    sources = {"home_energy_consumed": "1213.626", "solar_to_home_energy": "400.5",
+               "battery_to_home_energy": "300.25", "grid_to_home_energy": "450.1"}
+    for key, value in sources.items():
+        hass.states.async_set(f"sensor.powerwall_tedapi_{key}", value)
+    assert await async_setup_component(hass, "template", config)
+    await hass.async_block_till_done()
+    state = hass.states.get("sensor.powerwall_own_use")
+    assert float(state.state) == pytest.approx(62.776)
+    assert state.attributes["state_class"] == "total" and state.attributes["device_class"] == "energy"
+    hass.states.async_set("sensor.powerwall_tedapi_grid_to_home_energy", "unknown")
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.powerwall_own_use").state == "unavailable"
+    # The chart below it shows this sensor.
+    (chart,) = [block for block in _doc_yaml() if block.get("title") == "Powerwall own use"]
+    assert chart["entities"] == ["sensor.powerwall_own_use"]

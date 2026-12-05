@@ -15,6 +15,7 @@
 - Setup help says which password a Powerwall 3 with a Backup Gateway 2 needs (#39, #46, thanks [@jaymunro](https://github.com/jaymunro)), and that a Backup Gateway 1 usually takes the Legacy password set in the Tesla One app (thanks [@BJReplay](https://github.com/BJReplay)).
 - MQTT: the status keeps its `alerts` through a reading that came without alert data, and `grid_status` uses the cloud reading as the **Grid status** entity does.
 - Docs: dashboard buttons that charge to a level, export to a level, keep the battery from discharging or postpone a calibration ([Dashboards](docs/dashboards.md#charge-and-export-buttons)).
+- Docs: a template sensor for what the Powerwall uses itself ([Dashboards](docs/dashboards.md#what-the-powerwall-uses-itself)), and firmware 26.42.2 on the [compatibility list](docs/compatibility.md#firmware) (thanks [@shaggyblue](https://github.com/shaggyblue)).
 - **pypowerwall 0.26.0** (was 0.25.0): no false switch to the Wi-Fi fallback after a refused request, and no false "key waiting for confirmation". Home Assistant installs it at the restart after the update.
 
 ## 2.9.0

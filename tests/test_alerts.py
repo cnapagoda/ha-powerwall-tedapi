@@ -165,6 +165,18 @@ def test_calibration_requested_is_a_status() -> None:
     assert summary(["CalibrationRequested"]) == "Calibration requested"
 
 
+def test_ramp_rate_limited_is_a_status_and_implausible_solar_a_notice() -> None:
+    """2.9.0 (#40): RampRateLimited comes and goes while the battery charges,
+    so it must not change the alert level; PWS_a007 is a known notice."""
+    assert describe("RampRateLimited")[0] == SEVERITY_STATUS
+    assert level(["SystemConnectedToGrid", "RampRateLimited"]) == "ok"
+    assert summary(["RampRateLimited"]) == "Power ramp limited"
+    severity, text = describe("PWS_a007_MciPvIrrationalABC")
+    assert severity == SEVERITY_NOTICE and text != "PWS_a007_MciPvIrrationalABC"
+    assert level(["SystemConnectedToGrid", "PWS_a007_MciPvIrrationalABC"]) == "notice"
+    assert summary(["PWS_a007_MciPvIrrationalABC"]) == "Solar readings implausible"
+
+
 def test_grid_codes_commissioning_and_solar_meter_alerts() -> None:
     assert describe("GridCodesWrite")[0] == SEVERITY_STATUS
     assert describe("PodCommissionTime")[0] == SEVERITY_STATUS
