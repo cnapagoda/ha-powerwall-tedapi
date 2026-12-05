@@ -68,6 +68,11 @@ def quiet_dispatch_repeats() -> None:
         logger.addFilter(RepeatDispatchFilter())
 
 
+def _direction(power_watts: float) -> int:
+    """1 discharge, -1 charge, 0 hold."""
+    return (power_watts > 0) - (power_watts < 0)
+
+
 @dataclass
 class DispatchState:
     power_watts: float
@@ -243,11 +248,13 @@ class DispatchSession:
                 # is queued behind this lock and hands the battery back.
                 _LOGGER.info("Battery dispatch stopped before it started")
                 return {**self.as_dict(), "response": result}
-        # The same power again while running (a planner such as Predbat
-        # re-sends its dispatch every cycle): already warned at the start.
-        # A freeze in the same direction is a repeat whatever its power.
-        repeat = (self.state is not None and self.state.freeze == freeze
-                  and (freeze is not None or self.state.power_watts == power_watts))
+        # Another call in the same direction while running (a planner such as
+        # Predbat re-sends its dispatch every cycle, a script re-sizes it):
+        # already warned at the start. A freeze in the same direction is a
+        # repeat whatever its power; so is a charge, hold or discharge.
+        previous = self.state
+        repeat = (previous is not None and previous.freeze == freeze
+                  and (freeze is not None or _direction(previous.power_watts) == _direction(power_watts)))
         self._cancel_timers()
         self.state = state
         self._failures = 0
@@ -260,8 +267,10 @@ class DispatchSession:
             # so a target stops on the reading that reaches it.
             self.coordinator.async_add_listener(self._on_reading),
         ]
-        if repeat:
+        if repeat and (freeze is not None or previous.power_watts == power_watts):
             _LOGGER.debug("Battery dispatch extended: %s until %s", freeze or f"{power_watts} W", state.ends)
+        elif repeat:
+            _LOGGER.info("Battery dispatch changed: %s W until %s", power_watts, state.ends)
         elif freeze is not None:
             _LOGGER.warning("Battery dispatch started: %s, following the readings up to %.0f W, until %s. "
                             "A dispatch overrides the backup reserve and export setting and may affect "

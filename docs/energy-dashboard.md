@@ -57,4 +57,5 @@ If a card shows the flow the wrong way round, it expects the opposite sign: use 
 
 - **Grid counter check** (diagnostic) compares today's grid counters with the grid power readings. *OK* means they agree within 10 %.
 - Readings missed while the gateway was unreachable stay missing in the power history, but the lifetime counters catch up: the energy used meanwhile appears in the hour the gateway answers again.
-- A reading that is missing, zero or lower than the last one is ignored, so a glitch never shows up as a huge spike or a meter reset. A lower reading that stays for 10 readings in a row is taken as a real counter reset.
+- While the gateway itself restarts (a firmware update, for example), it counts nothing: the grid energy of those minutes is missing from its counters, and from the Tesla app's figures too. The sensors pass the counters on unchanged.
+- A reading that is missing, zero or lower than the last one is ignored, so a glitch never shows up as a huge spike or a meter reset. A reading below 90 % of the last one that stays for 10 readings in a row is taken as a real counter reset; a smaller dip keeps the last value until the counter passes it.

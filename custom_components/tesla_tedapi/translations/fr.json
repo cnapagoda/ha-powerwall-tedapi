@@ -27,7 +27,7 @@
         },
         "data_description": {
           "host": "L'adresse de la passerelle sur votre réseau domestique, par exemple `192.168.1.50`. Votre routeur l'affiche comme `teslapw_…`.",
-          "gw_pwd": "Le mot de passe complet de l'étiquette QR sous le capot de la Powerwall (Powerwall 3 : derrière la vitre avant, en bas à gauche). Les lettres sont en majuscules. La plupart des passerelles acceptent aussi ses 5 derniers caractères ; une Backup Gateway 1 a besoin du mot de passe complet.",
+          "gw_pwd": "Le mot de passe complet de l'étiquette QR sous le capot de la Powerwall, en majuscules. Pour une Powerwall 3, c'est l'étiquette à l'intérieur de la Powerwall 3 elle-même (derrière la vitre avant, en bas à gauche), même avec une Backup Gateway 2, dont le propre mot de passe ne fonctionne pas. Si vous n'y avez pas accès, votre installateur ou le support Tesla peut vous le donner. Sur une Backup Gateway 1, saisissez plutôt le mot de passe Legacy défini dans l'app Tesla One.",
           "wifi_host": "Facultatif. Saisissez l'adresse du point d'accès Wi-Fi de la Powerwall (en général `192.168.91.1`) seulement si Home Assistant est aussi connecté au Wi-Fi `TeslaPW_…` de la Powerwall ; sinon laissez vide. Elle sert avec la même connexion signée quand l'adresse du réseau domestique ne répond plus, et pour lire les Powerwall 3 suiveurs, que la connexion signée ne joint pas par le réseau domestique.",
           "customer_password": "Seulement si le mot de passe de connexion client de la passerelle a été modifié et ne correspond plus à l'étiquette (par exemple par l'installateur, ou sur la page web d'un ancien firmware). Utilisé tel quel pour cette connexion ; laissez vide pour le déduire du mot de passe de la passerelle."
         }
@@ -145,7 +145,7 @@
           "customer_password": "Mot de passe client (facultatif)"
         },
         "data_description": {
-          "gw_pwd": "Le mot de passe complet de l'étiquette QR sous le capot de la Powerwall (Powerwall 3 : derrière la vitre avant, en bas à gauche). Les lettres sont en majuscules. La plupart des passerelles acceptent aussi ses 5 derniers caractères ; une Backup Gateway 1 a besoin du mot de passe complet.",
+          "gw_pwd": "Le mot de passe complet de l'étiquette QR sous le capot de la Powerwall, en majuscules. Pour une Powerwall 3, c'est l'étiquette à l'intérieur de la Powerwall 3 elle-même (derrière la vitre avant, en bas à gauche), même avec une Backup Gateway 2, dont le propre mot de passe ne fonctionne pas. Si vous n'y avez pas accès, votre installateur ou le support Tesla peut vous le donner. Sur une Backup Gateway 1, saisissez plutôt le mot de passe Legacy défini dans l'app Tesla One.",
           "customer_password": "Seulement si le mot de passe de connexion client de la passerelle a été modifié et ne correspond plus à l'étiquette (par exemple par l'installateur, ou sur la page web d'un ancien firmware). Utilisé tel quel pour cette connexion ; laissez vide pour le déduire du mot de passe de la passerelle."
         }
       },
@@ -161,7 +161,7 @@
         },
         "data_description": {
           "host": "L'adresse de la passerelle sur votre réseau domestique, par exemple `192.168.1.50`. Votre routeur l'affiche comme `teslapw_…`.",
-          "gw_pwd": "Le mot de passe complet de l'étiquette QR sous le capot de la Powerwall (Powerwall 3 : derrière la vitre avant, en bas à gauche). Les lettres sont en majuscules. La plupart des passerelles acceptent aussi ses 5 derniers caractères ; une Backup Gateway 1 a besoin du mot de passe complet.",
+          "gw_pwd": "Le mot de passe complet de l'étiquette QR sous le capot de la Powerwall, en majuscules. Pour une Powerwall 3, c'est l'étiquette à l'intérieur de la Powerwall 3 elle-même (derrière la vitre avant, en bas à gauche), même avec une Backup Gateway 2, dont le propre mot de passe ne fonctionne pas. Si vous n'y avez pas accès, votre installateur ou le support Tesla peut vous le donner. Sur une Backup Gateway 1, saisissez plutôt le mot de passe Legacy défini dans l'app Tesla One.",
           "rsa_key_path": "Chemin complet du fichier de clé privée sur l'hôte Home Assistant, par exemple `/config/tesla_tedapi/tedapi_rsa_private.pem`. Laissez vide pour utiliser la connexion par mot de passe Wi-Fi (lecture seule).",
           "wifi_host": "L'adresse du point d'accès Wi-Fi de la Powerwall (généralement `192.168.91.1`), utilisée quand l'adresse du réseau domestique ne répond plus. Laissez vide si Home Assistant ne peut pas joindre le point d'accès. Sert aussi à lire les Powerwall 3 suiveurs, que la connexion signée ne joint pas par le réseau domestique.",
           "customer_password": "Seulement si le mot de passe de connexion client de la passerelle a été modifié et ne correspond plus à l'étiquette (par exemple par l'installateur, ou sur la page web d'un ancien firmware). Utilisé tel quel pour cette connexion ; laissez vide pour le déduire du mot de passe de la passerelle."
@@ -213,6 +213,7 @@
       "wifi_password_refused": "Le Powerwall a répondu mais a refusé le mot de passe. Vérifiez-le sur l'étiquette QR (lettres en majuscules). Le mot de passe seul ne fonctionne que via le Wi-Fi propre du Powerwall (`192.168.91.1`), pas sur son adresse du réseau domestique : là, utilisez une connexion signée.",
       "invalid_gw_pwd": "La passerelle a refusé ce mot de passe. Vérifiez l'autocollant QR (les lettres sont en majuscules). Si le mot de passe client a été changé et que personne ne le connaît, connectez Home Assistant au Wi-Fi `TeslaPW_…` du Powerwall et saisissez `192.168.91.1` : la configuration peut y continuer sans lui, en connexion par mot de passe Wi-Fi.",
       "invalid_customer_pwd": "La passerelle a refusé ce mot de passe client. Laissez le champ vide pour utiliser le mot de passe de l'autocollant.",
+      "default_password_refused": "La passerelle n'accepte plus son mot de passe par défaut : son firmware exige un mot de passe client personnel. Définissez-en un dans l'app Tesla One (le mot de passe Legacy) et saisissez-le comme mot de passe client, ou comme mot de passe de la passerelle sur une Backup Gateway 1.",
       "wifi_fallback_password_refused": "Le Wi-Fi propre du Powerwall (l'adresse Wi-Fi de secours) a répondu mais a refusé le mot de passe de la passerelle. Vérifiez-le sur l'autocollant QR (lettres en majuscules). Avec un mot de passe client défini, c'est ici que le mot de passe de la passerelle est vérifié.",
       "password_required": "L'accès signé nécessite le mot de passe de la passerelle.",
       "invalid_rsa_key": "Ce n'est pas une clé privée RSA au format PEM. Téléversez le fichier de clé privée (il commence par `-----BEGIN`), pas la clé publique.",
@@ -322,7 +323,7 @@
             },
             "data_description": {
               "tesla_tariff": "Lire le tarif utilisé par Tesla pour le contrôle selon l'heure via la sauvegarde cloud (capteurs, calendriers et actions de lecture/écriture). Cloud uniquement.",
-              "cloud_readings": "Tant que la passerelle est injoignable, afficher la puissance, le niveau et l'énergie de la batterie (restante et capacité totale) depuis la sauvegarde cloud (ils portent l'attribut `source: cloud` et peuvent dater de quelques minutes). Les compteurs d'énergie et tout le reste restent indisponibles. Désactivé : toutes les mesures sont indisponibles jusqu'à ce que la passerelle réponde.",
+              "cloud_readings": "Tant que la passerelle est injoignable, afficher la puissance, le niveau et l'énergie de la batterie (restante et capacité totale) depuis la sauvegarde cloud (ils portent l'attribut `source: cloud` et peuvent dater de quelques minutes). État du réseau et Réseau connecté utilisent aussi le cloud lorsqu'une mesure récente est disponible. Les compteurs d'énergie restent indisponibles. Désactivé : toutes les mesures sont indisponibles jusqu'à ce que la passerelle réponde.",
               "diagnostics_gateway_config": "Ajouter la configuration de la passerelle aux téléchargements de diagnostic, sans numéros de série, emplacement, noms ni identifiants. Utile pour signaler un bug."
             }
           },
@@ -435,7 +436,23 @@
         "name": "Problème"
       },
       "battery_calibrating": {
-        "name": "Batterie en calibrage"
+        "name": "Batterie en calibrage",
+        "state_attributes": {
+          "started": {
+            "name": "Commencé"
+          },
+          "last_ended": {
+            "name": "Dernière fin"
+          },
+          "last_end": {
+            "name": "Dernière issue",
+            "state": {
+              "recalibrated": "Niveau de charge recalibré",
+              "software_error": "Erreur logicielle de la batterie",
+              "cleared": "Alerte levée"
+            }
+          }
+        }
       },
       "backup_event": {
         "name": "Événement de secours"
@@ -1516,7 +1533,7 @@
         "pws_a044_hvprsdfault": "Défaut d'arrêt rapide de la batterie",
         "pws_a045_battvrationality": "La mesure de tension de la batterie est improbable",
         "batterycalibration": "La batterie calibre son niveau de charge",
-        "calibrationrequested": "Le Powerwall a demandé à calibrer son niveau de charge : il peut vider presque entièrement la batterie, en injectant quels que soient les réglages, puis la recharger complètement (vu avant et pendant un calibrage)",
+        "calibrationrequested": "Un calibrage de la batterie a commencé, ou un calibrage reporté dans l'app Tesla est en attente : il peut vider presque entièrement la batterie, en injectant quels que soient les réglages, puis la recharger complètement",
         "realpowerconfiglimited": "La puissance est maintenue sous une limite configurée",
         "batterycomms": "La passerelle ne peut pas communiquer avec une batterie",
         "gridcodeswrite": "La passerelle écrit ses paramètres de code réseau",
@@ -1526,7 +1543,7 @@
         "highcontrolloopjitter": "La cadence de contrôle de la passerelle a été brièvement irrégulière (vu lors d'un export à pleine puissance)",
         "bms_a083_nvram_filecache": "La gestion de la batterie a signalé un problème avec son cache de données enregistrées (vu après une mise à jour du firmware)",
         "pws_a091_nvmmmigratestuck": "Une migration de mémoire dans la Powerwall n'est pas terminée (vu après une mise à jour du firmware)",
-        "solarchargeonlylimited": "Une charge a été demandée, mais seul le solaire peut charger la batterie (charge depuis le réseau désactivée)",
+        "solarchargeonlylimited": "Une charge a été demandée, mais seul le solaire peut charger la batterie pour le moment",
         "rampratelimited": "La vitesse à laquelle la puissance peut varier est limitée (vu souvent pendant la charge)",
         "pws_a007_mcipvirrationalabc": "Le Powerwall a jugé invraisemblables les mesures de ses entrées solaires (A–C) (vu au lever du soleil)"
       }

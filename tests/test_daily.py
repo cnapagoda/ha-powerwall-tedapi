@@ -125,6 +125,86 @@ async def test_today_sensors(hass: HomeAssistant, fake_powerwall, hass_storage, 
         FakePowerwall.poll = original
 
 
+
+def test_small_dip_is_held_not_a_reset(adelaide) -> None:
+    """#43: a lifetime counter a little lower than before isn't a restart from
+    zero, so today's value doesn't jump by the whole counter."""
+    daily = DailyEnergy()
+    daily.update({"home": 59_000.0}, _at(adelaide, 2026, 11, 30, 0, 5))
+    daily.update({"home": 59_002.8}, _at(adelaide, 2026, 11, 30, 8, 45))
+    for minute in range(46, 60):  # 59_002.8 * 0.9 is far below
+        assert daily.update({"home": 59_002.5}, _at(adelaide, 2026, 11, 30, 8, minute)) == \
+            {"home": pytest.approx(2.8)}
+    assert daily.last["home"] == 59_002.8
+    # Once the counter passes the held reading, today carries on from it.
+    assert daily.update({"home": 59_003.0}, _at(adelaide, 2026, 11, 30, 9, 0)) == {"home": pytest.approx(3.0)}
+    # Just under 90 % is still a restart.
+    assert daily.update({"home": 53_000.0}, _at(adelaide, 2026, 11, 30, 9, 1)) == \
+        {"home": pytest.approx(53_003.0)}
+    assert daily.update({"home": 5.0}, _at(adelaide, 2026, 11, 30, 9, 2)) == {"home": pytest.approx(53_008.0)}
+
+
+def test_small_dip_after_reload_is_held(adelaide) -> None:
+    """#47: after a firmware update the gateway's counters came back 10 Wh
+    lower, and the integration had reloaded while the gateway was away."""
+    daily = DailyEnergy()
+    daily.update({"grid": 397.739, "home": 1212.468}, _at(adelaide, 2026, 12, 4, 0, 0))
+    daily.update({"grid": 398.860, "home": 1213.626}, _at(adelaide, 2026, 12, 4, 1, 36))
+    copy = DailyEnergy()
+    copy.restore(daily.as_dict())
+    assert copy.update({"grid": 398.850, "home": 1213.615}, _at(adelaide, 2026, 12, 4, 1, 59)) == \
+        {"grid": pytest.approx(1.121), "home": pytest.approx(1.158)}
+    assert copy.update({"grid": 398.866, "home": 1213.632}, _at(adelaide, 2026, 12, 4, 2, 3)) == \
+        {"grid": pytest.approx(1.127), "home": pytest.approx(1.164)}
+
+
+@pytest.mark.usefixtures("entity_registry_enabled_by_default")  # disabled by default
+async def test_counter_dip_leaves_today_alone(hass: HomeAssistant, fake_powerwall, hass_storage, freezer,
+                                              caplog) -> None:
+    """#43 end to end: the home counter reads lower for longer than a glitch,
+    also across a restart."""
+    from custom_components.tesla_tedapi.const import ENERGY_RESET_POLLS  # noqa: PLC0415
+
+    await hass.config.async_set_time_zone("Australia/Adelaide")
+    freezer.move_to("2026-11-02T01:30:00+00:00")
+    meters = {"site": {"energy_imported": 1_000_000, "energy_exported": 2_000_000},
+              "battery": {"energy_imported": 500_000, "energy_exported": 450_000},
+              "solar": {"energy_exported": 3_000_000}, "load": {"energy_imported": 59_241_000}}
+    original = FakePowerwall.poll
+    FakePowerwall.poll = lambda self, path: meters
+    home, today = "home_energy_consumed", "home_energy_consumed_today"
+    try:
+        entry = await _setup(hass, V1R)
+        meters["load"]["energy_imported"] += 2_760
+        await _refresh(hass, entry)
+        assert float(hass.states.get(_eid(hass, "sensor", today)).state) == pytest.approx(2.76)
+        meters["load"]["energy_imported"] -= 300
+        for _ in range(ENERGY_RESET_POLLS + 2):
+            await _refresh(hass, entry)
+        assert float(hass.states.get(_eid(hass, "sensor", today)).state) == pytest.approx(2.76)
+        assert float(hass.states.get(_eid(hass, "sensor", home)).state) == pytest.approx(59_243.76)
+        assert caplog.text.count("keeping 59243.76 kWh until it passes it") == 1
+        assert "taking it as a counter reset" not in caplog.text
+
+        # A restart while the counter is still low: the first reading is held too.
+        saved = entry.runtime_data.coordinator._state_to_save()
+        assert await hass.config_entries.async_unload(entry.entry_id)
+        hass_storage[f"{DOMAIN}.{entry.entry_id}"] = {"version": 1, "key": f"{DOMAIN}.{entry.entry_id}",
+                                                       "data": saved}
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        assert float(hass.states.get(_eid(hass, "sensor", today)).state) == pytest.approx(2.76)
+        assert float(hass.states.get(_eid(hass, "sensor", home)).state) == pytest.approx(59_243.76)
+
+        # Past the held reading: both count on from it.
+        meters["load"]["energy_imported"] += 1_000
+        await _refresh(hass, entry)
+        assert float(hass.states.get(_eid(hass, "sensor", today)).state) == pytest.approx(3.46)
+        assert float(hass.states.get(_eid(hass, "sensor", home)).state) == pytest.approx(59_244.46)
+    finally:
+        FakePowerwall.poll = original
+
+
 # ---- grid counter check ----
 
 from custom_components.tesla_tedapi.daily import GridCheck  # noqa: E402

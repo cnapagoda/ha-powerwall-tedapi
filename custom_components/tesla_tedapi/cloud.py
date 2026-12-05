@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 import logging
 import time
 from typing import Any
@@ -73,6 +73,8 @@ class CloudBackend:
     live: tuple[float, dict[str, Any]] | None = None
     # When that live status was read (UTC).
     live_at: datetime | None = None
+    # That live status had no usable grid state (see CLOUD_GRID_RETRY_SECONDS).
+    live_no_grid: bool = False
     # The name shown for it, when it isn't the backend's own (Teslemetry).
     display: str | None = None
 
@@ -190,18 +192,56 @@ LIVE_READINGS = {
 LIVE_ENERGY = {"battery_remaining_kwh": "energy_left", "battery_full_kwh": "total_pack_energy"}
 
 
-def live_time(live: dict[str, Any], read_at: datetime) -> datetime:
-    """The time the live status is for: its own "timestamp" when it has a
-    valid one, else when it was read."""
+def _live_timestamp(live: dict[str, Any]) -> datetime | None:
     stamp = (live or {}).get("timestamp")
     if isinstance(stamp, str):
         try:
             parsed = datetime.fromisoformat(stamp.replace("Z", "+00:00"))
         except ValueError:
-            parsed = None
-        if parsed is not None and parsed.tzinfo is not None:
-            return min(parsed, read_at)
-    return read_at
+            return None
+        if parsed.tzinfo is not None:
+            return parsed
+    return None
+
+
+def live_time(live: dict[str, Any], read_at: datetime) -> datetime:
+    """The time the live status is for, bounded by when it was read."""
+    return min(_live_timestamp(live) or read_at, read_at)
+
+
+GRID_ISLAND_STATES = {
+    "on_grid": "UP",
+    "off_grid": "DOWN",  # Older Owner API response.
+    "off_grid_intentional": "DOWN",
+    "off_grid_unintentional": "DOWN",
+}
+
+
+def shown_grid_status(data: dict[str, Any]) -> str | None:
+    """The gateway's grid status, or the cloud's while the gateway can't be reached."""
+    return data.get("grid_status") if data.get("local_ok") else data.get("cloud_grid_status")
+
+
+def live_grid_status(
+    live: dict[str, Any], read_at: datetime, now: datetime, max_age: timedelta,
+) -> tuple[str, str] | None:
+    """The site's connection and sample time, if both are known and current.
+
+    Tesla can report grid_status Active while the site is islanded. The
+    island status describes the site's connection; it has no syncing state.
+    """
+    island = live.get("island_status")
+    status = GRID_ISLAND_STATES.get(island) if isinstance(island, str) else None
+    if status is None:
+        return None
+    stamp = _live_timestamp(live)
+    if stamp is None or stamp - read_at > timedelta(seconds=60):
+        return None
+    # Allow small clock differences. Cap at the original read, even on later polls.
+    stamp = min(stamp, read_at)
+    if not timedelta(0) <= now - stamp <= max_age:
+        return None
+    return status, stamp.isoformat()
 
 
 def live_readings(live: dict[str, Any]) -> dict[str, float]:

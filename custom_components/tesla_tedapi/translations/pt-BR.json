@@ -27,7 +27,7 @@
         },
         "data_description": {
           "host": "O endereço do gateway na sua rede doméstica, por exemplo `192.168.1.50`. Seu roteador o mostra como `teslapw_…`.",
-          "gw_pwd": "A senha completa da etiqueta QR dentro da tampa da Powerwall (Powerwall 3: atrás do vidro frontal, embaixo à esquerda). As letras são maiúsculas. A maioria dos gateways também aceita só os últimos 5 caracteres; um Backup Gateway 1 precisa da senha completa.",
+          "gw_pwd": "A senha completa da etiqueta QR dentro da tampa da Powerwall, em maiúsculas. Em uma Powerwall 3, é a etiqueta dentro da própria Powerwall 3 (atrás do vidro frontal, embaixo à esquerda), mesmo com um Backup Gateway 2, cuja senha própria não funciona. Se você não conseguir acessá-la, seu instalador ou o suporte da Tesla pode fornecê-la. Em um Backup Gateway 1, digite a senha Legacy definida no app Tesla One.",
           "wifi_host": "Opcional. Informe o endereço do ponto de acesso Wi-Fi da Powerwall (geralmente `192.168.91.1`) só se o Home Assistant também estiver conectado ao Wi-Fi `TeslaPW_…` da Powerwall; caso contrário, deixe em branco. É usado pela mesma conexão assinada quando o endereço da rede doméstica para de responder, e para ler Powerwall 3 seguidores, que a conexão assinada não alcança pela rede da casa.",
           "customer_password": "Somente se a senha de login de cliente do gateway foi alterada e não corresponde mais à etiqueta (por exemplo, pelo instalador ou na página web de um firmware antigo). Usada como está para esse login; deixe em branco para derivá-la da senha do gateway."
         }
@@ -145,7 +145,7 @@
           "customer_password": "Senha de cliente (opcional)"
         },
         "data_description": {
-          "gw_pwd": "A senha completa da etiqueta QR dentro da tampa da Powerwall (Powerwall 3: atrás do vidro frontal, embaixo à esquerda). As letras são maiúsculas. A maioria dos gateways também aceita só os últimos 5 caracteres; um Backup Gateway 1 precisa da senha completa.",
+          "gw_pwd": "A senha completa da etiqueta QR dentro da tampa da Powerwall, em maiúsculas. Em uma Powerwall 3, é a etiqueta dentro da própria Powerwall 3 (atrás do vidro frontal, embaixo à esquerda), mesmo com um Backup Gateway 2, cuja senha própria não funciona. Se você não conseguir acessá-la, seu instalador ou o suporte da Tesla pode fornecê-la. Em um Backup Gateway 1, digite a senha Legacy definida no app Tesla One.",
           "customer_password": "Somente se a senha de login de cliente do gateway foi alterada e não corresponde mais à etiqueta (por exemplo, pelo instalador ou na página web de um firmware antigo). Usada como está para esse login; deixe em branco para derivá-la da senha do gateway."
         }
       },
@@ -161,7 +161,7 @@
         },
         "data_description": {
           "host": "O endereço do gateway na sua rede doméstica, por exemplo `192.168.1.50`. Seu roteador o mostra como `teslapw_…`.",
-          "gw_pwd": "A senha completa da etiqueta QR dentro da tampa da Powerwall (Powerwall 3: atrás do vidro frontal, embaixo à esquerda). As letras são maiúsculas. A maioria dos gateways também aceita só os últimos 5 caracteres; um Backup Gateway 1 precisa da senha completa.",
+          "gw_pwd": "A senha completa da etiqueta QR dentro da tampa da Powerwall, em maiúsculas. Em uma Powerwall 3, é a etiqueta dentro da própria Powerwall 3 (atrás do vidro frontal, embaixo à esquerda), mesmo com um Backup Gateway 2, cuja senha própria não funciona. Se você não conseguir acessá-la, seu instalador ou o suporte da Tesla pode fornecê-la. Em um Backup Gateway 1, digite a senha Legacy definida no app Tesla One.",
           "rsa_key_path": "Caminho completo do arquivo da chave privada no host do Home Assistant, por exemplo `/config/tesla_tedapi/tedapi_rsa_private.pem`. Deixe em branco para usar a conexão com senha do Wi-Fi (somente leitura).",
           "wifi_host": "O endereço do ponto de acesso Wi-Fi da Powerwall (normalmente `192.168.91.1`), usado quando o endereço da rede doméstica para de responder. Deixe em branco se o Home Assistant não alcançar o ponto de acesso. Também usado para ler Powerwall 3 seguidores, que a conexão assinada não alcança pela rede da casa.",
           "customer_password": "Somente se a senha de login de cliente do gateway foi alterada e não corresponde mais à etiqueta (por exemplo, pelo instalador ou na página web de um firmware antigo). Usada como está para esse login; deixe em branco para derivá-la da senha do gateway."
@@ -213,6 +213,7 @@
       "wifi_password_refused": "O Powerwall respondeu, mas recusou a senha. Confira na etiqueta QR (letras maiúsculas). A senha sozinha só funciona pelo Wi-Fi próprio do Powerwall (`192.168.91.1`), não no endereço da rede doméstica: lá, use uma conexão assinada.",
       "invalid_gw_pwd": "O gateway recusou esta senha. Confira a etiqueta QR (as letras são maiúsculas). Se a senha de cliente foi alterada e ninguém a sabe, conecte o Home Assistant à Wi-Fi `TeslaPW_…` do Powerwall e informe `192.168.91.1`: ali a configuração pode continuar sem ela, como conexão por senha Wi-Fi.",
       "invalid_customer_pwd": "O gateway recusou esta senha de cliente. Deixe o campo vazio para usar a senha da etiqueta.",
+      "default_password_refused": "O gateway não aceita mais a senha padrão: o firmware exige uma senha de cliente própria. Defina uma no app Tesla One (a senha Legacy) e digite-a como senha de cliente, ou como senha do gateway em um Backup Gateway 1.",
       "wifi_fallback_password_refused": "O Wi-Fi próprio do Powerwall (o endereço Wi-Fi de reserva) respondeu, mas recusou a senha do gateway. Confira-a na etiqueta QR (letras maiúsculas). Com uma senha de cliente definida, a senha do gateway é verificada aqui.",
       "password_required": "O acesso assinado precisa da senha do gateway.",
       "invalid_rsa_key": "Isso não é uma chave privada RSA no formato PEM. Envie o arquivo da chave privada (ele começa com `-----BEGIN`), não a chave pública.",
@@ -322,7 +323,7 @@
             },
             "data_description": {
               "tesla_tariff": "Ler da reserva na nuvem a tarifa que a Tesla usa no controle por horário (sensores, calendários e ações de ler/definir). Somente nuvem.",
-              "cloud_readings": "Enquanto o gateway está inacessível, mostrar a potência, o nível e a energia da bateria (restante e capacidade total) a partir do backup na nuvem (levam o atributo `source: cloud` e podem ter alguns minutos). Os contadores de energia e todo o resto continuam indisponíveis. Desligado: todas as leituras ficam indisponíveis até o gateway responder.",
+              "cloud_readings": "Enquanto o gateway está inacessível, mostrar a potência, o nível e a energia da bateria (restante e capacidade total) a partir do backup na nuvem (levam o atributo `source: cloud` e podem ter alguns minutos). Status da rede e Rede conectada também usam o backup na nuvem se houver uma leitura recente. Os contadores de energia continuam indisponíveis. Desligado: todas as leituras ficam indisponíveis até o gateway responder.",
               "diagnostics_gateway_config": "Adicionar a configuração do gateway aos downloads de diagnóstico, sem números de série, localização, nomes e credenciais. Útil para relatar erros."
             }
           },
@@ -435,7 +436,23 @@
         "name": "Problema"
       },
       "battery_calibrating": {
-        "name": "Bateria calibrando"
+        "name": "Bateria calibrando",
+        "state_attributes": {
+          "started": {
+            "name": "Iniciada"
+          },
+          "last_ended": {
+            "name": "Último término"
+          },
+          "last_end": {
+            "name": "Último desfecho",
+            "state": {
+              "recalibrated": "Nível de carga recalibrado",
+              "software_error": "Erro de software da bateria",
+              "cleared": "Alerta encerrado"
+            }
+          }
+        }
       },
       "backup_event": {
         "name": "Evento de backup"
@@ -1516,7 +1533,7 @@
         "pws_a044_hvprsdfault": "Falha do desligamento rápido da bateria",
         "pws_a045_battvrationality": "A leitura de tensão da bateria é implausível",
         "batterycalibration": "A bateria está calibrando o nível de carga",
-        "calibrationrequested": "O Powerwall pediu para calibrar o nível de carga: pode esvaziar quase toda a bateria, exportando independentemente das configurações, e depois carregá-la por completo (visto antes e durante uma calibração)",
+        "calibrationrequested": "Uma calibração da bateria começou, ou uma adiada no app da Tesla está aguardando: pode esvaziar quase toda a bateria, exportando independentemente das configurações, e depois carregá-la por completo",
         "realpowerconfiglimited": "A potência é mantida abaixo de um limite configurado",
         "batterycomms": "O gateway não consegue se comunicar com uma bateria",
         "gridcodeswrite": "O gateway está gravando as configurações de código de rede",
@@ -1526,7 +1543,7 @@
         "highcontrolloopjitter": "O tempo de controle do gateway ficou irregular por um momento (visto durante exportação a plena potência)",
         "bms_a083_nvram_filecache": "O gerenciamento da bateria relatou um problema com o cache de dados salvos (visto após uma atualização de firmware)",
         "pws_a091_nvmmmigratestuck": "Uma migração de memória no Powerwall não terminou (visto após uma atualização de firmware)",
-        "solarchargeonlylimited": "Foi pedida uma carga, mas só a energia solar pode carregar a bateria (carga pela rede desligada)",
+        "solarchargeonlylimited": "Foi pedida uma carga, mas no momento só a energia solar pode carregar a bateria",
         "rampratelimited": "A rapidez com que a potência pode mudar está sendo limitada (visto com frequência durante a carga)",
         "pws_a007_mcipvirrationalabc": "O Powerwall considerou implausíveis as leituras das suas entradas solares (A–C) (visto ao amanhecer)"
       }

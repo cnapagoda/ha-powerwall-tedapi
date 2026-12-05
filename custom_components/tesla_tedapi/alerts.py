@@ -34,10 +34,11 @@ CATALOGUE: dict[str, tuple[str, str]] = {
     "ChargeOnlyFromSolarOverride": (SEVERITY_STATUS, "Charging from the grid is not allowed; charging from solar only"),
     # Seen on a Powerwall 3 while a charge was asked for (a charging dispatch,
     # max backup) with grid charging off at night, cleared when it ended
-    # (2.9.0; also on #36's Powerwall 3).
+    # (2.9.0; also on #36's Powerwall 3). Also raised with grid charging on,
+    # on a site that may only charge from the grid for Storm Watch (#47).
     "SolarChargeOnlyLimited": (
         SEVERITY_STATUS,
-        "A charge was asked for, but only solar may charge the battery (grid charging off)",
+        "A charge was asked for, but only solar may charge the battery right now",
     ),
     "SelfConsumptionReservedLimit": (SEVERITY_STATUS, "Battery is at the backup reserve"),
     # Came and went about 50 times while a Powerwall 3 charged from the grid
@@ -53,13 +54,15 @@ CATALOGUE: dict[str, tuple[str, str]] = {
     ),
     "BMS_a045_SW_SOC_Change": (SEVERITY_STATUS, "Battery recalibrated its state of charge"),
     "BatteryCalibration": (SEVERITY_STATUS, "Battery is calibrating its charge level"),
-    # Raised all day before a calibration on a Powerwall 3 (26.34.3) and while
-    # it ran; BatteryCalibration was never reported. The calibration exported
-    # at full power whatever the operation mode and export settings.
+    # On two Powerwall 3 sites (26.34.3) raised in the same reading as the
+    # calibration's discharge started, and listed while it ran and while a
+    # calibration postponed in the Tesla app waited; BatteryCalibration was
+    # never reported. The calibration exported at full power whatever the
+    # operation mode and export settings (#42).
     "CalibrationRequested": (
         SEVERITY_STATUS,
-        "The Powerwall has asked to calibrate its charge level: it may run the battery almost empty, "
-        "exporting whatever the settings, then charge it to full (seen before and during a calibration)",
+        "A battery calibration has started, or one postponed in the Tesla app is waiting: it may run the "
+        "battery almost empty, exporting whatever the settings, then charge it to full",
     ),
     "RealPowerConfigLimited": (SEVERITY_STATUS, "Power is held below a configured limit"),
     "GridCodesWrite": (SEVERITY_STATUS, "The gateway is writing its grid-code settings"),
@@ -234,6 +237,126 @@ def describe(name: str, texts: Texts = ENGLISH) -> tuple[str, str]:
     return severity, texts.get(ALERT_DESCRIPTION, name, description)
 
 
+# A Powerwall 3 (26.34.3) never reports BatteryCalibration. It lists
+# CalibrationRequested from the moment the calibration starts (also while one
+# postponed in the Tesla app waits), and can keep listing it after the
+# calibration has ended. One of these appeared from the batteries as a
+# calibration ended (#42): BMS_a045 on one site, BMS_a023 on another, there
+# in the same reading the request cleared.
+CALIBRATION_ENDED = {"BMS_a045_SW_SOC_Change": "recalibrated", "BMS_a023_SW_Assertion": "software_error"}
+CALIBRATION_ENDS = ("recalibrated", "software_error", "cleared")
+# Kept through one full reading that doesn't list them: on 11-27 a single reading
+# mid-calibration came back without CalibrationRequested (and other gateway
+# alerts), which ended the calibration and announced it again a minute later.
+HELD_ALERTS = ("BatteryCalibration", "CalibrationRequested")
+# A second reading without them counts only this long after the first: a
+# refresh sooner (after a setting change, a dispatch call) can be pypowerwall's
+# cached copy of the same reading, kept up to 5 s.
+HELD_FOR = timedelta(seconds=8)
+# The alert pypowerwall adds for the grid status (one of these, always).
+GRID_ALERTS = frozenset({
+    "SystemConnectedToGrid", "SystemGridConnected", "SystemIslandedActive", "SystemIslandedReady",
+    "SystemTransitionToGrid", "SystemTransitionToIsland", "SystemMicroGridFaulted", "SystemWaitForUser",
+    "GridServicesActive",
+})
+
+
+def _since_times(details: list[dict[str, Any]]) -> dict[str, datetime | None]:
+    times: dict[str, datetime | None] = {}
+    for row in details:
+        try:
+            times[str(row.get("alert"))] = datetime.fromisoformat(str(row.get("since")))
+        except ValueError:
+            times[str(row.get("alert"))] = None
+    return times
+
+
+def _ended_since(times: dict[str, datetime | None], start: datetime | None) -> str | None:
+    """How a calibration that began at `start` ended, by an end alert raised
+    with it or later (an older one doesn't count: BMS_a023 stayed listed for
+    days). A time that can't be read counts."""
+    for code, end in CALIBRATION_ENDED.items():
+        if code in times:
+            raised = times[code]
+            if start is None or raised is None or raised >= start:
+                return end
+    return None
+
+
+def calibrating(details: list[dict[str, Any]]) -> bool:
+    """BatteryCalibration listed, or CalibrationRequested listed with no end
+    alert raised since the request."""
+    times = _since_times(details)
+    if "BatteryCalibration" in times:
+        return True
+    if "CalibrationRequested" not in times:
+        return False
+    return _ended_since(times, times["CalibrationRequested"]) is None
+
+
+class CalibrationTracker:
+    """When the current calibration started, and when and how the last one
+    ended: `recalibrated` (BMS_a045), `software_error` (BMS_a023) or
+    `cleared` (the calibration alert went without either)."""
+
+    def __init__(self) -> None:
+        self.started: datetime | None = None
+        self.last_ended: datetime | None = None
+        self.last_end: str | None = None
+        # The request (its start time) still listed when the last calibration
+        # ended: once its end alert clears, it doesn't start another.
+        self.ended_request: datetime | None = None
+
+    def calibrating(self, details: list[dict[str, Any]]) -> bool:
+        """calibrating(), except for a request whose calibration has ended."""
+        if not calibrating(details):
+            return False
+        times = _since_times(details)
+        return (
+            "BatteryCalibration" in times
+            or self.ended_request is None
+            or times["CalibrationRequested"] != self.ended_request
+        )
+
+    def update(self, details: list[dict[str, Any]], now: datetime) -> None:
+        times = _since_times(details)
+        if self.calibrating(details):
+            if self.started is None:
+                self.started = times.get("BatteryCalibration") or times.get("CalibrationRequested") or now
+            return
+        if self.started is None:
+            return
+        self.last_end = _ended_since(times, self.started) or "cleared"
+        self.last_ended = now
+        self.started = None
+        self.ended_request = times.get("CalibrationRequested")
+
+    def attributes(self) -> dict[str, Any]:
+        return {
+            "started": self.started.isoformat() if self.started else None,
+            "last_ended": self.last_ended.isoformat() if self.last_ended else None,
+            "last_end": self.last_end,
+        }
+
+    def as_dict(self) -> dict[str, Any]:
+        return {**self.attributes(),
+                "ended_request": self.ended_request.isoformat() if self.ended_request else None}
+
+    def restore(self, saved: dict[str, Any]) -> None:
+        def when(key: str) -> datetime | None:
+            try:
+                value = datetime.fromisoformat(str(saved.get(key)))
+            except ValueError:
+                return None
+            return value if value.tzinfo is not None else None
+
+        self.started = when("started")
+        self.last_ended = when("last_ended")
+        self.ended_request = when("ended_request")
+        end = saved.get("last_end")
+        self.last_end = end if end in CALIBRATION_ENDS else None
+
+
 @dataclass
 class AlertChange:
     kind: str  # "raised" or "cleared"
@@ -251,6 +374,9 @@ class AlertTracker:
         self.since: dict[str, datetime] = {}
         self.sources: dict[str, list[str]] = {}
         self._initialised = False
+        # Held alerts missing from the last reading, and since when (see
+        # HELD_ALERTS).
+        self._held: dict[str, datetime] = {}
         # Language of the descriptions in changes and details.
         self.texts = texts
 
@@ -263,6 +389,12 @@ class AlertTracker:
         for pack, names in packs.items():
             for name in names:
                 current.setdefault(name, []).append(pack)
+        held = {name: self._held.get(name, now) for name in HELD_ALERTS
+                if name in self.since and name not in current}
+        held = {name: missed for name, missed in held.items() if now - missed < HELD_FOR}
+        for name in held:
+            current[name] = self.sources.get(name, [])
+        self._held = held
 
         changes: list[AlertChange] = []
         if self._initialised:

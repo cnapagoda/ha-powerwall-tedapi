@@ -17,7 +17,7 @@ Most people arrive here from another way of connecting a Powerwall to Home Assis
 | **Tesla Fleet** / **Teslemetry** | **Yes, keep it.** | Its battery history can be [imported](actions.md#tesla_tedapiimport_battery_history), and it covers your Tesla vehicles. The same developer app or Teslemetry plan can give this integration its own [cloud backup](cloud-backup.md) sign-in. |
 | **Tesla Powerwall** (core, `powerwall`) | Optional. | If it still works for you, it can run alongside. If it stopped working (common on Powerwall 3, which doesn't offer the old local API on the home network), remove it after you've kept its history (below). |
 | **Tesla Custom** (`alandtse/tesla`) | Optional. | It's cloud only. Don't share a refresh token between it and this integration: [each needs its own](setup.md#refresh-token-easiest). |
-| **ha-pypowerwall** (custom, `pypowerwall`) and other custom integrations that install pypowerwall | **No, remove it.** | Home Assistant runs one pypowerwall for all integrations. One that pins another version (ha-pypowerwall pins an older one) replaces the version this integration needs; setup then stops with a message that says so. Delete it (disabling isn't enough) and restart Home Assistant. A proxy in its own add-on or container isn't affected. |
+| **ha-pypowerwall** (custom, `pypowerwall`) and other custom integrations that install pypowerwall | **No, remove it.** | Home Assistant runs one pypowerwall for all integrations. One that pins another version (ha-pypowerwall pins an older one) replaces the version this integration needs; setup then stops with a message that says so. Delete it (disabling isn't enough) and restart Home Assistant. A proxy in its own app or container isn't affected. |
 | **pypowerwall proxy / Powerwall-Dashboard** | Optional. | See [below](#from-a-pypowerwall-proxy-or-powerwall-dashboard). |
 
 **Let one place make changes.** Reading from several integrations is fine. But if two of them (or an automation in each) change the operation mode, reserve or grid charging, they will fight. Move your automations to this integration and leave the others read-only.
@@ -58,7 +58,7 @@ For **battery** history from Tesla Fleet or Teslemetry there's an alternative: [
 ## From the core Tesla Powerwall integration
 
 - That integration logs in to the gateway's local web API. This one uses TEDAPI with a signed key, which also works on a Powerwall 3 over the home network.
-- Use the same **gateway address**. The **gateway password** is the one on the QR sticker: enter it in full (a Backup Gateway 1 and some other gateways need the full password; most also take just its last 5 characters).
+- Use the same **gateway address**. The **gateway password** is the one on the QR sticker: enter it in full (some gateways need the full password; most also take just its last 5 characters). A Backup Gateway 1 usually takes the Legacy password set in the Tesla One app instead: see [Which password?](setup.md#which-password)
 - Its Energy dashboard sensors can stay on the dashboard for their history ([above](#keep-your-energy-dashboard-history)).
 
 ## From Tesla Fleet or Teslemetry

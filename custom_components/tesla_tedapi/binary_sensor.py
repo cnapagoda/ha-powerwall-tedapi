@@ -8,6 +8,7 @@ from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant, callback
 
 from .alerts import describe
+from .cloud import shown_grid_status
 from .coordinator import TedapiConfigEntry, TedapiCoordinator
 from .dispatch import DispatchSession
 from .entity import AddConfigEntryEntitiesCallback, TedapiCloudEntity, TedapiEntity, add_when_reported
@@ -60,22 +61,29 @@ class GridConnectedSensor(TedapiEntity, BinarySensorEntity):
 
     _attr_translation_key = "grid_connected"
     _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
+    _unrecorded_attributes = frozenset({"last_updated"})
 
     def __init__(self, coordinator: TedapiCoordinator, off_grid: OffGridSession | None) -> None:
         super().__init__(coordinator, "grid_connected")
         self._off_grid = off_grid
 
     @property
+    def _grid_status(self) -> str | None:
+        return shown_grid_status(self.data)
+
+    @property
     def available(self) -> bool:
-        return super().available and bool(self.data.get("local_ok")) and self.data.get("grid_status") is not None
+        return super().available and self._grid_status is not None
 
     @property
     def is_on(self) -> bool:
-        return self.data.get("grid_status") == "UP"
+        return self._grid_status == "UP"
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        attrs: dict[str, Any] = {"grid_status": self.data.get("grid_status")}
+        attrs: dict[str, Any] = {"grid_status": self._grid_status}
+        if self.data.get("cloud_grid_status") is not None:
+            attrs.update(source="cloud", last_updated=self.data.get("cloud_grid_updated"))
         if self._off_grid is not None:
             attrs.update(self._off_grid.as_dict())
         return attrs
@@ -108,8 +116,8 @@ class AlertProblemSensor(TedapiEntity, BinarySensorEntity):
 
 
 class BatteryCalibratingSensor(TedapiEntity, BinarySensorEntity):
-    """On while the gateway reports the BatteryCalibration alert: the
-    Powerwall is calibrating its charge level."""
+    """On while the Powerwall calibrates its charge level, or a postponed
+    calibration waits (see CalibrationTracker.calibrating())."""
 
     _attr_translation_key = "battery_calibrating"
     _attr_device_class = BinarySensorDeviceClass.RUNNING
@@ -123,7 +131,14 @@ class BatteryCalibratingSensor(TedapiEntity, BinarySensorEntity):
 
     @property
     def is_on(self) -> bool:
-        return "BatteryCalibration" in (self.data.get("alerts") or [])
+        # The tracker's: it remembers a request whose calibration has ended.
+        return bool((self.data.get("calibration") or {}).get("started"))
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """When the current calibration started, and when and how the last
+        one ended (seen here; kept across restarts)."""
+        return dict(self.data.get("calibration") or {})
 
 
 class DispatchActiveSensor(TedapiEntity, BinarySensorEntity):

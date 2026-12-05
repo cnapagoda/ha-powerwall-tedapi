@@ -27,7 +27,7 @@
         },
         "data_description": {
           "host": "Het adres van de gateway op je thuisnetwerk, bijvoorbeeld `192.168.1.50`. Je router toont het als `teslapw_…`.",
-          "gw_pwd": "Het volledige wachtwoord op de QR-sticker onder de kap van de Powerwall (Powerwall 3: achter het voorglas, linksonder). Letters zijn hoofdletters. De meeste gateways accepteren ook alleen de laatste 5 tekens; een Backup Gateway 1 heeft het volledige wachtwoord nodig.",
+          "gw_pwd": "Het volledige wachtwoord op de QR-sticker onder de kap van de Powerwall, in hoofdletters. Bij een Powerwall 3 is dat de sticker in de Powerwall 3 zelf (achter het voorglas, linksonder), ook met een Backup Gateway 2, waarvan het eigen wachtwoord niet werkt. Kun je er niet bij, dan kan je installateur of Tesla-support het je geven. Vul bij een Backup Gateway 1 in plaats daarvan het Legacy-wachtwoord in dat in de Tesla One-app is ingesteld.",
           "wifi_host": "Optioneel. Vul het adres van de wifi-hotspot van de Powerwall in (meestal `192.168.91.1`) alleen als Home Assistant ook met de eigen `TeslaPW_…`-wifi van de Powerwall verbonden is; laat het anders leeg. Het wordt via dezelfde ondertekende verbinding gebruikt als het thuisnetwerkadres niet meer antwoordt, en om volg-Powerwall 3's te lezen, die de ondertekende verbinding niet via het thuisnetwerk bereikt.",
           "customer_password": "Alleen als het klant-inlogwachtwoord van de gateway is gewijzigd en niet meer overeenkomt met de sticker (bijvoorbeeld door een installateur, of op de webpagina van oudere firmware). Wordt zo gebruikt voor die aanmelding; laat leeg om het af te leiden van het gateway-wachtwoord."
         }
@@ -145,7 +145,7 @@
           "customer_password": "Klantwachtwoord (optioneel)"
         },
         "data_description": {
-          "gw_pwd": "Het volledige wachtwoord op de QR-sticker onder de kap van de Powerwall (Powerwall 3: achter het voorglas, linksonder). Letters zijn hoofdletters. De meeste gateways accepteren ook alleen de laatste 5 tekens; een Backup Gateway 1 heeft het volledige wachtwoord nodig.",
+          "gw_pwd": "Het volledige wachtwoord op de QR-sticker onder de kap van de Powerwall, in hoofdletters. Bij een Powerwall 3 is dat de sticker in de Powerwall 3 zelf (achter het voorglas, linksonder), ook met een Backup Gateway 2, waarvan het eigen wachtwoord niet werkt. Kun je er niet bij, dan kan je installateur of Tesla-support het je geven. Vul bij een Backup Gateway 1 in plaats daarvan het Legacy-wachtwoord in dat in de Tesla One-app is ingesteld.",
           "customer_password": "Alleen als het klant-inlogwachtwoord van de gateway is gewijzigd en niet meer overeenkomt met de sticker (bijvoorbeeld door een installateur, of op de webpagina van oudere firmware). Wordt zo gebruikt voor die aanmelding; laat leeg om het af te leiden van het gateway-wachtwoord."
         }
       },
@@ -161,7 +161,7 @@
         },
         "data_description": {
           "host": "Het adres van de gateway op je thuisnetwerk, bijvoorbeeld `192.168.1.50`. Je router toont het als `teslapw_…`.",
-          "gw_pwd": "Het volledige wachtwoord op de QR-sticker onder de kap van de Powerwall (Powerwall 3: achter het voorglas, linksonder). Letters zijn hoofdletters. De meeste gateways accepteren ook alleen de laatste 5 tekens; een Backup Gateway 1 heeft het volledige wachtwoord nodig.",
+          "gw_pwd": "Het volledige wachtwoord op de QR-sticker onder de kap van de Powerwall, in hoofdletters. Bij een Powerwall 3 is dat de sticker in de Powerwall 3 zelf (achter het voorglas, linksonder), ook met een Backup Gateway 2, waarvan het eigen wachtwoord niet werkt. Kun je er niet bij, dan kan je installateur of Tesla-support het je geven. Vul bij een Backup Gateway 1 in plaats daarvan het Legacy-wachtwoord in dat in de Tesla One-app is ingesteld.",
           "rsa_key_path": "Volledig pad naar het bestand met de private sleutel op de Home Assistant-host, bijvoorbeeld `/config/tesla_tedapi/tedapi_rsa_private.pem`. Laat leeg om de verbinding met wifi-wachtwoord te gebruiken (alleen lezen).",
           "wifi_host": "Het adres van de wifi-hotspot van de Powerwall (meestal `192.168.91.1`), gebruikt als het thuisnetwerkadres niet meer antwoordt. Laat leeg als Home Assistant de hotspot niet kan bereiken. Ook gebruikt om volg-Powerwall 3's te lezen, die de ondertekende verbinding niet via het thuisnetwerk bereikt.",
           "customer_password": "Alleen als het klant-inlogwachtwoord van de gateway is gewijzigd en niet meer overeenkomt met de sticker (bijvoorbeeld door een installateur, of op de webpagina van oudere firmware). Wordt zo gebruikt voor die aanmelding; laat leeg om het af te leiden van het gateway-wachtwoord."
@@ -213,6 +213,7 @@
       "wifi_password_refused": "De Powerwall antwoordde maar weigerde het wachtwoord. Controleer het op de QR-sticker (hoofdletters). Het wachtwoord alleen werkt alleen via de eigen wifi van de Powerwall (`192.168.91.1`), niet op zijn adres in het thuisnetwerk: gebruik daar een ondertekende verbinding.",
       "invalid_gw_pwd": "De gateway heeft dit wachtwoord geweigerd. Controleer de QR-sticker (letters zijn hoofdletters). Is het klantwachtwoord gewijzigd en kent niemand het, verbind Home Assistant dan met de wifi `TeslaPW_…` van de Powerwall en vul `192.168.91.1` in: daar kan de installatie zonder doorgaan, als verbinding met wifi-wachtwoord.",
       "invalid_customer_pwd": "De gateway heeft dit klantwachtwoord geweigerd. Laat het veld leeg om het wachtwoord van de sticker te gebruiken.",
+      "default_password_refused": "De gateway accepteert zijn standaardwachtwoord niet meer: de firmware wil een eigen klantwachtwoord. Stel er een in via de Tesla One-app (het Legacy-wachtwoord) en vul het in als klantwachtwoord, of bij een Backup Gateway 1 als gatewaywachtwoord.",
       "wifi_fallback_password_refused": "De eigen wifi van de Powerwall (het wifi-terugvaladres) antwoordde maar weigerde het gatewaywachtwoord. Controleer het op de QR-sticker (letters zijn hoofdletters). Met een klantwachtwoord wordt het gatewaywachtwoord hier gecontroleerd.",
       "password_required": "Ondertekende toegang heeft het gateway-wachtwoord nodig.",
       "invalid_rsa_key": "Dat is geen private RSA-sleutel in PEM-formaat. Upload het bestand met de private sleutel (het begint met `-----BEGIN`), niet de publieke sleutel.",
@@ -322,7 +323,7 @@
             },
             "data_description": {
               "tesla_tariff": "Het tarief dat Tesla voor tijdgestuurde regeling gebruikt uit de cloud-back-up lezen (sensoren, agenda's en acties om te lezen/instellen). Alleen cloud.",
-              "cloud_readings": "Zolang de gateway onbereikbaar is, vermogen, batterijniveau en batterij-energie (resterend en volledige capaciteit) uit de cloudback-up tonen (ze dragen het attribuut `source: cloud` en kunnen enkele minuten oud zijn). Energietellers en al het andere blijven niet beschikbaar. Uit: alle metingen zijn niet beschikbaar tot de gateway antwoordt.",
+              "cloud_readings": "Zolang de gateway onbereikbaar is, vermogen, batterijniveau en batterij-energie (resterend en volledige capaciteit) uit de cloudback-up tonen (ze dragen het attribuut `source: cloud` en kunnen enkele minuten oud zijn). Netstatus en Net verbonden gebruiken ook de cloudback-up als er een recente meting is. Energietellers blijven niet beschikbaar. Uit: alle metingen zijn niet beschikbaar tot de gateway antwoordt.",
               "diagnostics_gateway_config": "De configuratie van de gateway toevoegen aan diagnostiekdownloads, zonder serienummers, locatie, namen en inloggegevens. Handig voor bugmeldingen."
             }
           },
@@ -435,7 +436,23 @@
         "name": "Probleem"
       },
       "battery_calibrating": {
-        "name": "Batterij kalibreert"
+        "name": "Batterij kalibreert",
+        "state_attributes": {
+          "started": {
+            "name": "Gestart"
+          },
+          "last_ended": {
+            "name": "Laatst beëindigd"
+          },
+          "last_end": {
+            "name": "Laatste einde",
+            "state": {
+              "recalibrated": "Laadniveau gekalibreerd",
+              "software_error": "Softwarefout batterij",
+              "cleared": "Melding verdwenen"
+            }
+          }
+        }
       },
       "backup_event": {
         "name": "Back-upgebeurtenis"
@@ -1516,7 +1533,7 @@
         "pws_a044_hvprsdfault": "Storing in de snelle uitschakeling van de batterij",
         "pws_a045_battvrationality": "Batterijspanning is onwaarschijnlijk",
         "batterycalibration": "De batterij kalibreert haar laadniveau",
-        "calibrationrequested": "De Powerwall heeft gevraagd haar laadniveau te kalibreren: ze kan de batterij bijna leeg laten lopen, met teruglevering ongeacht de instellingen, en daarna volledig laden (gezien voor en tijdens een kalibratie)",
+        "calibrationrequested": "Een batterijkalibratie is begonnen, of een in de Tesla-app uitgestelde kalibratie wacht: ze kan de batterij bijna leeg laten lopen, met teruglevering ongeacht de instellingen, en daarna volledig laden",
         "realpowerconfiglimited": "Het vermogen blijft onder een ingestelde limiet",
         "batterycomms": "De gateway kan niet communiceren met een batterij",
         "gridcodeswrite": "De gateway schrijft zijn netcode-instellingen",
@@ -1526,7 +1543,7 @@
         "highcontrolloopjitter": "De regeltiming van de gateway was even onregelmatig (gezien bij teruglevering op vol vermogen)",
         "bms_a083_nvram_filecache": "Het batterijbeheer meldde een probleem met zijn cache van opgeslagen gegevens (gezien na een firmware-update)",
         "pws_a091_nvmmmigratestuck": "Een geheugenmigratie in de Powerwall is niet afgerond (gezien na een firmware-update)",
-        "solarchargeonlylimited": "Er is om laden gevraagd, maar alleen zonne-energie mag de batterij laden (laden van het net uit)",
+        "solarchargeonlylimited": "Er is om laden gevraagd, maar op dit moment mag alleen zonne-energie de batterij laden",
         "rampratelimited": "Hoe snel het vermogen mag veranderen wordt begrensd (vaak gezien tijdens het laden)",
         "pws_a007_mcipvirrationalabc": "De Powerwall vond de metingen van zijn zonne-ingangen (A–C) onwaarschijnlijk (gezien rond zonsopgang)"
       }

@@ -32,7 +32,7 @@ from homeassistant.util import dt as dt_util
 
 from . import phases
 from .alerts import LEVELS
-from .cloud import LIVE_READINGS
+from .cloud import LIVE_READINGS, shown_grid_status
 from .const import CONNECTION_PATHS, DOMAIN, PATH_CLOUD, PATH_NONE
 from .coordinator import TedapiConfigEntry, TedapiCoordinator
 from .daily import day_start
@@ -267,7 +267,7 @@ SENSORS: tuple[TedapiSensorEntityDescription, ...] = (
         device_class=SensorDeviceClass.ENUM,
         options=list(GRID_STATUSES),
         # The gateway reports UP, DOWN or SYNCING; the states are translated.
-        value_fn=lambda d: _grid_status(d.get("grid_status")),
+        value_fn=lambda d: _grid_status(shown_grid_status(d)),
     ),
     TedapiSensorEntityDescription(
         key="grid_frequency",
@@ -410,9 +410,10 @@ SENSORS: tuple[TedapiSensorEntityDescription, ...] = (
         entity_category=EntityCategory.DIAGNOSTIC,
         # Number of alerts the gateway reports, including informational ones
         # such as SystemConnectedToGrid; the list is in the attributes.
-        value_fn=lambda d: len(d["alerts"]) if d.get("alerts") is not None else None,
+        # A reading without alert data keeps the last list (alerts_listed).
+        value_fn=lambda d: len(d["alerts_listed"]) if d.get("alerts_listed") is not None else None,
         attrs_fn=lambda d: {
-            "alerts": d.get("alerts") or [],
+            "alerts": d.get("alerts_listed") or [],
             "pack_alerts": {p["name"]: p["alerts"] for p in (d.get("packs") or {}).values()},
             # Each alert with severity, plain-language description and start time.
             "details": d.get("alert_details") or [],
@@ -1106,6 +1107,8 @@ class TedapiSensor(TedapiEntity, SensorEntity):
     def _from_cloud(self) -> bool:
         """The gateway can't be reached and this reading comes from the cloud
         backup's live status instead (the cloud readings option)."""
+        if self.entity_description.key == "grid_status":
+            return self.data.get("cloud_grid_status") is not None
         return (self.data.get("readings_source") == "cloud"
                 and self.entity_description.key in CLOUD_READING_SENSORS
                 and self.entity_description.value_fn(self.data) is not None)
@@ -1125,7 +1128,8 @@ class TedapiSensor(TedapiEntity, SensorEntity):
         attrs = self.entity_description.attrs_fn(self.data) if self.entity_description.attrs_fn and self.data else None
         if self._from_cloud:
             # Says so while the reading isn't the gateway's own.
-            return {**(attrs or {}), "source": "cloud", "last_updated": self.data.get("readings_updated")}
+            updated = "cloud_grid_updated" if self.entity_description.key == "grid_status" else "readings_updated"
+            return {**(attrs or {}), "source": "cloud", "last_updated": self.data.get(updated)}
         return attrs
 
 

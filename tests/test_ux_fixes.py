@@ -235,9 +235,8 @@ async def test_language_change_reloads_texts(hass: HomeAssistant, fake_powerwall
     await hass.async_block_till_done()
     assert texts(hass).language == "de"
     # The coordinator uses the same, updated texts on its next reading.
-    fake_powerwall.alert_list = []
     await _refresh(hass, entry)
-    assert hass.states.get(_eid(hass, "sensor", "active_alerts")).state == "Keine"
+    assert hass.states.get(_eid(hass, "sensor", "active_alerts")).state == "Mit dem Netz verbunden"
     # Another core config change (not the language) doesn't reload them.
     with patch("custom_components.tesla_tedapi.texts.async_get_translations") as load:
         hass.bus.async_fire(EVENT_CORE_CONFIG_UPDATE, {})
@@ -368,6 +367,72 @@ async def test_pack_alerts_survive_a_failed_vitals_read(hass: HomeAssistant, fak
     assert [c.kind for c in coordinator.alert_changes] == ["cleared"]
 
 
+async def test_gateway_alerts_survive_partial_alert_lists(hass: HomeAssistant, fake_powerwall) -> None:
+    """On 12-02 a gateway timing out gave pypowerwall's alerts an empty list,
+    then only the grid status's alert: no data, so no alert restarts."""
+    entry = await _setup(hass, V1R)
+    coordinator = entry.runtime_data.coordinator
+    fake_powerwall.alert_list = ["FWUpdateSucceeded", "SystemConnectedToGrid"]
+    await _refresh(hass, entry)
+    since = dict(coordinator.alerts.since)
+
+    def no_vitals(self):
+        raise RuntimeError("vitals timed out")
+
+    # Vitals failed: an empty list, then the grid status's alert alone.
+    fake_powerwall.alert_list = []
+    with patch.object(FakePowerwall, "vitals", no_vitals):
+        await _refresh(hass, entry)
+        assert coordinator.alert_changes == []
+        fake_powerwall.alert_list = ["SystemConnectedToGrid"]
+        await _refresh(hass, entry)
+        assert coordinator.alert_changes == []
+    # The grid status failed (vitals read): its alert is missing.
+    fake_powerwall.alert_list = ["FWUpdateSucceeded"]
+    with patch.object(FakePowerwall, "grid_status", lambda self: None):
+        await _refresh(hass, entry)
+    assert coordinator.alert_changes == []
+    # pypowerwall's own, second read of the grid status failed: the same list.
+    await _refresh(hass, entry)
+    assert coordinator.alert_changes == []
+    assert coordinator.alerts.since == since
+    # A full reading with another grid alert: it has cleared.
+    fake_powerwall.alert_list = ["FWUpdateSucceeded", "SystemIslandedActive"]
+    await _refresh(hass, entry)
+    assert [(c.kind, c.name) for c in coordinator.alert_changes] == [
+        ("raised", "SystemIslandedActive"), ("cleared", "SystemConnectedToGrid")]
+
+
+async def test_alerts_without_vitals_on_a_connection_without_tedapi(hass: HomeAssistant, fake_powerwall) -> None:
+    """pypowerwall's plain local mode has no vitals on current firmware: its
+    alert list (from /api/solar_powerwall and the grid status) is used."""
+    entry = await _setup(hass, V1R)
+    coordinator = entry.runtime_data.coordinator
+    local(fake_powerwall).tedapi_mode = "off"
+    fake_powerwall.alert_list = ["SystemConnectedToGrid", "PVInverterComms"]
+    with patch.object(FakePowerwall, "vitals", lambda self: {}):
+        await _refresh(hass, entry)
+    assert [(c.kind, c.name) for c in coordinator.alert_changes] == [("raised", "PVInverterComms")]
+
+
+async def test_vitals_alerts_kept_when_the_alert_read_misses_them(hass: HomeAssistant, fake_powerwall) -> None:
+    """pypowerwall reads vitals again for its alerts; when that read fails,
+    the alerts in this reading's vitals are still listed."""
+    entry = await _setup(hass, V1R)
+    coordinator = entry.runtime_data.coordinator
+    real = FakePowerwall.vitals
+
+    def with_alert(self):
+        vitals = real(self)
+        vitals["STSTSM--1232100-00-E--TG0123456789AB"] = {"alerts": ["FWUpdateSucceeded"]}
+        return vitals
+
+    with patch.object(FakePowerwall, "vitals", with_alert):
+        await _refresh(hass, entry)
+    assert "FWUpdateSucceeded" in coordinator.alerts.since
+    assert "FWUpdateSucceeded" not in fake_powerwall.alert_list
+
+
 async def test_saving_the_same_options_does_nothing(hass: HomeAssistant, fake_powerwall) -> None:
     entry = await _setup(hass, V1R, {"problem_minutes": 10})
     coordinator = entry.runtime_data.coordinator
@@ -441,9 +506,11 @@ async def test_scan_interval_change_reschedules(hass: HomeAssistant, fake_powerw
     original = pw.power
     pw.power = lambda: calls.append(1) or original()
     await _set_options(hass, entry, scan_interval=120)
+    # The poll already due on the old interval still runs, as a background
+    # task: wait for it, or it may land after `first` and fail the test.
     async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=31))
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     first = len(calls)
     async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=62))
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     assert len(calls) == first  # not every 30 s any more

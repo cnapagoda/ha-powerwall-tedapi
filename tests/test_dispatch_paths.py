@@ -316,8 +316,9 @@ async def test_charge_with_grid_charging_off_warns(hass: HomeAssistant, fake_pow
 
 
 async def test_repeated_dispatch_warns_once(hass: HomeAssistant, fake_powerwall, caplog) -> None:
-    """A planner re-sending the same power every cycle gets the warranty and
-    grid charging warnings once; a new power warns again."""
+    """A planner re-sending its dispatch every cycle, or a script re-sizing it,
+    gets the warranty and grid charging warnings once; a new direction (charge,
+    hold, discharge) warns again."""
     import logging  # noqa: PLC0415
 
     entry = await _setup(hass, V1R)
@@ -331,9 +332,27 @@ async def test_repeated_dispatch_warns_once(hass: HomeAssistant, fake_powerwall,
     assert entry.runtime_data.dispatch.active
 
     caplog.clear()
+    with caplog.at_level(logging.INFO):
+        await _dispatch(hass, watts=-1500)  # a re-sized charge: no new warning
+    texts = [r.getMessage() for r in caplog.records]
+    assert not any("may affect the Powerwall warranty" in t for t in texts)
+    assert not any("charging with Grid charging off" in t for t in texts)
+    assert sum(t.startswith("Battery dispatch changed: -1500") for t in texts) == 1
+
+    caplog.clear()
     with caplog.at_level(logging.WARNING):
         await _dispatch(hass, watts=0)
     assert sum("may affect the Powerwall warranty" in r.getMessage() for r in caplog.records) == 1
+
+    caplog.clear()
+    with caplog.at_level(logging.WARNING):
+        await _dispatch(hass, watts=0)  # a hold again: a repeat
+        await _dispatch(hass, watts=4000)
+        await _dispatch(hass, watts=4500)
+        await _dispatch(hass, watts=3800)
+        await _dispatch(hass, watts=-1000)  # direction changed: warns again
+    assert sum("may affect the Powerwall warranty" in r.getMessage() for r in caplog.records) == 2
+    assert entry.runtime_data.dispatch.state.power_watts == -1000
 
 
 # ---- 2.8.2: renew only on a fresh battery level ----

@@ -11,7 +11,7 @@ The integration can publish the Powerwall's readings, settings, status and event
 
 ## Turning it on
 
-1. Set up Home Assistant's [MQTT integration](https://www.home-assistant.io/integrations/mqtt/) with your broker (for example the Mosquitto add-on). This integration publishes through it: there are no broker settings of its own.
+1. Set up Home Assistant's [MQTT integration](https://www.home-assistant.io/integrations/mqtt/) with your broker (for example the Mosquitto broker app). This integration publishes through it: there are no broker settings of its own.
 2. **Settings → Devices & services → Tesla Powerwall TEDAPI → Configure → MQTT.** Turn on **Publish to MQTT** and choose a **Base topic** (default `tesla_tedapi/powerwall`; a second Powerwall gets `tesla_tedapi/powerwall_2`).
 
 Turning it off, or changing the base topic, removes the retained messages under the old base topic. So does removing the integration. If the MQTT integration isn't set up, a repair says so and everything else keeps working; publishing starts by itself within 5 minutes once it is.
@@ -40,13 +40,15 @@ JSON. Every payload has `schema` (1), `ts` (when it was sent, UTC) and, except e
  "grid_status": "up", "source": "signed", "schema": 1, "ts": "2026-11-26T09:30:00+00:00"}
 ```
 
+`grid_status` is the **Grid status** entity's: the cloud's reading while the gateway can't be reached, with cloud readings on.
+
 **battery**: `level`, `soe` (raw state of energy), `full_kwh`, `remaining_kwh`, `usable_kwh` (above the app's 0 %), `backup_hours`, and `packs`: per pack `index`, `full_kwh`, `remaining_kwh`, `temp_max`, `temp_min`.
 
 **energy**: `lifetime` (the lifetime counters, kWh, as the energy sensors), `today`, `flows` (solar to home, grid to battery, …) and `battery_net`.
 
 **settings**: `operation_mode`, `backup_reserve`, `grid_charging`, `grid_export`, `site_limits`, `storm_watch` (with a cloud backup) and `settings_source` (`local`, `cloud` or `mixed`).
 
-**status**: `alert_level`, `alerts` (the active alert codes), `network` (the gateway's internet connection), `firmware_version`, `health` (Setup health), `dispatch` (`active`, `power_watts`, `ends`, `freeze`; signed connection only) and `outage`.
+**status**: `alert_level`, `alerts` (the active alert codes, as the **Active alerts** sensor: kept through a reading that came without alert data), `network` (the gateway's internet connection), `firmware_version`, `health` (Setup health), `dispatch` (`active`, `power_watts`, `ends`, `freeze`; signed connection only) and `outage`.
 
 **event/alert**: `kind` (`raised` or `cleared`), `alert`, `severity`, `description`. The other events carry the same data as the [Home Assistant events](events.md).
 

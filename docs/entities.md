@@ -13,7 +13,7 @@ All entities belong to one device per gateway, **Powerwall TEDAPI**. Entity IDs 
 | 🚫 | Disabled by default: enable it on the entity's settings page. |
 | 🩺 | Diagnostic: shown in the device page's *Diagnostic* section. |
 
-**When the gateway can't be reached,** readings show *unavailable* (never stale values); with the **Cloud readings while the gateway is unreachable** option, power, battery level, **Battery energy remaining** and **Battery full capacity** come from the cloud backup instead (attribute `source: cloud`, and `last_updated` for when the cloud took the reading). Settings stay usable through the cloud backup if you have one. Outage history and **Setup health** stay available, and **Connection path** says how readings arrive, also when none do.
+**When the gateway can't be reached,** readings show *unavailable* (never stale values); with the **Cloud readings while the gateway is unreachable** option, power, battery level, **Battery energy remaining** and **Battery full capacity** come from the cloud backup instead (attribute `source: cloud`, and `last_updated` for when the cloud took the reading). [Grid status and Grid connected](cloud-backup.md#how-it-behaves) can also use a recent cloud reading. Settings stay usable through the cloud backup if you have one. Outage history and **Setup health** stay available, and **Connection path** says how readings arrive, also when none do.
 
 - [Power](#power)
 - [Battery](#battery)
@@ -45,7 +45,7 @@ Signs follow Home Assistant's convention: **battery + discharging / − charging
 | Grid export power | `sensor.powerwall_tedapi_grid_export_power` | W | Never negative: 0 while importing. |
 | Battery discharge power | `sensor.powerwall_tedapi_battery_discharge_power` | W | Never negative: 0 while charging. |
 | Battery charge power | `sensor.powerwall_tedapi_battery_charge_power` | W | Never negative: 0 while discharging. |
-| Solar input *A–F* power 🔍 | `sensor.powerwall_tedapi_solar_input_a_power` … | W | Powerwall 3 built-in inverter, one per input in use. Attribute `state` (the input's state). With solar on its own inverter they aren't created: an input counts as in use from 20 W, 60 V or an active state. Sensors that older versions created for unused inputs are removed at startup if their recorded power never reached 20 W. An input in use keeps its sensors after a restart at night (0 W until morning). With several inverters, later ones are numbered (`2A`). |
+| Solar input *A–F* power 🔍 | `sensor.powerwall_tedapi_solar_input_a_power` … | W | Powerwall 3 built-in inverter, one per input in use. Attribute `state` (the input's state). With solar on its own inverter they aren't created: an input counts as in use from 20 W, 60 V or an active state. An input in use keeps its sensors after a restart at night (0 W until morning). With several inverters, later ones are numbered (`2A`). |
 | Solar input *A–F* voltage / current 🔍🚫 | `…_solar_input_a_voltage`, `…_solar_input_a_current` | V, A | Same inputs. |
 
 ## Battery
@@ -93,7 +93,7 @@ One set per Powerwall and expansion pack, named after the pack (*Powerwall 3*, *
 
 The **(net)** pair is the battery counters as the Tesla app counts them: charged and discharged are netted in 5-minute windows, so energy the gateway counts both ways at once is left out. They start from the gateway's counters and are kept across restarts. The Energy dashboard guide recommends them for the battery.
 
-A reading that is missing or zero is ignored, and so is a reading lower than the last one, so a glitch never looks like a meter reset in your statistics. Only a lower reading that stays for 10 readings in a row is taken as a real counter reset (for example a replaced gateway).
+A reading that is missing or zero is ignored, and so is a reading lower than the last one, so a glitch never looks like a meter reset in your statistics. Only a reading below 90 % of the last one that stays for 10 readings in a row is taken as a real counter reset (for example a replaced gateway); after a smaller dip the sensor keeps its last value until the counter passes it.
 
 ### Today
 
@@ -107,7 +107,15 @@ They're meant for cards and automations. For the Energy dashboard, use the lifet
 
 ### Energy flows
 
-Where the energy went, in kWh (`total_increasing`). The gateway meters four things (solar, battery, grid, home), not the flows between them, so these are **attributed** from the power readings: solar charges the battery first (as Tesla's own counters do), then feeds the home, then the grid; the battery feeds what the home still needs, then the grid; the grid feeds the rest. So while the home draws from the grid and the battery charges at the same time (for example time-based control storing solar off-peak, or grid charging with the sun up), solar counts as going into the battery and the grid as running the home. They count from when you install this version and need no cloud. Time the gateway couldn't be read (more than 5 minutes between readings, or 2½ polls with a longer polling interval, also a Home Assistant restart) is filled in at the next full reading from the gateway's lifetime counters, split the same way and never more than the counters show; gaps over 24 hours aren't.
+Where the energy went, in kWh (`total_increasing`). The gateway meters four things (solar, battery, grid, home), not the flows between them, so these are **attributed** from the power readings:
+
+- **Solar** charges the battery first (as Tesla's own counters do), then feeds the home, then the grid.
+- **The battery** feeds what the home still needs, then the grid.
+- **The grid** feeds the rest.
+
+So while the home draws from the grid and the battery charges at the same time (for example Time-Based Control storing solar off-peak, or grid charging with the sun up), solar counts as going into the battery and the grid as running the home.
+
+They start counting when the sensors are first created, and need no cloud. Time the gateway couldn't be read (more than 5 minutes between readings, or 2½ polls with a longer polling interval, also a Home Assistant restart) is filled in at the next full reading from the gateway's lifetime counters, split the same way and never more than the counters show; gaps over 24 hours aren't.
 
 | Entity | Entity ID |
 |---|---|
@@ -127,8 +135,8 @@ The flows are the energy delivered at the gateway. **Home energy consumed** and 
 
 | Entity | Entity ID | Notes |
 |---|---|---|
-| **Grid connected** | `binary_sensor.powerwall_tedapi_grid_connected` | On while the Powerwall is on the grid. Off during an outage, *Go off-grid*, and while it syncs to reconnect. Attribute `grid_status`: `UP`, `DOWN` or `SYNCING`. With a signed connection it also shows an [off-grid run](actions.md#tesla_tedapigo_off_grid) started here: `off_grid_run`, `off_grid_since`, `reconnect_at`, `reconnect_below`, `curtailment` (a run started to limit solar), `last_end_reason`. |
-| Grid status | `sensor.powerwall_tedapi_grid_status` | `up`, `down` or `syncing` (shown as *Up*, *Down*, *Syncing* in your language). Before 2.5.1 the states were upper case. |
+| **Grid connected** | `binary_sensor.powerwall_tedapi_grid_connected` | On while the Powerwall is on the grid. Off during an outage, *Go off-grid*, and while it syncs to reconnect. Attribute `grid_status`: `UP`, `DOWN` or `SYNCING`. From a [cloud reading](cloud-backup.md#how-it-behaves): `source: cloud` and `last_updated` (when the cloud took it). With a signed connection it also shows an [off-grid run](actions.md#tesla_tedapigo_off_grid) started here: `off_grid_run`, `off_grid_since`, `reconnect_at`, `reconnect_below`, `curtailment` (a run started to limit solar), `last_end_reason`. |
+| Grid status | `sensor.powerwall_tedapi_grid_status` | `up`, `down` or `syncing` (shown as *Up*, *Down*, *Syncing* in your language). From a [cloud reading](cloud-backup.md#how-it-behaves): attributes `source: cloud` and `last_updated`. |
 | Grid frequency 🩺 | `sensor.powerwall_tedapi_grid_frequency` | Hz. |
 | Grid voltage 🩺 | `sensor.powerwall_tedapi_grid_voltage` | V. |
 | Last grid outage | `sensor.powerwall_tedapi_last_grid_outage` | When the last (or current) outage started. Attributes: `ended`, `ongoing`. |
@@ -244,10 +252,10 @@ See [Alerts](alerts.md) for what they mean.
 | Entity | Entity ID | Notes |
 |---|---|---|
 | **Problem** | `binary_sensor.powerwall_tedapi_problem` | On when a warning or fault has lasted the problem delay (10 minutes by default). Attributes: `problems` (each with `alert`, `description`, `severity`), `minutes_before_problem`. |
-| **Battery calibrating** | `binary_sensor.powerwall_tedapi_battery_calibrating` | On while the Powerwall calibrates its charge level (the gateway's `BatteryCalibration` alert). On a Powerwall 3 on firmware 26.34.3 a calibration ran with only `CalibrationRequested` listed in **Alerts**, so this stayed off. |
+| **Battery calibrating** | `binary_sensor.powerwall_tedapi_battery_calibrating` | On while the gateway lists `BatteryCalibration` or `CalibrationRequested` in **Alerts**. A Powerwall 3 on firmware 26.34.3 lists only `CalibrationRequested`, from the moment the calibration starts, and sometimes still after it ended: this turns off when `BMS_a045_SW_SOC_Change` or `BMS_a023_SW_Assertion` appears after the request. The request stays listed while a calibration postponed in the Tesla app waits, so this is on then too. Attributes: `started`, and when and how the last one ended, `last_ended` and `last_end`: `recalibrated` (`BMS_a045_SW_SOC_Change`), `software_error` (`BMS_a023_SW_Assertion`) or `cleared` (the alert went without either). |
 | Alert level 🩺 | `sensor.powerwall_tedapi_alert_level` | *OK*, *Notice*, *Warning* or *Fault*: the most serious active alert. |
 | Active alerts 🩺 | `sensor.powerwall_tedapi_active_alerts` | Short readable list, most serious first. Attribute `details`. |
-| Alerts 🩺 | `sensor.powerwall_tedapi_alerts` | Number of alerts. Attributes: `alerts` (raw codes), `pack_alerts`, `details` (each with `alert`, `severity`, `description`, `since`, `sources`). |
+| Alerts 🩺 | `sensor.powerwall_tedapi_alerts` | Number of alerts. Attributes: `alerts` (raw codes), `pack_alerts`, `details` (each with `alert`, `severity`, `description`, `since`, `sources`). A reading that came without alert data (for example while the gateway times out) keeps the last list. |
 | Alert | `event.powerwall_tedapi_alert` | Event types `raised` and `cleared`, with `alert`, `severity`, `description`, `sources`. |
 
 ## Wall Connector
@@ -312,7 +320,7 @@ Read from the gateway every 5 minutes (the site limits with each full read where
 | `checks` | Each check and whether it passes: `password_set`, `signed_connection` (signed setups), `gateway_reachable`, `energy_counters`, `cloud_backup` (when a cloud backup is set up). |
 | `problems` | The checks that fail. |
 | `wifi_fallback` | Whether a Wi-Fi fallback address is set (signed setups). |
-| `wifi_fallback_reachable` | Whether the Wi-Fi fallback address answered at the last check (every 30 minutes); empty until checked or without one. It doesn't make **Setup health** degraded; a repair appears after an hour without an answer, if the address has answered before. |
+| `wifi_fallback_reachable` | Whether the Wi-Fi fallback address answered at the last check (every 30 minutes); empty until checked or without one. It doesn't turn **Setup health** to *Needs attention*; a repair appears after an hour without an answer, if the address has answered before. |
 | `cloud_linked` | Whether a cloud backup is set up. |
 | `cloud_backends` | Per backup: `ok`, `starting`, `can_change_settings`, `failures`, `last_ok`. |
 | `cloud_token_expires` | When the Owner API access token expires (it's renewed automatically). |

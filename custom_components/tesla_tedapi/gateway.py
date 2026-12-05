@@ -16,6 +16,9 @@ import urllib.request
 _LOGGER = logging.getLogger(__name__)
 
 TIMEOUT = 10
+# What the gateway's login answers when it no longer takes its default
+# customer password (seen on Powerwall 2 gateways since firmware 24.36).
+DEFAULT_PASSWORD_REFUSED = "default password not supported"
 
 
 class GatewayUnreachable(Exception):
@@ -24,6 +27,12 @@ class GatewayUnreachable(Exception):
 
 class GatewayPasswordRejected(Exception):
     """The gateway answered and refused the password."""
+
+
+class GatewayDefaultPasswordRefused(GatewayPasswordRejected):
+    """The gateway refused its default customer password ("default password
+    not supported"): since firmware 24.36 some gateways want a customer
+    password the owner set, in the Tesla One app (the Legacy password)."""
 
 
 class GatewayLocked(GatewayUnreachable):
@@ -105,8 +114,12 @@ def login(host: str, gw_pwd: str, full: bool = False) -> str:
     })
     sent = "the full password" if full else "the last 5 characters"
     if status in (401, 403):
-        _LOGGER.debug("Customer login at %s refused (HTTP %s, %s of a %d-character password)",
-                      host, status, sent, len(gw_pwd.strip()))
+        default = DEFAULT_PASSWORD_REFUSED in body.decode(errors="replace").lower()
+        _LOGGER.debug("Customer login at %s refused (HTTP %s, %s of a %d-character password%s)",
+                      host, status, sent, len(gw_pwd.strip()),
+                      "; the gateway no longer takes its default password" if default else "")
+        if default:
+            raise GatewayDefaultPasswordRefused(f"HTTP {status}, {sent}, default password not supported")
         raise GatewayPasswordRejected(f"HTTP {status}, {sent}")
     if status == 429:
         raise GatewayLocked("too many login attempts")
@@ -162,12 +175,20 @@ def _with_full_password(attempt: Any, host: str, gw_pwd: str, full: bool) -> tup
     Returns the result and whether the full password was the one that worked."""
     try:
         return attempt(host, gw_pwd, full), full
-    except GatewayPasswordRejected:
+    except GatewayPasswordRejected as err:
         if full or len(gw_pwd.strip()) <= 5:
             raise
+        first = err
     _LOGGER.debug("The gateway at %s refused the last 5 characters of the password; trying the full password",
                   host)
-    return attempt(host, gw_pwd, True), True
+    try:
+        return attempt(host, gw_pwd, True), True
+    except GatewayPasswordRejected as err:
+        # The more telling refusal: a gateway that no longer takes its
+        # default password says so only for the default (the last 5).
+        if isinstance(first, GatewayDefaultPasswordRefused) and not isinstance(err, GatewayDefaultPasswordRefused):
+            raise first from err
+        raise
 
 
 def login_any(host: str, gw_pwd: str, full: bool = False) -> tuple[str, bool]:

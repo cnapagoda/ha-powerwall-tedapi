@@ -3,9 +3,11 @@
 Each value is the lifetime counter now minus the counter at the start of
 today (local midnight, Home Assistant's time zone). At midnight the baseline
 is the last reading of the day before when it's recent; if Home Assistant
-was down over midnight, it's the first reading after. A counter that goes
-backwards (a gateway reset, counting again from zero) re-bases, so today's
-value carries on instead of going negative. Baselines survive restarts.
+was down over midnight, it's the first reading after. A counter that drops
+below ENERGY_RESET_FRACTION of its last reading (a gateway reset, counting
+again from zero) re-bases, so today's value carries on instead of going
+negative. A smaller dip keeps the last reading until the counter passes it.
+Baselines survive restarts.
 """
 from __future__ import annotations
 
@@ -13,6 +15,8 @@ from datetime import date, datetime, timedelta
 from typing import Any
 
 from homeassistant.util import dt as dt_util
+
+from .const import ENERGY_RESET_FRACTION
 
 # A reading this close before midnight is a good enough baseline for the new day.
 FRESH = timedelta(minutes=10)
@@ -43,19 +47,24 @@ class DailyEnergy:
                 and today(self.last_at) < day
             self.baseline = dict(self.last) if fresh else {}
             self.day = day
+        held = dict(counters)
         for key, raw in counters.items():
             if not isinstance(raw, (int, float)) or isinstance(raw, bool):
                 continue
             value = float(raw)
+            last = self.last.get(key, value)
             if key not in self.baseline:
                 self.baseline[key] = value
-            elif value < self.last.get(key, value):
+            elif value < last * ENERGY_RESET_FRACTION:
                 # The counter restarted from zero: keep what today already
                 # had and add the new count on top.
-                self.baseline[key] = -(self.last[key] - self.baseline[key])
+                self.baseline[key] = -(last - self.baseline[key])
+            elif value < last:
+                # A small dip: keep the last reading until the counter passes it.
+                held[key] = value = last
             self.last[key] = value
         self.last_at = now
-        return self.values(counters)
+        return self.values(held)
 
     def values(self, counters: dict[str, Any]) -> dict[str, float | None]:
         out: dict[str, float | None] = {}

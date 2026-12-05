@@ -734,3 +734,142 @@ async def test_connection_alert_without_network_or_all_clear(hass: HomeAssistant
     assert [c.data["message"] for c in calls["notify"]] == [
         "Home Assistant hasn't reached the Powerwall gateway for 3 minutes. Its readings are unavailable, "
         "and settings changes go through the cloud backup if you have one."]
+
+
+ALERTS = "sensor.powerwall_alerts"
+
+
+async def _calibration_alert(hass: HomeAssistant, inputs: dict | None = None, *, refuse: bool = False):
+    """The calibration alert with the Alerts sensor on a config entry, a
+    phone and a mocked delay action that answers like the integration."""
+    from homeassistant.core import SupportsResponse  # noqa: PLC0415
+    from homeassistant.exceptions import HomeAssistantError  # noqa: PLC0415
+    from homeassistant.helpers import entity_registry as er  # noqa: PLC0415
+    from pytest_homeassistant_custom_component.common import MockConfigEntry  # noqa: PLC0415
+
+    entry = MockConfigEntry(domain=DOMAIN, entry_id="entry1")
+    entry.add_to_hass(hass)
+    er.async_get(hass).async_get_or_create("sensor", DOMAIN, "din_alerts", suggested_object_id="powerwall_alerts",
+                                           config_entry=entry)
+    hass.states.async_set(ALERTS, "1", _alert_attrs("SystemConnectedToGrid"))
+    phone = _calls(hass, "notify", "my_phone")["my_phone"]
+    delays = []
+
+    def delay(call):
+        delays.append(call)
+        if refuse:
+            raise HomeAssistantError("The Powerwall's firmware doesn't support this command.")
+        return {"status": {"calibration_delays_left": 2, "max_calibration_delays": 3}}
+
+    hass.services.async_register(DOMAIN, "delay_battery_calibration", delay,
+                                 supports_response=SupportsResponse.OPTIONAL)
+    await _automation(hass, "calibration_alert.yaml", {
+        "alerts": ALERTS, "notify_action": "notify.my_phone", **(inputs or {})})
+    return phone, delays
+
+
+async def _yield() -> None:
+    """Let a run reach its wait for a button: async_block_till_done would wait
+    for the answer itself."""
+    for _ in range(20):
+        await asyncio.sleep(0)
+
+
+def _alert_attrs(*codes: str, held: tuple[str, ...] = ()) -> dict:
+    """The Alerts sensor's attributes: the gateway's list, and the
+    integration's details, which also keep `held` alerts."""
+    return {"alerts": list(codes), "details": [{"alert": code} for code in (*codes, *held)]}
+
+
+async def _raise(hass: HomeAssistant, *codes: str, held: tuple[str, ...] = ()) -> None:
+    hass.states.async_set(ALERTS, str(len(codes) + 1), _alert_attrs("SystemConnectedToGrid", *codes, held=held))
+    await _yield()
+
+
+async def _press(hass: HomeAssistant, phone: list, button: int) -> None:
+    action = phone[0].data["data"]["actions"][button]["action"]
+    hass.bus.async_fire("mobile_app_notification_action", {"action": action})
+    await hass.async_block_till_done()
+
+
+async def test_calibration_alert_postpones(hass: HomeAssistant, blueprint_dir) -> None:
+    phone, delays = await _calibration_alert(hass, {"delay_hours": 48})
+    await _raise(hass, "CalibrationRequested")
+    assert len(phone) == 1
+    assert phone[0].data["message"].endswith("Postpone it by 48 h?")
+    assert [a["title"] for a in phone[0].data["data"]["actions"]] == ["Postpone 48 h", "Let it run"]
+    await _press(hass, phone, 0)
+    assert len(delays) == 1
+    assert delays[0].data == {"delay_hours": 48, "config_entry_id": "entry1"}
+    assert phone[1].data["message"] == "Calibration postponed by 48 h. Postponements left: 2."
+
+
+async def test_calibration_alert_let_it_run(hass: HomeAssistant, blueprint_dir) -> None:
+    phone, delays = await _calibration_alert(hass)
+    await _raise(hass, "CalibrationRequested")
+    await _press(hass, phone, 1)
+    assert delays == [] and len(phone) == 1
+
+
+async def test_calibration_alert_says_when_it_is_refused(hass: HomeAssistant, blueprint_dir) -> None:
+    phone, delays = await _calibration_alert(hass, refuse=True)
+    await _raise(hass, "CalibrationRequested")
+    await _press(hass, phone, 0)
+    assert len(delays) == 1 and delays[0].data["delay_hours"] == 24
+    assert phone[1].data["message"].startswith("The Powerwall didn't take the postponement")
+
+
+async def test_calibration_alert_no_answer(hass: HomeAssistant, blueprint_dir) -> None:
+    phone, delays = await _calibration_alert(hass, {"response_timeout": {"minutes": 5}})
+    await _raise(hass, "CalibrationRequested")
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(minutes=6))
+    await _yield()
+    hass.bus.async_fire("mobile_app_notification_action", {"action": phone[0].data["data"]["actions"][0]["action"]})
+    await hass.async_block_till_done()
+    assert delays == [] and len(phone) == 1
+
+
+async def test_calibration_alert_only_for_a_new_request(hass: HomeAssistant, blueprint_dir) -> None:
+    phone, _ = await _calibration_alert(hass)
+    await _raise(hass, "CalibrationRequested")
+    await _raise(hass, "CalibrationRequested", "BackfeedLimited")  # still listed: not asked again
+    assert len(phone) == 1
+    # One reading without it, which the integration keeps in details: not asked again.
+    await _raise(hass, held=("CalibrationRequested",))
+    await _raise(hass, "CalibrationRequested")
+    assert len(phone) == 1
+    # After the gateway was unreachable (or a restart), a request already there isn't new.
+    hass.states.async_set(ALERTS, "unavailable", {})
+    await _yield()
+    await _raise(hass, "CalibrationRequested")
+    assert len(phone) == 1
+    await _press(hass, phone, 1)  # ends the first run's wait
+
+
+async def test_calibration_alert_calibrating(hass: HomeAssistant, blueprint_dir) -> None:
+    phone, delays = await _calibration_alert(hass)
+    await _raise(hass, "CalibrationRequested")
+    await _press(hass, phone, 1)
+    await _raise(hass, "CalibrationRequested", "BatteryCalibration")
+    assert len(phone) == 2 and "actions" not in phone[1].data.get("data", {})
+    assert phone[1].data["message"].startswith("The Powerwall is calibrating its battery.")
+    assert delays == []
+
+
+@pytest.mark.parametrize("notify_calibrating", [True, False])
+async def test_calibration_alert_request_and_calibrating_together(hass: HomeAssistant, blueprint_dir,
+                                                                  notify_calibrating) -> None:
+    """Both new in one update: the offer to postpone, not the plain message
+    (and not nothing, with the calibrating message off)."""
+    phone, delays = await _calibration_alert(hass, {"notify_calibrating": notify_calibrating})
+    await _raise(hass, "CalibrationRequested", "BatteryCalibration")
+    assert len(phone) == 1
+    assert [a["title"] for a in phone[0].data["data"]["actions"]] == ["Postpone 24 h", "Let it run"]
+    await _press(hass, phone, 0)
+    assert len(delays) == 1
+
+
+async def test_calibration_alert_calibrating_off(hass: HomeAssistant, blueprint_dir) -> None:
+    phone, _ = await _calibration_alert(hass, {"notify_calibrating": False})
+    await _raise(hass, "BatteryCalibration")
+    assert phone == []

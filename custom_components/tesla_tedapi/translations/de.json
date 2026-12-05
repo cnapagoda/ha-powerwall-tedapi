@@ -27,7 +27,7 @@
         },
         "data_description": {
           "host": "Die Adresse des Gateways in deinem Heimnetz, zum Beispiel `192.168.1.50`. Dein Router zeigt es als `teslapw_…` an.",
-          "gw_pwd": "Das ganze Passwort vom QR-Aufkleber in der Abdeckung der Powerwall (Powerwall 3: hinter dem Frontglas, unten links). Buchstaben sind Großbuchstaben. Die meisten Gateways nehmen auch nur die letzten 5 Zeichen; ein Backup Gateway 1 braucht das ganze Passwort.",
+          "gw_pwd": "Das ganze Passwort vom QR-Aufkleber in der Abdeckung der Powerwall, in Großbuchstaben. Bei einer Powerwall 3 ist das der Aufkleber in der Powerwall 3 selbst (hinter dem Frontglas, unten links), auch mit einem Backup Gateway 2, dessen eigenes Passwort nicht funktioniert. Kommst du nicht heran, kann dir dein Installateur oder der Tesla-Support das Passwort geben. Bei einem Backup Gateway 1 gib stattdessen das Legacy-Passwort ein, das in der Tesla-One-App festgelegt wurde.",
           "wifi_host": "Optional. Die Hotspot-Adresse der Powerwall (meist `192.168.91.1`) nur eintragen, wenn Home Assistant auch mit dem eigenen `TeslaPW_…`-WLAN der Powerwall verbunden ist; sonst leer lassen. Sie wird über dieselbe signierte Verbindung genutzt, wenn die Heimnetz-Adresse nicht mehr antwortet, und um Folge-Powerwall-3 zu lesen, die die signierte Verbindung im Heimnetz nicht erreicht.",
           "customer_password": "Nur wenn das Kunden-Login-Passwort des Gateways geändert wurde und nicht mehr zum Aufkleber passt (etwa vom Installateur oder auf der Webseite einer älteren Firmware). Wird für diese Anmeldung unverändert verwendet; leer lassen, um es aus dem Gateway-Passwort abzuleiten."
         }
@@ -145,7 +145,7 @@
           "customer_password": "Kundenpasswort (optional)"
         },
         "data_description": {
-          "gw_pwd": "Das ganze Passwort vom QR-Aufkleber in der Abdeckung der Powerwall (Powerwall 3: hinter dem Frontglas, unten links). Buchstaben sind Großbuchstaben. Die meisten Gateways nehmen auch nur die letzten 5 Zeichen; ein Backup Gateway 1 braucht das ganze Passwort.",
+          "gw_pwd": "Das ganze Passwort vom QR-Aufkleber in der Abdeckung der Powerwall, in Großbuchstaben. Bei einer Powerwall 3 ist das der Aufkleber in der Powerwall 3 selbst (hinter dem Frontglas, unten links), auch mit einem Backup Gateway 2, dessen eigenes Passwort nicht funktioniert. Kommst du nicht heran, kann dir dein Installateur oder der Tesla-Support das Passwort geben. Bei einem Backup Gateway 1 gib stattdessen das Legacy-Passwort ein, das in der Tesla-One-App festgelegt wurde.",
           "customer_password": "Nur wenn das Kunden-Login-Passwort des Gateways geändert wurde und nicht mehr zum Aufkleber passt (etwa vom Installateur oder auf der Webseite einer älteren Firmware). Wird für diese Anmeldung unverändert verwendet; leer lassen, um es aus dem Gateway-Passwort abzuleiten."
         }
       },
@@ -161,7 +161,7 @@
         },
         "data_description": {
           "host": "Die Adresse des Gateways in deinem Heimnetz, zum Beispiel `192.168.1.50`. Dein Router zeigt es als `teslapw_…` an.",
-          "gw_pwd": "Das ganze Passwort vom QR-Aufkleber in der Abdeckung der Powerwall (Powerwall 3: hinter dem Frontglas, unten links). Buchstaben sind Großbuchstaben. Die meisten Gateways nehmen auch nur die letzten 5 Zeichen; ein Backup Gateway 1 braucht das ganze Passwort.",
+          "gw_pwd": "Das ganze Passwort vom QR-Aufkleber in der Abdeckung der Powerwall, in Großbuchstaben. Bei einer Powerwall 3 ist das der Aufkleber in der Powerwall 3 selbst (hinter dem Frontglas, unten links), auch mit einem Backup Gateway 2, dessen eigenes Passwort nicht funktioniert. Kommst du nicht heran, kann dir dein Installateur oder der Tesla-Support das Passwort geben. Bei einem Backup Gateway 1 gib stattdessen das Legacy-Passwort ein, das in der Tesla-One-App festgelegt wurde.",
           "rsa_key_path": "Vollständiger Pfad zur Datei mit dem privaten Schlüssel auf dem Home-Assistant-Host, zum Beispiel `/config/tesla_tedapi/tedapi_rsa_private.pem`. Leer lassen für die Verbindung mit WLAN-Passwort (nur lesen).",
           "wifi_host": "Die Adresse des WLAN-Hotspots der Powerwall (meist `192.168.91.1`), genutzt, wenn die Heimnetz-Adresse nicht mehr antwortet. Leer lassen, wenn Home Assistant den Hotspot nicht erreicht. Wird auch genutzt, um Folge-Powerwall-3 zu lesen, die die signierte Verbindung im Heimnetz nicht erreicht.",
           "customer_password": "Nur wenn das Kunden-Login-Passwort des Gateways geändert wurde und nicht mehr zum Aufkleber passt (etwa vom Installateur oder auf der Webseite einer älteren Firmware). Wird für diese Anmeldung unverändert verwendet; leer lassen, um es aus dem Gateway-Passwort abzuleiten."
@@ -213,6 +213,7 @@
       "wifi_password_refused": "Die Powerwall hat geantwortet, aber das Passwort abgelehnt. Prüfe es auf dem QR-Aufkleber (Großbuchstaben). Das Passwort allein funktioniert nur über das eigene WLAN der Powerwall (`192.168.91.1`), nicht über ihre Adresse im Heimnetz: Verwende dort eine signierte Verbindung.",
       "invalid_gw_pwd": "Das Gateway hat dieses Passwort abgelehnt. Prüfe den QR-Aufkleber (Buchstaben sind Großbuchstaben). Wurde das Kundenpasswort geändert und kennt es niemand, verbinde Home Assistant mit dem eigenen WLAN `TeslaPW_…` der Powerwall und gib `192.168.91.1` ein: Dort kann die Einrichtung ohne es fortfahren, als Verbindung nur mit WLAN-Passwort.",
       "invalid_customer_pwd": "Das Gateway hat dieses Kundenpasswort abgelehnt. Lass das Feld leer, um das Passwort vom Aufkleber zu verwenden.",
+      "default_password_refused": "Das Gateway nimmt sein Standardpasswort nicht mehr an: Seine Firmware verlangt ein eigenes Kundenpasswort. Lege eines in der Tesla-One-App fest (das Legacy-Passwort) und gib es als Kundenpasswort ein, bei einem Backup Gateway 1 als Gateway-Passwort.",
       "wifi_fallback_password_refused": "Das eigene WLAN der Powerwall (die WLAN-Ausweichadresse) hat geantwortet, aber das Gateway-Passwort abgelehnt. Prüfe es auf dem QR-Aufkleber (Buchstaben sind Großbuchstaben). Mit einem Kundenpasswort wird das Gateway-Passwort hier geprüft.",
       "password_required": "Signierter Zugriff braucht das Gateway-Passwort.",
       "invalid_rsa_key": "Das ist kein privater RSA-Schlüssel im PEM-Format. Lade die Datei mit dem privaten Schlüssel hoch (sie beginnt mit `-----BEGIN`), nicht den öffentlichen Schlüssel.",
@@ -322,7 +323,7 @@
             },
             "data_description": {
               "tesla_tariff": "Den Tarif, den Tesla für die zeitbasierte Steuerung nutzt, über das Cloud-Backup lesen (Sensoren, Kalender und Aktionen zum Lesen/Setzen). Nur Cloud.",
-              "cloud_readings": "Solange das Gateway nicht erreichbar ist, Leistung, Batteriestand und Batterieenergie (verbleibend und volle Kapazität) stattdessen aus dem Cloud-Backup anzeigen (sie tragen das Attribut `source: cloud` und können einige Minuten alt sein). Energiezähler und alles andere bleiben nicht verfügbar. Aus: alle Messwerte sind nicht verfügbar, bis das Gateway antwortet.",
+              "cloud_readings": "Solange das Gateway nicht erreichbar ist, Leistung, Batteriestand und Batterieenergie (verbleibend und volle Kapazität) stattdessen aus dem Cloud-Backup anzeigen (sie tragen das Attribut `source: cloud` und können einige Minuten alt sein). Netzstatus und Netz verbunden nutzen ebenfalls das Cloud-Backup, wenn ein aktueller Netzstatus vorliegt. Energiezähler bleiben nicht verfügbar. Aus: alle Messwerte sind nicht verfügbar, bis das Gateway antwortet.",
               "diagnostics_gateway_config": "Die Konfiguration des Gateways zu Diagnose-Downloads hinzufügen, ohne Seriennummern, Standort, Namen und Zugangsdaten. Hilfreich für Fehlerberichte."
             }
           },
@@ -435,7 +436,23 @@
         "name": "Problem"
       },
       "battery_calibrating": {
-        "name": "Batterie kalibriert"
+        "name": "Batterie kalibriert",
+        "state_attributes": {
+          "started": {
+            "name": "Begonnen"
+          },
+          "last_ended": {
+            "name": "Zuletzt beendet"
+          },
+          "last_end": {
+            "name": "Letztes Ende",
+            "state": {
+              "recalibrated": "Ladestand kalibriert",
+              "software_error": "Batterie-Softwarefehler",
+              "cleared": "Meldung aufgehoben"
+            }
+          }
+        }
       },
       "backup_event": {
         "name": "Backup-Ereignis"
@@ -1516,7 +1533,7 @@
         "pws_a044_hvprsdfault": "Störung der Schnellabschaltung der Batterie",
         "pws_a045_battvrationality": "Batteriespannung ist unplausibel",
         "batterycalibration": "Die Batterie kalibriert ihren Ladestand",
-        "calibrationrequested": "Die Powerwall hat eine Kalibrierung ihres Ladestands angefordert: Sie kann die Batterie fast leeren, mit Einspeisung unabhängig von den Einstellungen, und dann voll laden (vor und während einer Kalibrierung beobachtet)",
+        "calibrationrequested": "Eine Batteriekalibrierung hat begonnen, oder eine in der Tesla-App verschobene wartet: Sie kann die Batterie fast leeren, mit Einspeisung unabhängig von den Einstellungen, und sie dann voll laden",
         "realpowerconfiglimited": "Die Leistung wird unter einer eingestellten Grenze gehalten",
         "batterycomms": "Das Gateway kann nicht mit einer Batterie kommunizieren",
         "gridcodeswrite": "Das Gateway schreibt seine Netzcode-Einstellungen",
@@ -1526,7 +1543,7 @@
         "highcontrolloopjitter": "Das Regel-Timing des Gateways war kurz unregelmäßig (beobachtet bei Einspeisung mit voller Leistung)",
         "bms_a083_nvram_filecache": "Das Batteriemanagement hat ein Problem mit seinem Cache für gespeicherte Daten gemeldet (beobachtet nach einem Firmware-Update)",
         "pws_a091_nvmmmigratestuck": "Eine Speichermigration in der Powerwall ist nicht abgeschlossen (beobachtet nach einem Firmware-Update)",
-        "solarchargeonlylimited": "Laden wurde angefordert, aber nur Solarstrom darf die Batterie laden (Netzladen aus)",
+        "solarchargeonlylimited": "Laden wurde angefordert, aber im Moment darf nur Solarstrom die Batterie laden",
         "rampratelimited": "Wie schnell sich die Leistung ändern darf, wird begrenzt (oft beim Laden beobachtet)",
         "pws_a007_mcipvirrationalabc": "Die Powerwall hat ihre Messwerte der Solareingänge (A–C) als unplausibel erkannt (bei Sonnenaufgang beobachtet)"
       }

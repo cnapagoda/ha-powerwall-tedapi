@@ -37,6 +37,7 @@ data:
 - **To a battery level instead of for a time:** `tesla_tedapi.charge_to` / `discharge_to`.
 - **One way only** (charge from surplus solar, or cover the home): `tesla_tedapi.freeze_battery`.
 - **Stop early:** `tesla_tedapi.resume_battery_operation`, or the **Stop battery dispatch** button.
+- **From a dashboard:** [charge and export buttons](dashboards.md#charge-and-export-buttons).
 - **Settings that apply** (**Configure → Settings → Battery dispatch**): whether a discharge stops at the backup reserve, and **Largest dispatch power**.
 - **How much power:** no more than **Largest dispatch power** (default 10,000 W, at most 30,000 W). Within that the Powerwall decides: it refuses what it can't deliver, and the action then fails with the gateway's reason and status code in the error. One Powerwall 3 (with or without an expansion pack) refuses more than 10,000 W. With several Powerwalls, raise **Largest dispatch power** only to what your installation can safely carry: wiring, breakers, gateway and backup switch ratings, and your grid connection and export limit ([Safety](safety.md#battery-dispatch)). Try a short dispatch first and watch your grid export.
 
@@ -62,7 +63,7 @@ How a dispatch runs:
 - The call is refused if the battery is already past the limit.
 - A charge draws from the grid only while **Grid charging** is on. With it off, the battery charges from solar only, and the integration logs a warning when the charge starts. With the option **Turn on grid charging for a charge** on, the charge turns it on instead, and off again when it ends.
 - **Dispatch active** shows the running dispatch, and [`tesla_tedapi_dispatch_ended`](events.md#tesla_tedapi_dispatch_ended) fires when it ends.
-- Changing the **Tesla tariff (cloud)** option, the cloud backup, a linked account or the connection reloads the integration, which ends a running dispatch. The other settings apply straight away.
+- Some changes reload the integration, which ends a running dispatch: [which ones](configuration.md#settings). The other settings apply straight away.
 
 ```yaml
 # Charge at 5 kW for 2 hours, stop at 90 %
@@ -332,7 +333,14 @@ response_variable: limits
 
 ## `tesla_tedapi.delay_battery_calibration`
 
-Postpones the Powerwall's next battery calibration by `delay_hours` (1–168; the Tesla app offers 1 to 3 days). The gateway allows a limited number of delays (see **Calibration delays left**), and each call may use one. A calibration can't be started this way, only postponed. Some firmware doesn't support it (a Powerwall 3 on 26.34.3 doesn't): the action then says so. Returns the calibration delay status where the firmware reports it.
+> [!CAUTION]
+> This can't be undone. The gateway allows only a limited number of delays, and a call may use one even when no calibration is waiting. Not every firmware says how many are left. Call it only while **Battery calibrating** is on.
+
+Postpones the Powerwall's next battery calibration by `delay_hours` (1–168; the Tesla app offers 1 to 3 days on a Powerwall 3, and on a Powerwall 2 only 1 day for a calibration already running). A calibration can't be started this way, only postponed. See [Battery calibration](alerts.md#battery-calibration) for what a calibration does.
+
+- Returns the calibration delay status where the firmware reports it (also the **Calibration delays left** sensor).
+- Firmware that doesn't support the delay makes the action say so.
+- A Powerwall 3 on 26.34.3 accepts the delay but reports no status. That was tried with no calibration waiting, so whether a calibration then moves isn't confirmed.
 
 | Field | Required | |
 |---|---|---|

@@ -1,7 +1,7 @@
 """Alert tracking, problem sensor, events and repairs."""
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 from unittest.mock import patch
 
 from homeassistant.core import HomeAssistant
@@ -14,6 +14,8 @@ from custom_components.tesla_tedapi.alerts import (
     SEVERITY_NOTICE,
     SEVERITY_STATUS,
     AlertTracker,
+    CalibrationTracker,
+    calibrating,
     describe,
     level,
     summary,
@@ -157,10 +159,22 @@ def test_calibration_comms_and_power_limit_alerts() -> None:
 def test_calibration_requested_is_a_status() -> None:
     severity, text = describe("CalibrationRequested")
     assert severity == SEVERITY_STATUS
-    assert "calibrate" in text
-    # Listed for hours before a calibration: it must not raise the level.
+    assert "calibration has started" in text
+    # Listed while a calibration runs or waits: it must not raise the level.
     assert level(["SystemConnectedToGrid", "CalibrationRequested"]) == "ok"
     assert summary(["CalibrationRequested"]) == "Calibration requested"
+
+
+def test_ramp_rate_limited_is_a_status_and_implausible_solar_a_notice() -> None:
+    """2.9.0 (#40): RampRateLimited comes and goes while the battery charges,
+    so it must not change the alert level; PWS_a007 is a known notice."""
+    assert describe("RampRateLimited")[0] == SEVERITY_STATUS
+    assert level(["SystemConnectedToGrid", "RampRateLimited"]) == "ok"
+    assert summary(["RampRateLimited"]) == "Power ramp limited"
+    severity, text = describe("PWS_a007_MciPvIrrationalABC")
+    assert severity == SEVERITY_NOTICE and text != "PWS_a007_MciPvIrrationalABC"
+    assert level(["SystemConnectedToGrid", "PWS_a007_MciPvIrrationalABC"]) == "notice"
+    assert summary(["PWS_a007_MciPvIrrationalABC"]) == "Solar readings implausible"
 
 
 def test_grid_codes_commissioning_and_solar_meter_alerts() -> None:
@@ -199,7 +213,7 @@ def test_battery_software_optimiser_and_ev_charger_alerts() -> None:
     assert t.problems(now + timedelta(days=7)) == []
 
 
-async def test_battery_calibrating_sensor(hass: HomeAssistant, fake_powerwall) -> None:
+async def test_battery_calibrating_sensor(hass: HomeAssistant, fake_powerwall, freezer) -> None:
     entry = MockConfigEntry(domain=DOMAIN, unique_id=DIN, data=V1R, title="Powerwall")
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
@@ -207,8 +221,183 @@ async def test_battery_calibrating_sensor(hass: HomeAssistant, fake_powerwall) -
     calibrating = _eid(hass, "binary_sensor", "battery_calibrating")
     state = hass.states.get(calibrating)
     assert state.state == "off" and state.attributes["device_class"] == "running"
-    fake_powerwall.alert_list = ["SystemConnectedToGrid", "BatteryCalibration"]
-    await entry.runtime_data.coordinator.async_refresh()
-    await hass.async_block_till_done()
+
+    async def reading(*alerts: str) -> None:
+        freezer.tick(timedelta(seconds=30))
+        fake_powerwall.alert_list = ["SystemConnectedToGrid", *alerts]
+        await entry.runtime_data.coordinator.async_refresh()
+        await hass.async_block_till_done()
+
+    # A Powerwall 3 lists only CalibrationRequested while it calibrates.
+    await reading("CalibrationRequested")
     assert hass.states.get(calibrating).state == "on"
     assert hass.states.get(_eid(hass, "sensor", "alert_level")).state == "ok"
+    # Still listed after the calibration ended, with an end alert: off.
+    await reading("CalibrationRequested", "BMS_a045_SW_SOC_Change")
+    assert hass.states.get(calibrating).state == "off"
+    attrs = hass.states.get(calibrating).attributes
+    assert attrs["last_end"] == "recalibrated" and attrs["last_ended"] and attrs["started"] is None
+    # The end alert clears before the request: still off, still the same end.
+    await reading("CalibrationRequested")
+    assert hass.states.get(calibrating).state == "off"
+    assert hass.states.get(calibrating).attributes == attrs
+    await reading()
+    await reading()
+    assert hass.states.get(calibrating).attributes == attrs
+    saved = entry.runtime_data.coordinator._state_to_save()["calibration"]
+    assert saved["last_end"] == "recalibrated"
+    # Other firmware reports BatteryCalibration: on until two readings miss it.
+    await reading("BatteryCalibration")
+    assert hass.states.get(calibrating).state == "on"
+    await reading()
+    assert hass.states.get(calibrating).state == "on"
+    await reading()
+    assert hass.states.get(calibrating).state == "off"
+    assert hass.states.get(calibrating).attributes["last_end"] == "cleared"
+
+
+def test_calibration_alert_kept_through_one_reading_without_it() -> None:
+    """11-27: one reading mid-calibration listed neither CalibrationRequested
+    nor FWUpdateSucceeded. A calibration alert is cleared only when the next
+    reading misses it too; other alerts clear at once."""
+    t = AlertTracker()
+    now = _t("2026-11-27T07:00:00+00:00")
+    t.update(["SystemConnectedToGrid", "FWUpdateSucceeded"], {}, now)
+    t.update(["SystemConnectedToGrid", "FWUpdateSucceeded", "CalibrationRequested"], {}, now + timedelta(minutes=1))
+    changes = t.update(["SystemConnectedToGrid"], {}, now + timedelta(minutes=2))
+    assert [(c.kind, c.name) for c in changes] == [("cleared", "FWUpdateSucceeded")]
+    assert t.since["CalibrationRequested"] == now + timedelta(minutes=1)
+    assert calibrating(t.details())
+    # Back in the next reading: no change, same start time.
+    assert t.update(["SystemConnectedToGrid", "CalibrationRequested"], {}, now + timedelta(minutes=3)) == []
+    assert t.since["CalibrationRequested"] == now + timedelta(minutes=1)
+    # Missing from two readings in a row: cleared at the second. A refresh
+    # seconds after the first can be the same reading from pypowerwall's
+    # cache, and doesn't count.
+    assert t.update(["SystemConnectedToGrid"], {}, now + timedelta(minutes=4)) == []
+    assert t.update(["SystemConnectedToGrid"], {}, now + timedelta(minutes=4, seconds=2)) == []
+    changes = t.update(["SystemConnectedToGrid"], {}, now + timedelta(minutes=5))
+    assert [(c.kind, c.name) for c in changes] == [("cleared", "CalibrationRequested")]
+    assert not calibrating(t.details())
+    # An end alert in the reading that misses the request still ends it at once.
+    t.update(["CalibrationRequested"], {}, now + timedelta(minutes=6))
+    t.update([], {"Powerwall 3": ["BMS_a045_SW_SOC_Change"]}, now + timedelta(minutes=7))
+    assert "CalibrationRequested" in t.since and not calibrating(t.details())
+
+
+def _row(alert: str, since: str) -> dict:
+    return {"alert": alert, "since": since}
+
+
+def test_calibrating_ends_at_an_end_alert_raised_after_the_request() -> None:
+    req = _row("CalibrationRequested", "2026-11-29T02:57:47+00:00")
+    assert calibrating([req])
+    assert calibrating([_row("BatteryCalibration", "2026-11-29T03:00:00+00:00")])
+    assert not calibrating([])
+    # Ended: an end alert raised with or after the request.
+    assert not calibrating([req, _row("BMS_a045_SW_SOC_Change", "2026-11-29T08:44:43+00:00")])
+    assert not calibrating([req, _row("BMS_a023_SW_Assertion", "2026-11-29T02:57:47+00:00")])
+    # An end alert left over from before the request doesn't end the new one.
+    assert calibrating([_row("BMS_a023_SW_Assertion", "2026-11-27T14:05:00+00:00"), req])
+    # A time that can't be read: assume the calibration ended.
+    assert not calibrating([req, _row("BMS_a023_SW_Assertion", "")])
+
+
+def _t(text: str):
+    return datetime.fromisoformat(text)
+
+
+def test_calibration_tracker_says_how_it_ended() -> None:
+    t = CalibrationTracker()
+    req = _row("CalibrationRequested", "2026-11-27T07:12:44+00:00")
+    old_error = _row("BMS_a023_SW_Assertion", "2026-11-20T00:00:00+00:00")
+    t.update([old_error], _t("2026-11-27T07:00:00+00:00"))
+    assert t.attributes() == {"started": None, "last_ended": None, "last_end": None}
+    t.update([old_error, req], _t("2026-11-27T07:12:44+00:00"))
+    assert t.attributes()["started"] == "2026-11-27T07:12:44+00:00"
+    # Ours: the request cleared in the reading the batteries raised BMS_a023.
+    t.update([_row("BMS_a023_SW_Assertion", "2026-11-27T14:05:00+00:00")], _t("2026-11-27T14:05:00+00:00"))
+    assert t.attributes() == {"started": None, "last_ended": "2026-11-27T14:05:00+00:00",
+                              "last_end": "software_error"}
+    # An end alert left over from before the calibration: just "cleared".
+    t.update([old_error, req], _t("2026-11-28T01:00:00+00:00"))
+    t.update([old_error], _t("2026-11-28T02:00:00+00:00"))
+    assert t.last_end == "cleared"
+    # Saved and restored; rubbish is dropped.
+    again = CalibrationTracker()
+    again.restore(t.as_dict())
+    assert again.attributes() == t.attributes()
+    again.restore({"started": "not a time", "last_ended": "2026-11-28T02:00:00", "last_end": "exploded"})
+    assert again.attributes() == {"started": None, "last_ended": None, "last_end": None}
+    # A request whose time can't be read starts now.
+    t.update([{"alert": "CalibrationRequested", "since": None}], _t("2026-11-29T00:00:00+00:00"))
+    assert t.attributes()["started"] == "2026-11-29T00:00:00+00:00"
+
+
+def test_calibration_does_not_start_again_when_its_end_alert_clears() -> None:
+    """The request can stay listed after the calibration ended. When the end
+    alert (BMS_a045, short-lived) clears first, that request doesn't start
+    another calibration; BatteryCalibration or a new request does."""
+    t = CalibrationTracker()
+    req = _row("CalibrationRequested", "2026-12-01T02:00:00+00:00")
+    t.update([req], _t("2026-12-01T02:00:00+00:00"))
+    t.update([req, _row("BMS_a045_SW_SOC_Change", "2026-12-01T08:00:00+00:00")], _t("2026-12-01T08:00:00+00:00"))
+    ended = {"started": None, "last_ended": "2026-12-01T08:00:00+00:00", "last_end": "recalibrated"}
+    assert t.attributes() == ended
+    t.update([req], _t("2026-12-01T08:05:00+00:00"))
+    assert not t.calibrating([req]) and t.attributes() == ended
+    # Kept across a restart.
+    again = CalibrationTracker()
+    again.restore(t.as_dict())
+    assert not again.calibrating([req])
+    assert again.calibrating([req, _row("BatteryCalibration", "2026-12-02T00:00:00+00:00")])
+    again.update([_row("CalibrationRequested", "2026-12-05T02:00:00+00:00")], _t("2026-12-05T02:00:00+00:00"))
+    assert again.attributes()["started"] == "2026-12-05T02:00:00+00:00"
+
+
+async def test_calibration_hold_lasts_until_the_next_full_read(hass: HomeAssistant, fake_powerwall, freezer) -> None:
+    """With fast polling, a fast poll carries the last full read's alerts: a
+    calibration alert missing from one full read is kept until the next full
+    read, not cleared at the next fast poll. Nor by a refresh asked for
+    seconds later (a setting change, a dispatch call): pypowerwall may answer
+    that from its cache."""
+    entry = MockConfigEntry(domain=DOMAIN, unique_id=DIN, data=V1R, options={"power_interval": 5}, title="Powerwall")
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    coordinator = entry.runtime_data.coordinator
+    calibrating_id = _eid(hass, "binary_sensor", "battery_calibrating")
+
+    async def poll(full: bool) -> None:
+        if full:
+            freezer.tick(timedelta(seconds=30))
+            coordinator._full_at -= 60  # noqa: SLF001 (the polling interval has passed)
+        await coordinator._async_refresh(log_failures=True, scheduled=True)  # noqa: SLF001
+        await hass.async_block_till_done()
+        assert coordinator.data["full_read"] is full
+
+    fake_powerwall.alert_list = ["SystemConnectedToGrid", "CalibrationRequested"]
+    await poll(True)
+    since = coordinator.alerts.since["CalibrationRequested"]
+    fake_powerwall.alert_list = ["SystemConnectedToGrid"]
+    await poll(True)
+    await poll(False)
+    freezer.tick(timedelta(seconds=2))
+    await coordinator.async_refresh()  # asked for: a full read
+    await hass.async_block_till_done()
+    assert coordinator.data["full_read"] is True
+    await poll(False)
+    assert coordinator.alerts.since.get("CalibrationRequested") == since
+    assert hass.states.get(calibrating_id).state == "on"
+    fake_powerwall.alert_list = ["SystemConnectedToGrid", "CalibrationRequested"]
+    await poll(True)
+    assert coordinator.alerts.since["CalibrationRequested"] == since
+    assert coordinator.calibration.last_end is None
+    # Missing from two full reads: cleared.
+    fake_powerwall.alert_list = ["SystemConnectedToGrid"]
+    await poll(True)
+    await poll(False)
+    await poll(True)
+    assert "CalibrationRequested" not in coordinator.alerts.since
+    assert hass.states.get(calibrating_id).state == "off"
+    assert coordinator.calibration.last_end == "cleared"

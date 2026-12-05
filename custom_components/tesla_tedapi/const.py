@@ -91,7 +91,7 @@ CONF_FULL_PASSWORD_LOGIN = "full_password_login"
 CONF_CUSTOMER_PASSWORD = "customer_password"
 # The oldest pypowerwall this version works with: the same as the lower
 # bound in manifest.json (a test keeps them in step).
-MIN_PYPOWERWALL = (0, 25, 0)
+MIN_PYPOWERWALL = (0, 26, 0)
 
 # Cloud backups: a Tesla account signed in here (Owner API), or a Fleet API
 # sign-in made here (Tesla Fleet with the user's own developer app, or
@@ -218,6 +218,10 @@ OWNER_EXTRAS_SECONDS = 1800
 # read when one of the two needs it. The Owner API is rate limited.
 CLOUD_LIVE_SECONDS_FLEET = 60
 CLOUD_LIVE_SECONDS_OWNER = 300
+# A backend read only for the grid state (the one before it had none) whose
+# sample had none either is read again this often: with the site offline to
+# Tesla too, it would otherwise be one more call every poll for nothing.
+CLOUD_GRID_RETRY_SECONDS = 600
 # Tesla tariff (cloud, optional): read every 6 hours.
 TARIFF_SECONDS = 6 * 3600
 # After a write, the tariff is read back after these waits (at 0, 1, 3, 7, 15
@@ -246,6 +250,11 @@ PASSWORD_REFUSED_POLLS = 3
 # it stays lower for this many readings in a row: then the counter was reset
 # (a gateway replaced or reset) and the new value is taken.
 ENERGY_RESET_POLLS = 10
+# Only a reading below this share of the last one can be a reset, as in Home
+# Assistant's statistics. A smaller dip (seen on a Powerwall 2, and on a
+# Powerwall 3 after a firmware update) is held: the last value stays until
+# the counter passes it again.
+ENERGY_RESET_FRACTION = 0.9
 
 # Battery dispatch
 # Battery dispatch power ceiling (W) for actions and the Largest dispatch power

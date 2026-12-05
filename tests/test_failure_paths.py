@@ -192,3 +192,41 @@ async def test_successful_restore_is_info_not_warning(hass: HomeAssistant, fake_
     assert not [r for r in caplog.records
                 if r.levelno >= logging.WARNING and r.name.startswith("custom_components.tesla_tedapi")]
     assert hass.states.get(_eid(hass, "select", "grid_export")).attributes["restored_count"] == 1
+
+
+class _DropsDuringACommand:
+    """The gateway client as a command sees it while a poll fails: once the
+    command has checked the connection, the coordinator's own reference is gone."""
+
+    def __init__(self, coordinator, pw: FakePowerwall) -> None:
+        self._coordinator, self._pw = coordinator, pw
+
+    @property
+    def tedapi_mode(self) -> str:
+        self._coordinator._pw = None
+        return self._pw.tedapi_mode
+
+    def __getattr__(self, name: str):
+        return getattr(self._pw, name)
+
+
+@pytest.mark.parametrize(("method", "args", "sent"), [
+    ("_max_backup", (60,), lambda pw: pw.writes[-1] == ("max_backup", 3600)),
+    ("_max_backup", (None,), lambda pw: pw.writes[-1] == ("max_backup", None)),
+    ("_send_island", (True,), lambda pw: pw.writes[-1] == ("island", 6)),
+    ("_send_island", (False,), lambda pw: pw.writes[-1] == ("island", 1)),
+    ("_send_dispatch", (-3000, 120), lambda pw: pw.dispatches[-1] == (-3000, 120)),
+    ("_send_resume", (), lambda pw: pw.resumes == 1),
+    ("_set_solar_curtailment", (True,), lambda pw: pw.writes[-1][0] == "config"),
+], ids=["start max backup", "cancel max backup", "go off-grid", "reconnect", "dispatch", "resume", "curtailment"])
+async def test_command_survives_a_poll_that_drops_the_connection(
+        hass: HomeAssistant, fake_powerwall, method: str, args: tuple, sent) -> None:
+    """2.7.0: a poll that fails while a command is on its way clears the
+    coordinator's gateway client; the command keeps the one it started with."""
+    entry = await _setup(hass, V1R)
+    coordinator = entry.runtime_data.coordinator
+    pw = local(fake_powerwall)
+    coordinator._pw = _DropsDuringACommand(coordinator, pw)
+    await hass.async_add_executor_job(getattr(coordinator, method), *args)
+    assert coordinator._pw is None
+    assert sent(pw)

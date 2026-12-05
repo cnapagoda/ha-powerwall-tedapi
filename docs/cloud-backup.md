@@ -15,7 +15,7 @@ A cloud backup is optional. Without one, everything that runs locally still work
 |---|---|---|
 | What it uses | A Tesla account linked here (refresh token or browser sign-in) | A sign-in made here, to Tesla's official Fleet API: **Tesla Fleet** (your own Tesla developer app) or **Teslemetry** (an access token) |
 | You need | A Tesla sign-in ([how](setup.md#signing-in-to-tesla)) | Tesla Fleet: a developer app ([details](setup.md#tesla-fleet-your-own-developer-app)). Teslemetry: a Teslemetry plan. Either way the energy permissions: `energy_device_data` to read, `energy_cmds` to change settings |
-| Reads | Tesla's site settings, at most every 5 minutes while needed | The same; Storm Watch and the other cloud-only values every 30 minutes |
+| Reads | Tesla's site settings, at most every 5 minutes while needed; Storm Watch and the other cloud-only values every 30 minutes | The same |
 | Token | Kept and refreshed here (`config/tesla_tedapi/.pypowerwall.auth`) | Kept in this integration's entry. A Tesla Fleet token is refreshed here; a Teslemetry access token ([from its console](https://teslemetry.com/console)) isn't: when it stops working, sign in again with a new one |
 | Cost | None | Calls count on your Tesla developer account (Tesla Fleet) or Teslemetry plan |
 | Risk | Tesla may stop accepting Owner API tokens one day | Tesla Fleet needs a developer app and key hosting ([details](setup.md#registering-with-the-fleet-api-developers)) |
@@ -33,8 +33,6 @@ The Fleet API is Tesla's official API. Add the Owner API as a second backup if y
 
 Without a cloud backup, the entities that need one (Storm Watch, the off-grid reserve, Wall Connectors, the Tesla tariff, and over the Wi-Fi password connection the settings) are removed rather than left unavailable. They come back when a backup is set up again.
 
-**Upgrading from 2.5 or earlier:** the Tesla Fleet backup used to borrow the sign-in of Home Assistant's Tesla Fleet or Teslemetry integration. It now needs its own. A repair, *Sign in to Tesla Fleet or Teslemetry*, asks for it; your cloud backup choice is kept, and a linked Owner API account keeps working meanwhile.
-
 ## How it behaves
 
 - Settings are read from the first backup that answers. The setting entities' `cloud_backend` attribute says which one did, and `source` says `local`, `cloud` or `mixed`.
@@ -43,7 +41,7 @@ Without a cloud backup, the entities that need one (Storm Watch, the off-grid re
 - **Tesla's cloud caps the backup reserve at 80 %.** Locally any value up to 100 % works. To charge to full and hold it, use a [max backup](actions.md#tesla_tedapistart_max_backup).
 - Each backup is checked with a real read about once an hour (10 minutes after a failure). This keeps the Owner API sign-in fresh, so a broken sign-in shows up before you need it.
 - When the gateway can't be reached but the cloud keeps the settings working, this is logged once as a warning, and again when the gateway answers.
-- **Live status:** the backup also provides [Wall Connector](entities.md#wall-connector) readings and, with the **Cloud readings while the gateway is unreachable** option, power, battery level, battery energy remaining and full capacity while the gateway can't be reached. It's read every minute through Tesla Fleet or Teslemetry and every 5 minutes through the Owner API, only when needed.
+- **Live status:** the backup also provides [Wall Connector](entities.md#wall-connector) readings and, with the **Cloud readings while the gateway is unreachable** option, power, battery level, battery energy remaining and full capacity while the gateway can't be reached. With the same option, **Grid status** and **Grid connected** use a recent cloud reading (`source: cloud`), and automations that watch them can react to it. The gateway's own reading still drives outage tracking and grid controls. Live status is read every minute through Tesla Fleet or Teslemetry and every 5 minutes through the Owner API, only when needed.
 
 ## When a backup stops working
 

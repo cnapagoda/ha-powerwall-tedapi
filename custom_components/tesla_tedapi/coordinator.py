@@ -26,10 +26,20 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from homeassistant.util import dt as dt_util
 
 from . import gateway, phases as phases_mod, tariff as tariff_mod, tesla_cloud
-from .alerts import SEVERITY_FAULT, AlertChange, AlertTracker, describe, level, problem_after, summary
+from .alerts import (
+    GRID_ALERTS,
+    SEVERITY_FAULT,
+    AlertChange,
+    AlertTracker,
+    CalibrationTracker,
+    describe,
+    level,
+    problem_after,
+    summary,
+)
 from .battery_net import NetBatteryEnergy
 from .client import local_kwargs
-from .cloud import CloudBackend, OwnerSettings, live_readings, live_time, wall_connectors
+from .cloud import CloudBackend, OwnerSettings, live_grid_status, live_readings, live_time, wall_connectors
 from .const import (
     APP_HIDDEN_PCT,
     AUTH_FILE,
@@ -40,6 +50,7 @@ from .const import (
     CLOUD_CACHE_SECONDS,
     CLOUD_CHECK_SECONDS,
     CLOUD_CHOICES,
+    CLOUD_GRID_RETRY_SECONDS,
     CLOUD_LIVE_SECONDS_FLEET,
     CLOUD_LIVE_SECONDS_OWNER,
     CLOUD_RESERVE_CAP,
@@ -70,6 +81,7 @@ from .const import (
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
     DROPPABLE_SETTINGS,
+    ENERGY_RESET_FRACTION,
     ENERGY_RESET_POLLS,
     EVENT_FIRMWARE_UPDATED,
     EVENT_GRID_OUTAGE,
@@ -406,6 +418,12 @@ def _extract_packs(vitals: dict) -> dict[str, dict[str, Any]]:
     return packs
 
 
+def _vitals_alerts(vitals: dict) -> set[str]:
+    """Every alert the vitals blocks list (gateway, packs, inverters)."""
+    return {alert for block in (vitals or {}).values() if isinstance(block, dict)
+            for alert in block.get("alerts") or []}
+
+
 def name_packs(packs: dict[str, dict[str, Any]], names: dict[str, str], din: str | None,
                count: int | None = None) -> dict[str, dict[str, Any]]:
     """Give every pack a name of its own, and keep it.
@@ -607,9 +625,11 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._pw = None
         # Last good lifetime counters: a missing, zero or lower reading keeps the
         # previous value so total_increasing statistics never see a fake reset.
-        # A lower reading that persists (ENERGY_RESET_POLLS) is a real reset.
+        # A much lower reading that persists (ENERGY_RESET_POLLS) is a real
+        # reset; a small dip is held (ENERGY_RESET_FRACTION).
         self._energy_last: dict[str, float] = {}
         self._energy_lower: dict[str, int] = {}
+        self._energy_dip: dict[str, int] = {}
         self.din: str | None = entry.unique_id
         self.firmware_version: str | None = None
         # When the gateway last gave a battery level (UTC): set only by a
@@ -620,8 +640,12 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # Alert descriptions and summaries in Home Assistant's language.
         self.texts = shared_texts(hass)
         self.alerts = AlertTracker(self.texts)
+        # When a calibration started, and when and how the last one ended.
+        self.calibration = CalibrationTracker()
         # Alerts raised or cleared by the latest reading (for the event entity).
         self.alert_changes: list[AlertChange] = []
+        # The alert list as the gateway last gave it (the Alerts sensor).
+        self._alerts_listed: list[str] | None = None
         self._issues: set[str] = set()
 
         # Settings the gateway drops from its config now and then (export rule,
@@ -981,7 +1005,7 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "tedapi_mode": getattr(pw, "tedapi_mode", None),
             "lan_failed": _lan_failed(pw),
             "backup_event": self._read_backup_event(pw),
-            **self._fetch_extras(pw, vitals, aggregates),
+            **self._fetch_extras(pw, vitals, aggregates, grid_status),
             "local_ok": True,
             **{key: control.get(key) for key in CONTROL_KEYS},
             "control_source": control.get("source"),
@@ -1144,9 +1168,12 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     def _take_energy(self, key: str, value: Any) -> None:
         """Keep a lifetime counter reading (Wh) if it's plausible: positive and
-        not lower than the last one. A lower reading only counts once it has
-        stayed lower for ENERGY_RESET_POLLS readings in a row: the counter was
-        reset, and Home Assistant's statistics start a new cycle from it."""
+        not lower than the last one. A reading below ENERGY_RESET_FRACTION of
+        the last one only counts once it has stayed that low for
+        ENERGY_RESET_POLLS readings in a row: the counter was reset, and Home
+        Assistant's statistics start a new cycle from it. A smaller dip never
+        counts: the last value is kept until the counter passes it again, as a
+        reset taken there would add the whole counter to today's energy."""
         if not isinstance(value, (int, float)) or isinstance(value, bool) or value <= 0:
             return
         kwh = round(value / 1000, 3)
@@ -1154,7 +1181,17 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if last is None or kwh >= last:
             self._energy_last[key] = kwh
             self._energy_lower.pop(key, None)
+            self._energy_dip.pop(key, None)
             return
+        if kwh >= last * ENERGY_RESET_FRACTION:
+            self._energy_lower.pop(key, None)
+            dip = self._energy_dip.get(key, 0) + 1
+            self._energy_dip[key] = dip
+            if dip == ENERGY_RESET_POLLS:
+                _LOGGER.warning("The Powerwall's %s counter reads %s kWh, below its last reading of %s kWh; "
+                                "keeping %s kWh until it passes it", key.replace("_", " "), kwh, last, last)
+            return
+        self._energy_dip.pop(key, None)
         lower = self._energy_lower.get(key, 0) + 1
         if lower < ENERGY_RESET_POLLS:
             self._energy_lower[key] = lower
@@ -1209,7 +1246,8 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return {}
         return aggregates if isinstance(aggregates, dict) else {}
 
-    def _fetch_extras(self, pw, vitals: dict, aggregates: dict[str, Any]) -> dict[str, Any]:
+    def _fetch_extras(self, pw, vitals: dict, aggregates: dict[str, Any],
+                      grid_status: str | None) -> dict[str, Any]:
         """Lifetime energy, capacity, temperatures, alerts and backup time.
         Each read is independent so one failing never blocks the rest."""
         energy: dict[str, float | None] = {}
@@ -1234,11 +1272,23 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         except Exception:  # noqa: BLE001
             pass
 
+        # pypowerwall lists the alerts in vitals plus one for the grid status,
+        # and leaves out what it couldn't read: on 12-02 a gateway timing out
+        # gave an empty list, then only SystemConnectedToGrid, for 7 minutes,
+        # and every alert started again. So no list (no data) unless this
+        # reading has vitals and the grid status, and the vitals' own alerts
+        # are always in it. pypowerwall reads the grid status again for its
+        # alert: a list without one means that read failed. A connection
+        # without TEDAPI has no vitals on current firmware.
         alerts: list[str] | None = None
-        try:
-            alerts = sorted(pw.alerts() or [])
-        except Exception:  # noqa: BLE001
-            pass
+        if (vitals or getattr(pw, "tedapi_mode", None) == "off") and grid_status is not None:
+            listed: set[str] = set()
+            try:
+                listed = set(pw.alerts() or [])
+            except Exception:  # noqa: BLE001
+                pass
+            if listed & GRID_ALERTS:
+                alerts = sorted(listed | _vitals_alerts(vitals))
 
         backup_hours = None
         try:
@@ -1732,9 +1782,14 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.wanted["grid_charging"] = stored.get("grid_charging_wanted")
         self.grid_charging_by_dispatch = stored.get("grid_charging_by_dispatch") is True
         self.alerts.restore(stored.get("alerts") or {})
+        self.calibration.restore(stored.get("calibration") or {})
         self.outages.restore(stored.get("outages") or {})
         self.firmware.restore(stored.get("firmware") or {})
         self.daily.restore(stored.get("daily") or {})
+        # The counters before the restart, so a lower first reading is checked too.
+        for key, kwh in self.daily.last.items():
+            if key in ENERGY_COUNTERS and kwh > 0:
+                self._energy_last.setdefault(key, kwh)
         self.battery_net.restore(stored.get("battery_net") or {})
         self.grid_check.restore(stored.get("grid_check") or {})
         self.flows.restore(stored.get("flows") or {})
@@ -1763,6 +1818,7 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 "grid_charging_wanted": self.wanted["grid_charging"],
                 "grid_charging_by_dispatch": self.grid_charging_by_dispatch,
                 "alerts": self.alerts.as_dict(),
+                "calibration": self.calibration.as_dict(),
                 "outages": self.outages.as_dict(),
                 "firmware": self.firmware.as_dict(),
                 "daily": self.daily.as_dict(),
@@ -2032,8 +2088,11 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         data["wall_connectors"] = {}
         if not self.backends or not ((data.get("cloud_extras") or {}).get("wall_connectors") or stand_in):
             return
-        live, read_at = await self.hass.async_add_executor_job(self._cloud_live)
+        live, read_at, grid = await self.hass.async_add_executor_job(self._cloud_live, stand_in)
         data["wall_connectors"] = wall_connectors(live)
+        if grid is not None:
+            # Keep the gateway's grid_status for outage tracking and controls.
+            data["cloud_grid_status"], data["cloud_grid_updated"] = grid
         if stand_in:
             readings = live_readings(live)
             if readings:
@@ -2042,15 +2101,25 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 # The Owner API's is read only every few minutes: say how old.
                 data["readings_updated"] = live_time(live, read_at or dt_util.utcnow()).isoformat()
 
-    def _cloud_live(self) -> tuple[dict[str, Any], datetime | None]:
-        """The live status from the first cloud backup (in order) that gives
-        one, read at most every CLOUD_LIVE_SECONDS_*, and when it was read."""
+    def _cloud_live(
+        self, need_grid: bool,
+    ) -> tuple[dict[str, Any], datetime | None, tuple[str, str] | None]:
+        """Read the first live status and, if requested, the first fresh grid state.
+
+        Existing live readings use the first backend that returns data.
+        Only the grid entities look further if that response lacks a usable state,
+        and less often while the next one has none either.
+        """
+        live: dict[str, Any] = {}
+        read_at = None
         for backend in self.backends:
             if backend.failing:
                 continue
             now = time.monotonic()
             seconds = CLOUD_LIVE_SECONDS_OWNER if backend.name == BACKEND_OWNER else CLOUD_LIVE_SECONDS_FLEET
-            if backend.live is not None and now - backend.live[0] < seconds:
+            # Read only for the grid state, and its last sample had none.
+            keep = max(seconds, CLOUD_GRID_RETRY_SECONDS) if live and backend.live_no_grid else seconds
+            if backend.live is not None and now - backend.live[0] < keep:
                 values = backend.live[1]
             else:
                 try:
@@ -2059,9 +2128,20 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     _LOGGER.debug("%s live status read failed: %s", backend.label, err)
                     values = {}
                 backend.live, backend.live_at = (now, values), dt_util.utcnow()
-            if values:
-                return values, backend.live_at
-        return {}, None
+            if not values:
+                backend.live_no_grid = True
+                continue
+            if not live:
+                live, read_at = values, backend.live_at
+            if not need_grid:
+                break
+            # Allow one minute for reporting delay in addition to the poll cadence.
+            checked_at = dt_util.utcnow()
+            grid = live_grid_status(values, backend.live_at or checked_at, checked_at, timedelta(seconds=seconds + 60))
+            backend.live_no_grid = grid is None
+            if grid is not None:
+                return live, read_at, grid
+        return live, read_at, None
 
     def _track_flows(self, data: dict[str, Any]) -> None:
         """Energy flows from the gateway's power readings (never the cloud's)."""
@@ -2511,7 +2591,10 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     def _process_alerts(self, data: dict[str, Any]) -> None:
         now = dt_util.utcnow()
         self.alert_changes = []
-        if data.get("local_ok") and data.get("alerts") is not None:
+        # Full reads only: a fast poll carries the last full read's alerts, and
+        # counted as a reading it would end the hold of a missing calibration
+        # alert (HELD_ALERTS) at the next fast poll.
+        if data.get("local_ok") and data.get("alerts") is not None and data.get("full_read", True):
             read = (data.get("packs") or {}).values()
             packs = {p["name"]: list(p["alerts"]) for p in read if p.get("alerts")}
             # A pack missing from this reading (the vitals read failed, or a
@@ -2527,10 +2610,18 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self.alert_changes = self.alerts.update(data["alerts"], packs, now)
             for change in self.alert_changes:
                 _LOGGER.info("Powerwall alert %s: %s (%s)", change.kind, change.name, change.description)
+            self.calibration.update(self.alerts.details(), now)
+        # A reading without alert data (the gateway timing out) keeps the
+        # last list for the Alerts sensor, which otherwise read unknown
+        # until the next full read.
+        if data.get("alerts") is not None:
+            self._alerts_listed = list(data["alerts"])
+        data["alerts_listed"] = self._alerts_listed
         active = list(self.alerts.since)
         data["alert_level"] = level(active)
         data["alert_summary"] = summary(active, self.texts)
         data["alert_details"] = self.alerts.details()
+        data["calibration"] = self.calibration.attributes()
         data["alert_problems"] = self.alerts.problems(now, self.problem_after)
         self._sync_issues(data["alert_problems"])
 

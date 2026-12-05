@@ -177,8 +177,9 @@ async def test_two_powerwall_3s_are_told_apart(hass: HomeAssistant, fake_powerwa
     assert _state(hass, "alerts").attributes["pack_alerts"] == {
         "Powerwall 3": ["LeaderPackAlert"], "Powerwall 3 (2)": ["FollowerPackAlert"]}
     sources = {d["alert"]: d["sources"] for d in entry.runtime_data.coordinator.data["alert_details"]}
-    assert sources["LeaderPackAlert"] == ["Powerwall 3"]
-    assert sources["FollowerPackAlert"] == ["Powerwall 3 (2)"]
+    # The gateway lists them too, as pypowerwall's alerts do.
+    assert sources["LeaderPackAlert"] == ["gateway", "Powerwall 3"]
+    assert sources["FollowerPackAlert"] == ["gateway", "Powerwall 3 (2)"]
     capacity = _state(hass, "battery_full_capacity").attributes
     assert capacity["Powerwall 3"]["serial"] == SERIAL and capacity["Powerwall 3 (2)"]["serial"] == FOLLOWER
     # Saved, so the names are the same after a restart; the follower keeps

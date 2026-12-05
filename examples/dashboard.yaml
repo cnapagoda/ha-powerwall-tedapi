@@ -114,6 +114,65 @@ views:
               confirmation:
                 text: End the max backup?
 
+      # Charge and export buttons: change the levels, power and times to suit.
+      - type: grid
+        columns: 3
+        square: false
+        cards:
+          - type: button
+            name: Charge to 80 %
+            icon: mdi:battery-charging-80
+            tap_action:
+              action: perform-action
+              perform_action: tesla_tedapi.charge_to
+              data:
+                target_soc: 80
+                power_watts: 5000
+                max_minutes: 180
+              confirmation:
+                text: Charge at 5 kW until the battery is at 80 %?
+          - type: button
+            name: Export to 40 %
+            icon: mdi:transmission-tower-export
+            tap_action:
+              action: perform-action
+              perform_action: tesla_tedapi.discharge_to
+              data:
+                target_soc: 40
+                power_watts: 5000
+                max_minutes: 60
+              confirmation:
+                text: Export at 5 kW until the battery is down to 40 %?
+          - type: button
+            name: Don't discharge 1 h
+            icon: mdi:battery-lock
+            tap_action:
+              action: perform-action
+              perform_action: tesla_tedapi.freeze_battery
+              data:
+                direction: charge_only
+                duration_seconds: 3600
+              confirmation:
+                text: Keep the battery from discharging for 1 hour? The home runs from the grid when solar isn't enough.
+
+      # Shown only while a calibration is waiting or running; a delay can't be undone.
+      - type: conditional
+        conditions:
+          - condition: state
+            entity: binary_sensor.powerwall_tedapi_battery_calibrating
+            state: "on"
+        card:
+          type: button
+          name: Postpone calibration 24 h
+          icon: mdi:calendar-clock
+          tap_action:
+            action: perform-action
+            perform_action: tesla_tedapi.delay_battery_calibration
+            data:
+              delay_hours: 24
+            confirmation:
+              text: Postpone the battery calibration by 24 hours? This can't be undone, and the number of delays is limited.
+
       - type: entities
         title: Today
         entities:

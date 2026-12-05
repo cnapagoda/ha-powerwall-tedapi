@@ -1,6 +1,6 @@
 # Predbat
 
-[Predbat](https://github.com/springfall2008/batpred) plans when to charge, hold and export the battery from your prices and solar forecast. With this integration it controls the Powerwall locally: it sends a [battery dispatch](actions.md#battery-dispatch-start-here) every 5 minutes and never changes the operation mode, export rule, grid charging or backup reserve. If Predbat or Home Assistant stops, the Powerwall returns to its normal operation within 10 minutes.
+[Predbat](https://github.com/springfall2008/batpred) plans when to charge, hold and export the battery from your prices and solar forecast. With this integration it controls the Powerwall locally: it sends a [battery dispatch](actions.md#battery-dispatch-start-here) every 5 minutes and never changes the operation mode, export rule, grid charging or backup reserve. If Predbat stops, the Powerwall returns to its normal operation within 10 minutes, when the last dispatch runs out; if Home Assistant stops, straight away (within 2 minutes after a crash).
 
 > ⚠️ Every charge, hold and export Predbat makes is a battery dispatch, which may affect your warranty. Read [Safety](safety.md) first.
 
@@ -19,6 +19,6 @@ Use the Powerwall in **Self-Powered** mode, so its own Time-Based Control doesn'
 
 - **State of charge** comes from **Battery energy remaining** and **Battery full capacity**, which already add up every pack. They include the bottom 5 % the Tesla app hides, hence `battery_min_soc: 5`.
 - **Freeze modes** use [`freeze_battery`](actions.md#tesla_tedapifreeze_battery). *Freeze charging* charges only from the solar the home doesn't use and never discharges; *freeze exporting* covers the home from the battery and never charges, so surplus solar is exported. The power follows each reading, so a little may come from or go to the grid in between.
-- **While the gateway can't be reached** the readings are *unavailable* and dispatches fail; Predbat retries every cycle. The running dispatch ends on its own within 10 minutes.
-- **Dispatch active** and [`tesla_tedapi_dispatch_ended`](events.md#tesla_tedapi_dispatch_ended) show what Predbat is doing. A dispatch Predbat re-sends at the same power, or a freeze in the same direction, is logged once, not every 5 minutes.
+- **While the gateway can't be reached** the readings are *unavailable* and dispatches fail; Predbat retries every cycle. The running dispatch ends on its own within 2 minutes.
+- **Dispatch active** and [`tesla_tedapi_dispatch_ended`](events.md#tesla_tedapi_dispatch_ended) show what Predbat is doing. A dispatch Predbat re-sends in the same direction (charge, hold or discharge, at any power), or a freeze in the same direction, warns once, not every 5 minutes.
 - **More than one Powerwall set up:** add `config_entry_id` to each hook in `apps.yaml`.

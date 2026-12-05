@@ -169,6 +169,30 @@ async def test_events_and_alerts(hass: HomeAssistant, fake_powerwall, mqtt_mock)
     assert "sources" not in alerts[-1]
 
 
+async def test_alerts_kept_and_cloud_grid_status(hass: HomeAssistant, fake_powerwall, mqtt_mock) -> None:
+    """The status lists the alerts the integration tracks, so a reading that
+    came without alert data doesn't publish an empty list; the grid status is
+    the entity's, from the cloud while the gateway can't be reached."""
+    entry = await _setup(hass, ON)
+    fake_powerwall.alert_list = ["SystemConnectedToGrid", "FWUpdateSucceeded"]
+    await _refresh(hass, entry)
+    assert _last(mqtt_mock, "status")["alerts"] == ["FWUpdateSucceeded", "SystemConnectedToGrid"]
+    sent = _count(mqtt_mock, "status")
+    fake_powerwall.alert_list = []  # the gateway timing out: no alert data
+    await _refresh(hass, entry)
+    assert entry.runtime_data.coordinator.data["alerts"] is None
+    assert _count(mqtt_mock, "status") == sent
+    # The Alerts sensor keeps the last list too, rather than reading unknown.
+    alerts = hass.states.get(er.async_get(hass).async_get_entity_id("sensor", DOMAIN, f"{DIN}_alerts"))
+    assert alerts.state == "2" and alerts.attributes["alerts"] == ["FWUpdateSucceeded", "SystemConnectedToGrid"]
+
+    from custom_components.tesla_tedapi.mqtt_bridge import power_payload  # noqa: PLC0415
+
+    assert power_payload({"local_ok": True, "grid_status": "UP", "cloud_grid_status": "DOWN"})["grid_status"] == "up"
+    assert power_payload({"local_ok": False, "cloud_grid_status": "DOWN"})["grid_status"] == "down"
+    assert power_payload({"local_ok": False})["grid_status"] is None
+
+
 async def test_nothing_identifies_the_powerwall(hass: HomeAssistant, fake_powerwall, mqtt_mock) -> None:
     entry = await _setup(hass, ON)
     hass.bus.async_fire(EVENT_GRID_OUTAGE, {"config_entry_id": entry.entry_id, "phase": "started"})

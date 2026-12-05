@@ -9,7 +9,7 @@ This integration uses interfaces Tesla doesn't document, so what works depends o
 | **Powerwall 3** | ✅ Tested by the maintainer | Signed connection over the home network; firmware 26.x. Built-in solar inputs, fans, per-pack wear counters. |
 | **Powerwall 3 with Expansion Packs** | ✅ Tested by the maintainer | Each Expansion Pack gets its own capacity, temperature and health sensors, and **Battery health** and **Battery full capacity** count every pack. Packs added later appear by themselves. |
 | **Powerwall 2 / Powerwall+** | 🟡 Less tested | Signed access works if the firmware supports it; tested on firmware 26.34.2 with a Backup Gateway 1. The Wi-Fi password connection gives readings. Some readings differ (see below). |
-| Backup Gateway 1 (part number `1118431-…`) | 🟡 Less tested | Recognised at setup: it logs in with the full gateway password instead of its last 5 characters. Other gateways that only take the full password are found too: setup tries it when the last 5 characters are refused. Tested with a Powerwall 2 on firmware 26.34.2 over the signed connection on the home network: key registration, readings, operation mode, backup reserve, grid charging, export, Storm Watch, every battery dispatch mode including `charge_to` / `discharge_to`, max backup, and going off-grid with both the timed and the manual reconnect (thanks [@BJReplay](https://github.com/BJReplay)). |
+| Backup Gateway 1 (part number `1118431-…`) | 🟡 Less tested | Recognised at setup: it sends the password unchanged instead of its last 5 characters. On the tested unit that was the Legacy password set in the Tesla One app, entered as the gateway password. Other gateways that only take the full password are found too: setup tries it when the last 5 characters are refused. Tested with a Powerwall 2 on firmware 26.34.2 over the signed connection on the home network: key registration, readings, operation mode, backup reserve, grid charging, export, Storm Watch, every battery dispatch mode including `charge_to` / `discharge_to`, max backup, and going off-grid with both the timed and the manual reconnect (thanks [@BJReplay](https://github.com/BJReplay)). |
 | Several Powerwall 3s on one gateway | 🟡 Tested by users | Four Powerwall 3s with a Backup Gateway 2 (firmware 26.34.3, gateway 26.34.1), signed connection over the home network: readings and totals for all four, and battery dispatch, which kept to the site import and export limits (thanks [@acbcarneiro](https://github.com/acbcarneiro)). With the [Wi-Fi fallback](setup.md#several-powerwalls) set, every follower appears with its own pack sensors (capacity, temperature, lifetime discharge). |
 | Several gateways | 🟡 Expected to work | Add the integration once per gateway. |
 | Powerwall 1 | ❓ Unknown | |
@@ -39,7 +39,8 @@ This integration uses interfaces Tesla doesn't document, so what works depends o
 | Network status and internet sensors | ✅ signed and Wi-Fi password connections | 🟡 over the Powerwall's Wi-Fi only (set a Wi-Fi fallback address on a signed connection) |
 | Site import and export limits | ✅ read on 26.34.3; setting a limit not yet tested | ❓ reports welcome |
 | Registered keys (list, remove) | ✅ on 26.34.3 | ❓ reports welcome |
-| Battery calibration delay | ❌ not supported on 26.34.3 | ❓ reports welcome |
+| Battery calibration delay | 🟡 the delay is accepted on 26.34.3 (tried with no calibration waiting, so whether a calibration then moves isn't confirmed); the delays left aren't reported | ❓ reports welcome |
+| Battery calibrating | ✅ on 26.34.3, from `CalibrationRequested` | ❓ reports welcome |
 | Dropped-settings restore | ✅ seen and restored on firmware 26.x | ❓ |
 | On-grid solar curtailment (experimental) | ❓ not tested on a real Powerwall | ❓ |
 
@@ -65,7 +66,7 @@ Nothing in the local connection depends on the region. The Tesla cloud parts (ke
 
 | Version | |
 |---|---|
-| 2025.11 or newer | Required. |
+| 2026.1 or newer | Required. |
 | 2026.3 or newer | Shows the integration's icon. |
 | 2026.8 or newer | Entity IDs follow **Settings → System → Entity ID format** (area + device + entity by default). |
 
@@ -77,6 +78,7 @@ Tesla updates firmware on its own schedule. When the gateway reports a new versi
 
 | Firmware | Model | Status | Reported by |
 |---|---|---|---|
+| 26.42.2 | Powerwall 3 + Expansion Pack, Backup Gateway 3, DC-coupled solar (US) | ✅ Works (the signed connection came back on its own after the update, with the same key; readings, solar inputs, Storm Watch setting through the Owner API; changing settings and battery dispatch not yet reported) | [@shaggyblue](https://github.com/shaggyblue) |
 | 26.42.1 | Powerwall 3 + Expansion Pack, Backup Gateway 3, DC-coupled solar (US) | ✅ Works (signed connection, readings, solar inputs, operation mode, reserve, export and grid charging; Storm Watch through the Owner API, with a real Storm Watch event and a max backup from the Tesla app shown by **Backup event**; site export limit and network status read) | [@shaggyblue](https://github.com/shaggyblue) |
 | 26.34.3 | Powerwall 3 | ✅ Works (signed connection, settings, battery dispatch) | Maintainer |
 | 26.34.3 | 4 × Powerwall 3, Backup Gateway 2 (26.34.1) | ✅ Works (signed connection, readings, battery dispatch within the site limits) | [@acbcarneiro](https://github.com/acbcarneiro) |

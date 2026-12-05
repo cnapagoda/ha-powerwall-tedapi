@@ -15,7 +15,8 @@
 | Symptom | Try |
 |---|---|
 | *The Powerwall's own Wi-Fi … refused the gateway password* | With a customer password set, the sticker password is checked at the Wi-Fi fallback address. Check it on the QR sticker (upper case), or leave the fallback address empty if Home Assistant isn't on the Powerwall's `TeslaPW_…` Wi-Fi. |
-| *The gateway refused this password* | Enter the full password from the QR sticker inside the Powerwall's cover, in upper case. Setup tries its last 5 characters, then the full password. If both are refused, the gateway's customer password may have been changed (for example by the installer). If you know it, enter it under **Customer password**. If nobody does, setup can still continue on the Powerwall's own Wi-Fi: connect Home Assistant to `TeslaPW_…`, enter `192.168.91.1` as the gateway address, and choose the Wi-Fi password connection it offers (monitoring; settings through a Tesla account). On recent firmware the gateway's own web page no longer offers a login, so you can test a password with: `curl -k -X POST https://<gateway address>/api/login/Basic -H "Content-Type: application/json" -d '{"username":"customer","password":"<password>","email":"user@example.com","force_sm_off":false}'` (a correct password returns a `token`; several wrong ones lock the login for a few minutes). The [debug log](#collecting-information-for-a-bug-report) says why it was refused (HTTP status, gateway part number), never the password. |
+| *The gateway no longer takes its default password* | Its firmware (24.36 or later) refuses the default customer password, the last 5 characters of the sticker password. Set a customer password of your own in the Tesla One app (the Legacy password) and enter it under **Customer password**, or as the gateway password on a Backup Gateway 1. Tesla One is Tesla's app for installers, and in some regions only certified installers can sign in: ask your installer if you can't. |
+| *The gateway refused this password* | Enter the full password from the QR sticker inside the Powerwall's cover, in upper case; with a Powerwall 3, the one inside the Powerwall 3, not the Backup Gateway 2's. On a Backup Gateway 1, use the Legacy password set in the Tesla One app instead (your installer can set or tell you it, if you can't sign in to Tesla One). If it's still refused, the customer password may have been changed: see [Which password?](setup.md#which-password) for what to enter then, and [Testing a password](#testing-a-password) below. |
 | *The Powerwall didn't accept the dispatch: …* | The text after the colon is the gateway's own reason, with its status code. One Powerwall 3 refuses more than 10,000 W. Lower the power, or **Largest dispatch power**. |
 | *pypowerwall … is loaded in Home Assistant, but this integration needs … or newer* (setup stops, or the integration shows *Failed to set up*) | Home Assistant runs one pypowerwall for all integrations, and another custom integration that pins an older one loaded it first (for example `ha-pypowerwall`). Remove that integration (disabling it isn't enough: delete it in HACS or from `custom_components`), restart Home Assistant and try again. See [which integrations can stay](migration.md#which-integrations-can-stay). |
 | *The gateway is refusing logins after too many attempts* | The gateway locks its login for a few minutes after several wrong passwords. Wait about 15 minutes before you try again. |
@@ -28,6 +29,18 @@
 | *No Powerwall was found on this Tesla account* | Sign in with the Tesla account that owns the Powerwall (as shown in the Tesla app). |
 | The wrong Powerwall is chosen | The site is matched by the gateway's serial. With several sites the wizard asks; choose the one with this gateway. |
 
+### Testing a password
+
+Setup tries the last 5 characters of the gateway password, then the full password. On recent firmware the gateway's own web page no longer offers a login, so to test a password yourself:
+
+```bash
+curl -k -X POST https://<gateway address>/api/login/Basic \
+  -H "Content-Type: application/json" \
+  -d '{"username":"customer","password":"<password>","email":"user@example.com","force_sm_off":false}'
+```
+
+A correct password returns a `token`. Several wrong ones lock the login for a few minutes. The [debug log](#collecting-information-for-a-bug-report) says why a password was refused (HTTP status, gateway part number), never the password.
+
 ## Tesla sign-in
 
 | Symptom | Try |
@@ -35,7 +48,7 @@
 | *Tesla did not accept that code* | Codes are single-use and expire quickly. After Tesla rejects a code, the form shows a new link: sign in with that one and copy the callback address straight away. |
 | *That is not a sign-in address from the link above* | The pasted address is from an older link or was cut short. The link is left unchanged, so you can sign in again with it. |
 | *Tesla did not accept that refresh token* | Make a new token in the token app. Don't reuse a token another integration uses: each refresh replaces it. |
-| *The Tesla Owner API refused the token (HTTP 403)* | Update to 2.3.0 or newer (2.2.x connects to Tesla in a way it now refuses), then sign in again. If the 403 keeps coming back on 2.3.0+, Tesla may have changed its rules again: please open an issue. Alternatively use [Tesla Fleet / Teslemetry](cloud-backup.md) for the cloud backup. |
+| *The Tesla Owner API refused the token (HTTP 403)* | Sign in again. If the 403 keeps coming back, Tesla may have changed its rules: please open an issue. Meanwhile [Tesla Fleet / Teslemetry](cloud-backup.md) can be the cloud backup. |
 | Signed out of another Tesla integration after setting this one up | You shared one refresh token between two integrations. Give each its own. |
 
 ## Readings
@@ -51,7 +64,7 @@
 | No **Solar input** sensors | Normal when your solar has its own inverter: they only appear for the Powerwall 3's built-in inputs in use. Inputs that start producing later appear by themselves. |
 | **Solar input** sensors that always read about 0 W, or are *unavailable* | Inputs with nothing connected (for example with an external inverter) get no sensors. Sensors made for them by older versions are removed at startup when their recorded power never reached 20 W. If one stays, delete it on the entity's settings page. |
 | A pack or expansion pack is missing | Packs appear when the gateway first reports them. Check the **Alerts** sensor for *Battery packs missing*. |
-| Energy counters don't move | **Setup health** checks `energy_counters`. Readings that are missing or zero are ignored, and so is a lower reading unless it stays lower for 10 readings in a row (then it's taken as a counter reset, for example after a gateway replacement). |
+| Energy counters don't move | **Setup health** checks `energy_counters`. Readings that are missing or zero are ignored, and so is a lower reading unless it's below 90 % of the last one for 10 readings in a row (then it's taken as a counter reset, for example after a gateway replacement). A smaller dip keeps the last value until the counter passes it. |
 | **Grid counter check** says *Counters differ* | The gateway's grid meters disagree with the grid power readings by more than 10 %. An occasional day can come from gaps in readings. If it lasts, mention it in an issue with diagnostics. |
 | No **Grid voltage L1–L3** or **Meter** sensors | They're created for the phases and current transformers the gateway reports and that are in use. Ones that start carrying current later appear by themselves. |
 | **Battery capacity trend** and **Battery warranty level date** show *unknown* | They build up from one sample a day and show once there are 30 samples over 90 days. |
@@ -71,8 +84,9 @@
 | Settings entities missing | A Wi-Fi password connection without a cloud backup is read-only, so there are no settings entities. Add a cloud backup, or switch to signed (**⋮ → Reconfigure** with a key). |
 | *Battery dispatch needs the signed (v1r) connection* | Dispatch, max backup and go off-grid only work over a signed connection. |
 | A dispatch is refused | Check the message: power above **Largest dispatch power**, battery already past the limit, or already at the target. |
-| A dispatch ended early | Check `last_end_reason` on **Dispatch active**. `min_soc` without your own `min_soc` means the backup reserve was reached (option **Discharges stop at the backup reserve**). `unloaded` means the integration reloaded, for example after changing the Tesla tariff option, the cloud backup or the connection. |
+| A dispatch ended early | Check `last_end_reason` on **Dispatch active**. `min_soc` without your own `min_soc` means the backup reserve was reached (option **Discharges stop at the backup reserve**). `unloaded` means the integration reloaded ([which changes reload it](configuration.md#settings)). |
 | A discharge exports although export is *Disabled* | Expected: a dispatch overrides the export setting. See [Safety](safety.md). |
+| The Powerwall empties the battery at full power by itself, exporting whatever the settings | Most likely a battery calibration: **Battery calibrating** is on, and **Active alerts** shows *Calibration requested*. It ends by itself, with the battery charged to full again. See [Battery calibration](alerts.md#battery-calibration). |
 | `go_off_grid` is refused | The Powerwall must be on the grid and the battery above the reconnect level (default: the backup reserve). |
 | `reconnect_grid` fails | During a real outage there's no grid to sync to. Otherwise check the gateway connection. |
 
@@ -104,7 +118,7 @@
 | *Tesla stored a different tariff* | A tariff write wasn't shown by Tesla after 35 minutes (or a Fleet API read-back showed other rates). See [Tesla tariff](tesla-tariff.md). |
 | *A Powerwall 3 is missing from the readings* | With several Powerwall 3s, one stayed out of the readings for 10 polls. On the signed connection the followers are read over the **Wi-Fi fallback address** only: set it to `192.168.91.1` if Home Assistant can reach the Powerwall's Wi-Fi (if the connection already uses `192.168.91.1`, check that it still answers). Totals and **Battery health** still count every Powerwall. See [Several Powerwalls](setup.md#several-powerwalls). |
 | *A different Powerwall answers at the address* | The gateway at the address set for this Powerwall reports another gateway ID, for example after the router gave the address to another device, or on a site with two gateways. Nothing is read from it or sent to it; settings use the cloud backup if there is one. Set the right address under **Reconfigure**, and give the gateway a fixed address (DHCP reservation). It clears itself once the right gateway answers. |
-| *MQTT publishing can't start* | **Configure → MQTT** has publishing on, but Home Assistant's MQTT integration isn't set up or didn't start. Set it up (for example with the Mosquitto add-on), or turn publishing off. Nothing else is affected. See [MQTT](mqtt.md). |
+| *MQTT publishing can't start* | **Configure → MQTT** has publishing on, but Home Assistant's MQTT integration isn't set up or didn't start. Set it up (for example with the Mosquitto broker app), or turn publishing off. Nothing else is affected. See [MQTT](mqtt.md). |
 
 The integration's card can also show **Reauthenticate**: the gateway keeps refusing the password or the key. See [Configuration](configuration.md#when-the-powerwall-stops-accepting-home-assistant).
 

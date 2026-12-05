@@ -1,4 +1,4 @@
 pytest-homeassistant-custom-component
-pypowerwall>=0.25.0,<0.26
+pypowerwall>=0.26.0,<0.27
 aiopytedapi>=0.2.0,<0.3
 ruff

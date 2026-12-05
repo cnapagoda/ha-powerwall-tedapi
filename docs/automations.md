@@ -34,6 +34,7 @@ The price blueprints work with any price sensor (Amber, Octopus, Nord Pool, Tibb
 | **Run a load on surplus solar** | Turns a load on while the battery is nearly full and the house still exports, and off when the house imports or the battery falls below a level. | [![Import](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fcnapagoda%2Fha-powerwall-tedapi%2Fblob%2Fv2.8.0%2Fblueprints%2Fautomation%2Ftesla_tedapi%2Fsolar_surplus_load.yaml) |
 | **Problem alert** | A notification when the **Problem** sensor turns on, with what the Powerwall reports, and when it clears. | [![Import](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fcnapagoda%2Fha-powerwall-tedapi%2Fblob%2Fv2.8.0%2Fblueprints%2Fautomation%2Ftesla_tedapi%2Fproblem_alert.yaml) |
 | **Connection alert** | A notification when Home Assistant hasn't reached the gateway for a while, or the gateway has lost its home-network internet and runs on cellular, and when it's back. | [![Import](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fcnapagoda%2Fha-powerwall-tedapi%2Fblob%2Fv2.8.3%2Fblueprints%2Fautomation%2Ftesla_tedapi%2Fconnection_alert.yaml) |
+| **Calibration alert** | A notification when the Powerwall starts calibrating its battery, with a button to postpone it (where the firmware allows) and one to let it run. Needs the Companion app for the buttons and a signed connection to postpone. | [![Import](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fcnapagoda%2Fha-powerwall-tedapi%2Fblob%2Fv2.9.1%2Fblueprints%2Fautomation%2Ftesla_tedapi%2Fcalibration_alert.yaml) |
 
 ⚠️ These use battery dispatch: see [Safety](safety.md) about the warranty.
 
@@ -260,6 +261,21 @@ A gateway that keeps dropping off usually has a weak link to the home network: s
 
 </details>
 
+<details>
+<summary><b>Calibration alert</b></summary>
+
+| Input | Default | |
+|---|---|---|
+| Powerwall Alerts | | `sensor.powerwall_tedapi_alerts`. |
+| Notify action | `notify.notify` | Your phone's Companion app action, for example `notify.mobile_app_your_phone`. Other notify actions don't show the buttons. |
+| Postpone by | 24 h | 1–168. The Tesla app offers 1 to 3 days on a Powerwall 3; on a Powerwall 2 it offered only 1 day for a calibration already running. |
+| Wait for an answer | 1 hour | How long the buttons work. |
+| Also when it's calibrating | On | When the Powerwall reports `BatteryCalibration`. Not every firmware does. |
+
+**Postpone** calls [`delay_battery_calibration`](actions.md#tesla_tedapidelay_battery_calibration), and a last notification says whether the Powerwall took it, with the postponements left where the firmware reports them. A Powerwall 3 on 26.34.3 accepts the postponement but doesn't report how many are left; other firmware may refuse it. On a Powerwall 3, `CalibrationRequested` appears as the calibration starts, not ahead of it, so the notification comes once the battery is already discharging. It stays listed while a calibration is postponed, so you aren't asked again before the postponed calibration starts. A request already listed before a restart, or before the gateway was unreachable, isn't announced again.
+
+</details>
+
 Price entities and suggested thresholds per retailer are collected in the [wiki](https://github.com/cnapagoda/ha-powerwall-tedapi/wiki).
 
 ## Example automations
@@ -281,9 +297,6 @@ conditions:
     entity_id: sensor.powerwall_tedapi_battery_level
     below: 90
 actions:
-  - action: switch.turn_on
-    target:
-      entity_id: switch.powerwall_tedapi_grid_charging
   - action: tesla_tedapi.charge_to
     data:
       target_soc: 90
@@ -291,6 +304,8 @@ actions:
       max_minutes: 60
 mode: single
 ```
+
+A charge draws from the grid only while **Grid charging** is on. Turn on the option **Turn on grid charging for a charge** (**Configure → Settings → Battery dispatch**): each charge then turns it on, and off again when it ends. Turning the switch on in the automation would leave it on.
 
 ### Switch modes without dispatching
 
@@ -301,22 +316,20 @@ alias: Powerwall - save the battery for the evening peak
 triggers:
   - trigger: time
     at: "14:00:00"
+    id: hold
+  - trigger: time
+    at: "17:00:00"
+    id: release
 actions:
   - action: number.set_value
     target:
       entity_id: number.powerwall_tedapi_backup_reserve
     data:
-      value: 80
-  - wait_for_trigger:
-      - trigger: time
-        at: "17:00:00"
-  - action: number.set_value
-    target:
-      entity_id: number.powerwall_tedapi_backup_reserve
-    data:
-      value: 20
+      value: "{{ 80 if trigger.id == 'hold' else 20 }}"
 mode: single
 ```
+
+Two triggers rather than one run that waits: a Home Assistant restart in between would otherwise leave the reserve at 80 %.
 
 The **Backup reserve schedule** [blueprint](#blueprints) does this for you.
 

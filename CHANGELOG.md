@@ -1,5 +1,23 @@
 # Changelog
 
+## 2.9.1
+
+- **Home Assistant 2026.1 or newer is required** (was 2025.11).
+- **Calibration alert** blueprint: a notification when the Powerwall starts calibrating its battery, with buttons to postpone it or let it run. Needs the Companion app for the buttons and a signed connection to postpone ([Automations](docs/automations.md#blueprints); #42, thanks [@BJReplay](https://github.com/BJReplay) for the idea and the first version).
+- **Battery calibrating** now follows a calibration on a Powerwall 3, which never reports `BatteryCalibration`, and says when it started and how the last one ended ([Alerts](docs/alerts.md#battery-calibration); #42, thanks [@GSV3MiaC](https://github.com/GSV3MiaC)).
+- **Grid status** and **Grid connected** use a recent cloud reading while the gateway is unreachable and cloud readings are enabled. Local readings still drive outage detection and grid controls ([Cloud backup](docs/cloud-backup.md#how-it-behaves); #44, #45, thanks [@jaymunro](https://github.com/jaymunro)).
+- Alerts keep their start times, and the **Alerts** sensor its list, while the gateway times out. Before, every alert could start again once it answered.
+- Alerts: `CalibrationRequested` is no advance warning, as 2.9.0 said: it appears as the calibration starts, and its description now says so (#42).
+- **… today** energy sensors: a lifetime counter that read a little lower, for a few minutes or after a firmware update, no longer makes today's value jump by the whole counter (59,244 kWh for **Home energy consumed today** on a Powerwall 2) (#43, #47, thanks [@BJReplay](https://github.com/BJReplay) and [@shaggyblue](https://github.com/shaggyblue)).
+- Alerts: `SolarChargeOnlyLimited` no longer says grid charging is off. A site can limit grid charging while the switch is on (#47).
+- Battery dispatch: re-sizing a running dispatch in the same direction logs the warranty warning once, not on every call.
+- Setup: a gateway that refuses its default password (seen on Powerwall 2 gateways since firmware 24.36) gets a message that says so and what to enter, also in reauthentication and Reconfigure.
+- Setup help says which password a Powerwall 3 with a Backup Gateway 2 needs (#39, #46, thanks [@jaymunro](https://github.com/jaymunro)), and that a Backup Gateway 1 usually takes the Legacy password set in the Tesla One app (thanks [@BJReplay](https://github.com/BJReplay)).
+- MQTT: the status keeps its `alerts` through a reading that came without alert data, and `grid_status` uses the cloud reading as the **Grid status** entity does.
+- Docs: dashboard buttons that charge to a level, export to a level, keep the battery from discharging or postpone a calibration ([Dashboards](docs/dashboards.md#charge-and-export-buttons)).
+- Docs: a template sensor for what the Powerwall uses itself ([Dashboards](docs/dashboards.md#what-the-powerwall-uses-itself)), and firmware 26.42.2 on the [compatibility list](docs/compatibility.md#firmware) (thanks [@shaggyblue](https://github.com/shaggyblue)).
+- **pypowerwall 0.26.0** (was 0.25.0): no false switch to the Wi-Fi fallback after a refused request, and no false "key waiting for confirmation". Home Assistant installs it at the restart after the update.
+
 ## 2.9.0
 
 - **MQTT publishing (optional, off by default):** **Configure → MQTT** publishes the readings, settings, status and events through Home Assistant's MQTT integration, for tools outside Home Assistant ([MQTT](docs/mqtt.md)). Nothing in the topics or messages identifies the Powerwall. Without the MQTT integration, a repair says so and everything else keeps working.

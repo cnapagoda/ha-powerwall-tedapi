@@ -1,0 +1,164 @@
+blueprint:
+  name: Powerwall - calibration alert
+  description: >-
+    Send a notification when the Powerwall starts calibrating its battery
+    (`CalibrationRequested` in **Alerts**; on a Powerwall 3 it appears as the
+    calibration starts, not ahead of it), with a button to postpone it and
+    one to let it run. A calibration may run the battery almost empty,
+    exporting whatever the settings, then charge it to full. The buttons need
+    the Home Assistant Companion app: choose its notify action. Postponing
+    calls `tesla_tedapi.delay_battery_calibration` over the signed connection,
+    and a last notification says whether the Powerwall took it. Some firmware
+    may refuse; a Powerwall 3 on 26.34.3 accepts it, but doesn't say how many
+    postponements are left. The request may stay
+    listed while it's postponed, so you're not asked again before the
+    postponed calibration starts. Optionally also a notification when the
+    Powerwall reports it's calibrating (`BatteryCalibration`; not every
+    firmware does). Not after a restart, or after the gateway was unreachable,
+    for a request that was already there.
+  domain: automation
+  source_url: https://github.com/cnapagoda/ha-powerwall-tedapi/blob/main/blueprints/automation/tesla_tedapi/calibration_alert.yaml
+  input:
+    alerts:
+      name: Powerwall Alerts
+      description: The **Alerts** sensor (diagnostic).
+      selector:
+        entity:
+          integration: tesla_tedapi
+          domain: sensor
+    notify_action:
+      name: Notify action
+      description: >-
+        Your phone's Companion app action, for example
+        `notify.mobile_app_my_phone`; other notify actions don't show the
+        buttons.
+      default: notify.notify
+      selector:
+        text:
+    delay_hours:
+      name: Postpone by
+      description: >-
+        The Tesla app offers 1 to 3 days on a Powerwall 3; on a Powerwall 2 it
+        offered only 1 day for a calibration already running.
+      default: 24
+      selector:
+        number:
+          min: 1
+          max: 168
+          unit_of_measurement: h
+    response_timeout:
+      name: Wait for an answer
+      description: How long the buttons work. After that, the calibration goes ahead as the Powerwall plans.
+      default:
+        hours: 1
+        minutes: 0
+        seconds: 0
+      selector:
+        duration:
+    notify_calibrating:
+      name: Also when it's calibrating
+      default: true
+      selector:
+        boolean:
+
+mode: parallel
+max: 4
+max_exceeded: silent
+
+variables:
+  alerts: !input alerts
+  notify_action: !input notify_action
+  delay_hours: !input delay_hours
+  notify_calibrating: !input notify_calibrating
+  known: >-
+    {{ trigger.from_state is not none
+       and trigger.from_state.state not in ['unavailable', 'unknown'] }}
+  # The integration's list (details), which keeps a calibration alert missing
+  # from a single reading, rather than the gateway's (alerts).
+  before: >-
+    {{ (trigger.from_state.attributes.get('details') or []) | map(attribute='alert') | list
+       if trigger.from_state is not none else [] }}
+  after: >-
+    {{ (trigger.to_state.attributes.get('details') or []) | map(attribute='alert') | list
+       if trigger.to_state is not none else [] }}
+  requested: "{{ 'CalibrationRequested' in after and 'CalibrationRequested' not in before }}"
+  calibrating: "{{ 'BatteryCalibration' in after and 'BatteryCalibration' not in before }}"
+
+triggers:
+  # Also fires when only the attributes (the alert list) change.
+  - trigger: state
+    entity_id: !input alerts
+
+conditions:
+  - condition: template
+    value_template: "{{ known and (requested or (calibrating and notify_calibrating)) }}"
+
+actions:
+  # Button IDs unique to this run (context exists only once the actions run).
+  - variables:
+      delay_action: "TEDAPI_CALIBRATION_DELAY_{{ context.id }}"
+      run_action: "TEDAPI_CALIBRATION_RUN_{{ context.id }}"
+  - choose:
+      # A request new in the same update gets the offer to postpone (default).
+      - conditions:
+          - condition: template
+            value_template: "{{ calibrating and not requested }}"
+        sequence:
+          - condition: template
+            value_template: "{{ notify_calibrating }}"
+          - action: "{{ notify_action }}"
+            data:
+              title: Powerwall calibration
+              message: >-
+                The Powerwall is calibrating its battery. It may run the
+                battery almost empty, exporting whatever the settings, then
+                charge it to full.
+    default:
+      - action: "{{ notify_action }}"
+        data:
+          title: Powerwall calibration started
+          message: >-
+            The Powerwall has started, or is about to start, calibrating its
+            battery. It may run the battery almost empty, exporting whatever
+            the settings, then charge it to full. Postpone it by
+            {{ delay_hours | int }} h?
+          data:
+            tag: "tedapi_calibration_{{ context.id }}"
+            actions:
+              - action: "{{ delay_action }}"
+                title: "Postpone {{ delay_hours | int }} h"
+              - action: "{{ run_action }}"
+                title: Let it run
+      - wait_for_trigger:
+          - trigger: event
+            event_type: mobile_app_notification_action
+            event_data:
+              action: "{{ delay_action }}"
+          - trigger: event
+            event_type: mobile_app_notification_action
+            event_data:
+              action: "{{ run_action }}"
+        timeout: !input response_timeout
+        continue_on_timeout: false
+      - condition: template
+        value_template: "{{ wait.trigger.event.data.action == delay_action }}"
+      - action: tesla_tedapi.delay_battery_calibration
+        continue_on_error: true
+        data:
+          delay_hours: "{{ delay_hours | int }}"
+          config_entry_id: "{{ config_entry_id(alerts) }}"
+        response_variable: calibration
+      - variables:
+          result: >-
+            {% if calibration is defined %}
+              {% set left = (calibration.status or {}).get('calibration_delays_left') %}
+              Calibration postponed by {{ delay_hours | int }} h.
+              {%- if left is not none %} Postponements left: {{ left }}.{% endif %}
+            {% else %}
+              The Powerwall didn't take the postponement (some firmware can't
+              postpone it). The automation's trace has the reason.
+            {% endif %}
+      - action: "{{ notify_action }}"
+        data:
+          title: Powerwall calibration
+          message: "{{ result | trim }}"

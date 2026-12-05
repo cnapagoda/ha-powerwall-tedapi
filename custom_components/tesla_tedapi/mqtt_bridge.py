@@ -30,6 +30,7 @@ from homeassistant.helpers.event import async_call_later
 from homeassistant.util import dt as dt_util
 import voluptuous as vol
 
+from .cloud import shown_grid_status
 from .const import (
     ATTR_CONFIG_ENTRY_ID,
     CONF_MQTT_BASE_TOPIC,
@@ -120,7 +121,8 @@ def power_payload(data: dict[str, Any]) -> dict[str, Any]:
         "grid_w": data.get("grid_power"),
         "home_w": data.get("home_power"),
         "battery_level": data.get("battery_level"),
-        "grid_status": str(data["grid_status"]).lower() if data.get("grid_status") is not None else None,
+        # As the Grid status entity: the cloud's while the gateway can't be reached.
+        "grid_status": str(grid).lower() if (grid := shown_grid_status(data)) is not None else None,
     }
 
 
@@ -167,7 +169,9 @@ def status_payload(data: dict[str, Any], dispatch: dict[str, Any] | None) -> dic
     outages = data.get("outages") or {}
     return {
         "alert_level": data.get("alert_level"),
-        "alerts": list(data.get("alerts") or []),
+        # The integration's list, as alert_level: it keeps the alerts through
+        # a reading that came without them (the gateway timing out).
+        "alerts": sorted(str(row["alert"]) for row in data.get("alert_details") or []),
         "network": (data.get("network") or {}).get("active"),
         "firmware_version": split_version(data.get("firmware_version"))[0],
         "health": (data.get("health") or {}).get("state"),

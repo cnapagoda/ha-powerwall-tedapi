@@ -27,7 +27,7 @@
         },
         "data_description": {
           "host": "Adres bramy w sieci domowej, na przykład `192.168.1.50`. Router pokazuje go jako `teslapw_…`.",
-          "gw_pwd": "Całe hasło z naklejki QR pod pokrywą Powerwall (Powerwall 3: za przednią szybą, na dole po lewej). Litery są wielkie. Większość bramek przyjmuje też tylko jego ostatnie 5 znaków; Backup Gateway 1 wymaga całego hasła.",
+          "gw_pwd": "Całe hasło z naklejki QR pod pokrywą Powerwall, wielkimi literami. W Powerwall 3 to naklejka wewnątrz samej Powerwall 3 (za przednią szybą, na dole po lewej), także z Backup Gateway 2, którego własne hasło nie zadziała. Jeśli nie masz do niej dostępu, hasło może podać instalator lub wsparcie Tesli. W przypadku Backup Gateway 1 wpisz zamiast tego hasło Legacy ustawione w aplikacji Tesla One.",
           "wifi_host": "Opcjonalne. Wpisz adres hotspotu Wi-Fi Powerwall (zwykle `192.168.91.1`) tylko wtedy, gdy Home Assistant jest też połączony z własną siecią `TeslaPW_…` Powerwall; w przeciwnym razie zostaw puste. Jest używany przez to samo podpisane połączenie, gdy adres w sieci domowej przestaje odpowiadać, oraz do odczytu podrzędnych Powerwall 3, których połączenie podpisane nie osiąga przez sieć domową.",
           "customer_password": "Tylko jeśli hasło logowania klienta bramy zostało zmienione i nie pasuje już do naklejki (na przykład przez instalatora lub na stronie internetowej starszego oprogramowania). Używane bez zmian do tego logowania; pozostaw puste, aby wyliczyć je z hasła bramy."
         }
@@ -145,7 +145,7 @@
           "customer_password": "Hasło klienta (opcjonalne)"
         },
         "data_description": {
-          "gw_pwd": "Całe hasło z naklejki QR pod pokrywą Powerwall (Powerwall 3: za przednią szybą, na dole po lewej). Litery są wielkie. Większość bramek przyjmuje też tylko jego ostatnie 5 znaków; Backup Gateway 1 wymaga całego hasła.",
+          "gw_pwd": "Całe hasło z naklejki QR pod pokrywą Powerwall, wielkimi literami. W Powerwall 3 to naklejka wewnątrz samej Powerwall 3 (za przednią szybą, na dole po lewej), także z Backup Gateway 2, którego własne hasło nie zadziała. Jeśli nie masz do niej dostępu, hasło może podać instalator lub wsparcie Tesli. W przypadku Backup Gateway 1 wpisz zamiast tego hasło Legacy ustawione w aplikacji Tesla One.",
           "customer_password": "Tylko jeśli hasło logowania klienta bramy zostało zmienione i nie pasuje już do naklejki (na przykład przez instalatora lub na stronie internetowej starszego oprogramowania). Używane bez zmian do tego logowania; pozostaw puste, aby wyliczyć je z hasła bramy."
         }
       },
@@ -161,7 +161,7 @@
         },
         "data_description": {
           "host": "Adres bramy w sieci domowej, na przykład `192.168.1.50`. Router pokazuje go jako `teslapw_…`.",
-          "gw_pwd": "Całe hasło z naklejki QR pod pokrywą Powerwall (Powerwall 3: za przednią szybą, na dole po lewej). Litery są wielkie. Większość bramek przyjmuje też tylko jego ostatnie 5 znaków; Backup Gateway 1 wymaga całego hasła.",
+          "gw_pwd": "Całe hasło z naklejki QR pod pokrywą Powerwall, wielkimi literami. W Powerwall 3 to naklejka wewnątrz samej Powerwall 3 (za przednią szybą, na dole po lewej), także z Backup Gateway 2, którego własne hasło nie zadziała. Jeśli nie masz do niej dostępu, hasło może podać instalator lub wsparcie Tesli. W przypadku Backup Gateway 1 wpisz zamiast tego hasło Legacy ustawione w aplikacji Tesla One.",
           "rsa_key_path": "Pełna ścieżka do pliku klucza prywatnego na hoście Home Assistant, na przykład `/config/tesla_tedapi/tedapi_rsa_private.pem`. Zostaw puste, aby użyć połączenia hasłem Wi-Fi (tylko odczyt).",
           "wifi_host": "Adres hotspotu Wi-Fi Powerwall (zwykle `192.168.91.1`), używany, gdy adres w sieci domowej przestaje odpowiadać. Zostaw puste, jeśli Home Assistant nie ma dostępu do hotspotu. Służy też do odczytu podrzędnych Powerwall 3, których połączenie podpisane nie osiąga przez sieć domową.",
           "customer_password": "Tylko jeśli hasło logowania klienta bramy zostało zmienione i nie pasuje już do naklejki (na przykład przez instalatora lub na stronie internetowej starszego oprogramowania). Używane bez zmian do tego logowania; pozostaw puste, aby wyliczyć je z hasła bramy."
@@ -213,6 +213,7 @@
       "wifi_password_refused": "Powerwall odpowiedział, ale odrzucił hasło. Sprawdź je na naklejce z kodem QR (wielkie litery). Samo hasło działa tylko przez własne Wi-Fi Powerwalla (`192.168.91.1`), a nie pod jego adresem w sieci domowej: tam użyj połączenia podpisanego.",
       "invalid_gw_pwd": "Brama odrzuciła to hasło. Sprawdź naklejkę z kodem QR (litery są wielkie). Jeśli hasło klienta zostało zmienione i nikt go nie zna, połącz Home Assistant z siecią Wi-Fi `TeslaPW_…` Powerwalla i wpisz `192.168.91.1`: tam konfiguracja może kontynuować bez niego, jako połączenie z hasłem Wi-Fi.",
       "invalid_customer_pwd": "Brama odrzuciła to hasło klienta. Zostaw pole puste, aby użyć hasła z naklejki.",
+      "default_password_refused": "Brama nie przyjmuje już swojego domyślnego hasła: jej oprogramowanie wymaga własnego hasła klienta. Ustaw je w aplikacji Tesla One (hasło Legacy) i wpisz jako hasło klienta, a w przypadku Backup Gateway 1 jako hasło bramy.",
       "wifi_fallback_password_refused": "Własna sieć Wi-Fi Powerwalla (zapasowy adres Wi-Fi) odpowiedziała, ale odrzuciła hasło bramy. Sprawdź je na naklejce z kodem QR (wielkie litery). Przy ustawionym haśle klienta hasło bramy jest sprawdzane tutaj.",
       "password_required": "Dostęp podpisany wymaga hasła bramy.",
       "invalid_rsa_key": "To nie jest prywatny klucz RSA w formacie PEM. Prześlij plik klucza prywatnego (zaczyna się od `-----BEGIN`), a nie klucz publiczny.",
@@ -322,7 +323,7 @@
             },
             "data_description": {
               "tesla_tariff": "Odczytuj z kopii w chmurze taryfę, której Tesla używa do sterowania czasowego (czujniki, kalendarze i akcje odczytu/ustawienia). Tylko chmura.",
-              "cloud_readings": "Gdy brama jest nieosiągalna, pokazuj moc, poziom i energię baterii (pozostałą i pełną pojemność) z kopii w chmurze (mają atrybut `source: cloud` i mogą mieć kilka minut). Liczniki energii i cała reszta pozostają niedostępne. Wyłączone: wszystkie odczyty są niedostępne, dopóki brama nie odpowie.",
+              "cloud_readings": "Gdy brama jest nieosiągalna, pokazuj moc, poziom i energię baterii (pozostałą i pełną pojemność) z kopii w chmurze (mają atrybut `source: cloud` i mogą mieć kilka minut). Stan sieci i Sieć podłączona również korzystają z kopii w chmurze, jeśli jest dostępny aktualny odczyt. Liczniki energii pozostają niedostępne. Wyłączone: wszystkie odczyty są niedostępne, dopóki brama nie odpowie.",
               "diagnostics_gateway_config": "Dodaj konfigurację bramy do pobieranej diagnostyki, bez numerów seryjnych, lokalizacji, nazw i danych logowania. Przydatne przy zgłaszaniu błędów."
             }
           },
@@ -435,7 +436,23 @@
         "name": "Problem"
       },
       "battery_calibrating": {
-        "name": "Kalibracja baterii"
+        "name": "Kalibracja baterii",
+        "state_attributes": {
+          "started": {
+            "name": "Rozpoczęta"
+          },
+          "last_ended": {
+            "name": "Ostatnio zakończona"
+          },
+          "last_end": {
+            "name": "Ostatnie zakończenie",
+            "state": {
+              "recalibrated": "Poziom naładowania skalibrowany",
+              "software_error": "Błąd oprogramowania baterii",
+              "cleared": "Alert ustąpił"
+            }
+          }
+        }
       },
       "backup_event": {
         "name": "Zdarzenie awaryjne"
@@ -1516,7 +1533,7 @@
         "pws_a044_hvprsdfault": "Usterka szybkiego wyłączenia baterii",
         "pws_a045_battvrationality": "Odczyt napięcia baterii jest nieprawdopodobny",
         "batterycalibration": "Bateria kalibruje poziom naładowania",
-        "calibrationrequested": "Powerwall poprosił o kalibrację poziomu naładowania: może prawie całkowicie rozładować baterię, oddając energię do sieci niezależnie od ustawień, a potem naładować ją do pełna (widziane przed kalibracją i w jej trakcie)",
+        "calibrationrequested": "Rozpoczęła się kalibracja baterii albo czeka kalibracja odłożona w aplikacji Tesla: może prawie całkowicie rozładować baterię, oddając energię do sieci niezależnie od ustawień, a potem naładować ją do pełna",
         "realpowerconfiglimited": "Moc jest utrzymywana poniżej skonfigurowanego limitu",
         "batterycomms": "Bramka nie może komunikować się z baterią",
         "gridcodeswrite": "Bramka zapisuje ustawienia kodu sieci",
@@ -1526,7 +1543,7 @@
         "highcontrolloopjitter": "Taktowanie sterowania bramy było przez chwilę nieregularne (zaobserwowane przy eksporcie pełną mocą)",
         "bms_a083_nvram_filecache": "System zarządzania baterią zgłosił problem z pamięcią podręczną zapisanych danych (zaobserwowane po aktualizacji oprogramowania)",
         "pws_a091_nvmmmigratestuck": "Migracja pamięci w Powerwallu się nie zakończyła (zaobserwowane po aktualizacji oprogramowania)",
-        "solarchargeonlylimited": "Zażądano ładowania, ale baterię może ładować tylko fotowoltaika (ładowanie z sieci wyłączone)",
+        "solarchargeonlylimited": "Zażądano ładowania, ale w tej chwili baterię może ładować tylko fotowoltaika",
         "rampratelimited": "Szybkość zmiany mocy jest ograniczana (widoczne często podczas ładowania)",
         "pws_a007_mcipvirrationalabc": "Powerwall uznał odczyty swoich wejść solarnych (A–C) za nieprawdopodobne (widoczne o wschodzie słońca)"
       }
