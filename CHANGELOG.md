@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.11.0 (unreleased)
+
+- **aiopytedapi 0.4.0** (was 0.3.2): the Tesla cloud's history reads and the Fleet API client it brings are what this release's cloud features use. Home Assistant installs it at the restart after the update.
+
 ## 2.10.0
 
 - **aiopytedapi 0.3.2** (was 0.2.0): readings, settings, commands, the setup wizard, the Tesla sign-in and the Owner API cloud backup now all go through it. Home Assistant installs it at the restart after the update. pypowerwall is no longer needed or used, so it no longer matters which version another integration loads. Entities, options and saved sign-ins stay as they are.
