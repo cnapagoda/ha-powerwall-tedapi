@@ -80,7 +80,7 @@ async def test_signed_connection_entities(hass: HomeAssistant) -> None:
     assert keys.attributes["this_key"] == "verified"
     assert keys.attributes["states"] == {"verified": 1, "pending_verification_timeout": 1}
     assert keys.attributes["keys"][1] == {"fingerprint": "b" * 16, "type": "customer_mobile_app",
-                                          "state": "pending_verification_timeout",
+                                          "roles": ["customer"], "state": "pending_verification_timeout",
                                           "added": "2026-11-01T00:00:00+00:00", "this_key": False}
     assert "Phone" not in str(keys.attributes)
 
@@ -406,6 +406,10 @@ async def test_diagnostics_redact_fingerprints(hass: HomeAssistant) -> None:
     diagnostics = await async_get_config_entry_diagnostics(hass, entry)
     keys = diagnostics["data"]["registered_keys"]
     assert keys["count"] == 2
+    # What a 27.x report needs: this key's state, and each key's type and roles.
+    assert keys["this_key"] == "verified"
+    assert [(k["type"], k["roles"], k["this_key"]) for k in keys["keys"]] == [
+        ("customer_mobile_app", ["customer"], True), ("customer_mobile_app", ["customer"], False)]
     assert "bbbbbbbb" not in str(diagnostics) and "aaaaaaaa" not in str(diagnostics)
     assert diagnostics["data"]["network"]["active"] == "wifi"
 

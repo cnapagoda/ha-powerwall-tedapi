@@ -81,7 +81,7 @@ Tesla updates firmware on its own schedule. When the gateway reports a new versi
 
 | Firmware | Model | Status | Reported by |
 |---|---|---|---|
-| 27.2.0 | Powerwall 3 | ⚠️ Battery dispatch and resume refused (*operation not granted*); operation mode and Storm Watch still change (#52) | [@stripybadger](https://github.com/stripybadger) |
+| 27.2.0 | Powerwall 3 | ⚠️ Battery dispatch and resume refused (*operation not granted*); max backup, operation mode, grid export and Storm Watch still work (#52) | [@stripybadger](https://github.com/stripybadger) |
 | 26.42.2 | Powerwall 3 + Expansion Pack, Backup Gateway 3, DC-coupled solar (US) | ✅ Works (the signed connection came back on its own after the update, with the same key; readings, solar inputs, Storm Watch setting through the Owner API; changing settings and battery dispatch not yet reported) | [@shaggyblue](https://github.com/shaggyblue) |
 | 26.42.1 | Powerwall 3 + Expansion Pack, Backup Gateway 3, DC-coupled solar (US) | ✅ Works (signed connection, readings, solar inputs, operation mode, reserve, export and grid charging; Storm Watch through the Owner API, with a real Storm Watch event and a max backup from the Tesla app shown by **Backup event**; site export limit and network status read) | [@shaggyblue](https://github.com/shaggyblue) |
 | 26.34.3 | Powerwall 3 | ✅ Works (signed connection, settings, battery dispatch) | Maintainer |

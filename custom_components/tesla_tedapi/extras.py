@@ -72,8 +72,9 @@ def network_values(status: Any) -> dict[str, Any]:
 
 def keys_values(clients: Any, current_key: bytes | None) -> dict[str, Any]:
     """The registered keys: how many in each state, the state of the key this
-    integration signs with, and each key's short fingerprint, type and state.
-    Descriptions and public keys are left out."""
+    integration signs with, and each key's short fingerprint, type, roles and
+    state (the roles say what a key may do). Descriptions and public keys are
+    left out."""
     keys = []
     states: dict[str, int] = {}
     this_key: str | None = None
@@ -86,6 +87,7 @@ def keys_values(clients: Any, current_key: bytes | None) -> dict[str, Any]:
         keys.append({
             "fingerprint": client.fingerprint[:FINGERPRINT_CHARS],
             "type": client.type.removeprefix("AUTHORIZED_CLIENT_TYPE_").lower(),
+            "roles": [role.removeprefix("AUTHORIZATION_ROLE_").lower() for role in client.roles],
             "state": state,
             "added": client.added_time.isoformat() if client.added_time else None,
             "this_key": mine,

@@ -794,7 +794,8 @@ class FakeTedapi:
         def client(key: bytes, fp: str, state: str) -> AuthorizedClient:
             return AuthorizedClient(
                 fingerprint=fp, type="AUTHORIZED_CLIENT_TYPE_CUSTOMER_MOBILE_APP", key_type="AUTHORIZED_KEY_TYPE_RSA",
-                roles=(), state=f"AUTHORIZED_CLIENT_STATE_{state}", verification="", authorized_by=None,
+                roles=("AUTHORIZATION_ROLE_CUSTOMER",), state=f"AUTHORIZED_CLIENT_STATE_{state}", verification="",
+                authorized_by=None,
                 added_time=datetime(2026, 11, 1, tzinfo=UTC), public_key=key, description="Phone")
 
         return AuthorizedClients(clients=(client(b"this-key", "a" * 64, "VERIFIED"),

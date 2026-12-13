@@ -187,6 +187,9 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: TedapiC
         "token_cache": token,
         "dispatch": runtime.dispatch.as_dict() if runtime.dispatch else None,
         "battery_commands_refused_on": coordinator.commands_refused,
+        # The gateway's last answer to each kind of local command sent since
+        # the last restart: which ones this firmware takes from this key.
+        "gateway_commands": redact_values(dict(coordinator.command_results), secrets),
         "data": redact_values(async_redact_data(data, TO_REDACT), secrets),
         "tesla_tariff": redact_tariff(coordinator.tariff, secrets) if coordinator.tariff_enabled else None,
     }

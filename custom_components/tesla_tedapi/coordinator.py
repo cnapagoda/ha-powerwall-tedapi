@@ -752,6 +752,9 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.firmware_version: str | None = None
         # The firmware that refused battery commands from this key (#52).
         self.commands_refused: str | None = None
+        # The gateway's last answer to each kind of local command, for the
+        # diagnostics download (see _note_command).
+        self.command_results: dict[str, dict[str, Any]] = {}
         # When the gateway last gave a battery level (UTC): set only by a
         # local read that returned one, never by data shown again (a command's
         # result, a tariff read). Battery dispatches renew only while it's fresh.
@@ -1493,10 +1496,12 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         cloud backup may answer None, False or {"error": ...} instead."""
         return bool(result) and not (isinstance(result, dict) and "error" in result)
 
-    def _write(self, what: str, write, local: bool = True) -> str | None:
-        """Run write(pw) on the gateway (signed connection only; local=False
-        for cloud-only settings), then on each cloud backup in order until one
-        accepts it. Returns the backup's name when the cloud took it."""
+    def _write(self, what: str, write, kind: str | None) -> str | None:
+        """Run write(pw) on the gateway (signed connection only), then on each
+        cloud backup in order until one accepts it. Returns the backup's name
+        when the cloud took it. kind names the setting in the command results;
+        None for the cloud's own settings, which the gateway is never asked."""
+        local = kind is not None
         for backend in self.backends:
             backend.cache = backend.extras = None
         if not (self.control_enabled if local else self.cloud_enabled):
@@ -1511,10 +1516,13 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 try:
                     if self._write_ok(write(pw)):
                         _LOGGER.info("%s (local)", what)
+                        self._note_command(kind)
                         return None
                     _LOGGER.warning("%s: local write failed", what)
+                    self._note_command(kind, ok=False)
                 except Exception as err:  # noqa: BLE001
                     _LOGGER.warning("%s: local write error (%s)", what, scrub(err))
+                    self._note_command(kind, err)
             else:
                 _LOGGER.warning("%s: gateway not connected", what)
         if not self.cloud_enabled:
@@ -1543,7 +1551,7 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     def _write_setting(self, key: str, what: str, value: Any, write) -> None:
         self.cloud_writes.pop(key, None)
-        backend = self._write(what, write)
+        backend = self._write(what, write, key)
         if backend is not None:
             now = time.monotonic()
             self.cloud_writes[key] = CloudWrite(what, value, backend, now + CLOUD_VERIFY_SECONDS,
@@ -1578,8 +1586,10 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="curtailment_needs_v1r")
         try:
             ok = bool(pw.write_config({f"site_info.{SOLAR_CURTAILMENT_KEY}": bool(enabled)}))
+            self._note_command("solar_curtailment", ok=ok)
         except Exception as err:  # noqa: BLE001
             _LOGGER.warning("Solar curtailment write error: %s", scrub(err))
+            self._note_command("solar_curtailment", err)
             ok = False
         if not ok:
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="write_failed")
@@ -1592,11 +1602,11 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     def _set_storm_watch(self, enabled: bool) -> None:
         # Tesla's Storm Watch service is a cloud setting: no local write.
         self._write(f"Storm Watch set to {'on' if enabled else 'off'}",
-                    lambda pw: pw.set_storm_watch(bool(enabled)), local=False)
+                    lambda pw: pw.set_storm_watch(bool(enabled)), None)
 
     def _set_off_grid_reserve(self, percent: float) -> None:
         self._write(f"Off-grid vehicle charging reserve set to {int(percent)}%",
-                    lambda pw: pw.set_off_grid_reserve(int(percent)), local=False)
+                    lambda pw: pw.set_off_grid_reserve(int(percent)), None)
 
     # -- Tesla tariff (optional, cloud only) ------------------------------
 
@@ -1771,14 +1781,38 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 return {**values, "backend": backend.name}
         return {}
 
-    @staticmethod
-    def _command_error(what: str, err: Exception) -> None:
+    def _command_error(self, what: str, err: Exception, kind: str) -> None:
         """A local command failed (no answer, a dropped connection, a
         gateway that refuses or doesn't know the command). Logged here; the
         caller reports it like a refusal (None), so everything that sends
         commands sees a HomeAssistantError and nothing else."""
-        _LOGGER.warning("%s: the command failed before the Powerwall answered (%s: %s)",
-                        what, type(err).__name__, scrub(err))
+        self._note_command(kind, err)
+        if isinstance(err, GatewayRejectedError):
+            _LOGGER.warning("%s: the Powerwall refused the command (error %s: %s)", what, err.code, scrub(err.message))
+        else:
+            _LOGGER.warning("%s: the command failed before the Powerwall answered (%s: %s)",
+                            what, type(err).__name__, scrub(err))
+
+    def _note_command(self, kind: str, err: Exception | None = None, ok: bool = True) -> None:
+        """Keep the gateway's last answer to each kind of local command, for
+        the diagnostics download: one file then shows which commands this
+        firmware takes from this key (#52). "refused" is the gateway's own
+        error status, "failed" anything else. Kept until a restart."""
+        results = self.command_results.setdefault(kind, {"accepted": 0, "not_accepted": 0})
+        last: dict[str, Any] = {
+            "at": dt_util.utcnow().isoformat(timespec="seconds"),
+            "firmware": split_version(self.firmware_version)[0] if self.firmware_version else None,
+        }
+        if err is None and ok:
+            results["accepted"] += 1
+            results["last_accepted"] = last
+            return
+        if isinstance(err, GatewayRejectedError):
+            last.update(result="refused", code=err.code, reason=scrub(err.message))
+        else:
+            last.update(result="failed", reason=f"{type(err).__name__}: {scrub(err)}" if err is not None else None)
+        results["not_accepted"] += 1
+        results["last_not_accepted"] = last
 
     def _max_backup(self, minutes: int | None) -> None:
         """Start (minutes) or cancel (None) a manual backup event over signed
@@ -1786,11 +1820,13 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         pw = self._pw
         if pw is None or getattr(pw, "tedapi_mode", None) != "v1r":
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="max_backup_needs_v1r")
+        kind = "max_backup_cancel" if minutes is None else "max_backup_start"
         try:
             ok = (pw.cancel_max_backup() if minutes is None
                   else pw.schedule_max_backup(duration_seconds=int(minutes) * 60))
+            self._note_command(kind, ok=bool(ok))
         except Exception as err:  # noqa: BLE001
-            ok = self._command_error("Max backup", err)
+            ok = self._command_error("Max backup", err, kind)
         if not ok:
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="backup_event_refused")
         _LOGGER.info("Max backup %s", f"started for {minutes} min" if minutes else "cancelled")
@@ -1802,10 +1838,12 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         pw = self._pw
         if pw is None or getattr(pw, "tedapi_mode", None) != "v1r":
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="off_grid_needs_v1r")
+        kind = "go_off_grid" if off_grid else "reconnect_grid"
         try:
             result = pw.go_off_grid(confirm=True) if off_grid else pw.reconnect_grid()
+            self._note_command(kind, ok=bool(result))
         except Exception as err:  # noqa: BLE001
-            result = self._command_error("Go off-grid" if off_grid else "Grid reconnect", err)
+            result = self._command_error("Go off-grid" if off_grid else "Grid reconnect", err, kind)
         if not result:
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="contactor_refused")
         _LOGGER.warning("%s requested (gateway result %s)",
@@ -1853,14 +1891,16 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                                      translation_placeholders={"error": str(err)}) from err
         except Exception as err:  # noqa: BLE001
             if _not_granted(err):
+                self._note_command("dispatch", err)
                 raise self._not_granted_error(err) from err
             # The gateway refused it, or didn't answer (it dropped the
             # connection, say): one kind of error for callers, with the
             # reason, and a session's renewals count it.
-            self._command_error("Battery dispatch", err)
+            self._command_error("Battery dispatch", err, "dispatch")
             raise HomeAssistantError(
                 translation_domain=DOMAIN, translation_key="dispatch_refused_reason",
                 translation_placeholders={"reason": f"{type(err).__name__}: {err}"}) from err
+        self._note_command("dispatch", ok=bool(result))
         if not result:
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="dispatch_refused")
         return result
@@ -1873,8 +1913,11 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             result = pw.resume_battery_operation()
         except Exception as err:  # noqa: BLE001
             if _not_granted(err):
+                self._note_command("resume", err)
                 raise self._not_granted_error(err) from err
-            result = self._command_error("Battery resume", err)
+            result = self._command_error("Battery resume", err, "resume")
+        else:
+            self._note_command("resume", ok=bool(result))
         if not result:
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="resume_refused")
         return result
@@ -1888,7 +1931,7 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         try:
             result = await self.hass.async_add_executor_job(self._send_dispatch, power_watts, duration_seconds)
         except HomeAssistantError as err:
-            self._commands_refused(err)
+            self._commands_refused(err, "battery dispatch")
             raise
         self._commands_allowed("accepted again")
         return result
@@ -1897,7 +1940,7 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         try:
             result = await self.hass.async_add_executor_job(self._send_resume)
         except HomeAssistantError as err:
-            self._commands_refused(err)
+            self._commands_refused(err, "battery resume")
             raise
         self._commands_allowed("accepted again")
         return result
@@ -1906,15 +1949,17 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     def _commands_issue_id(self) -> str:
         return f"battery_commands_not_granted_{self.config_entry.entry_id}"
 
-    def _commands_refused(self, err: HomeAssistantError) -> None:
+    def _commands_refused(self, err: HomeAssistantError, command: str) -> None:
         """A repair while the firmware refuses battery commands from this key
         (#52); an accepted command or a firmware update clears it."""
         if err.translation_key != NOT_GRANTED_KEY:
             return
-        firmware = (err.translation_placeholders or {}).get("firmware", "?")
+        placeholders = err.translation_placeholders or {}
+        firmware = placeholders.get("firmware", "?")
         if self.commands_refused is None:
-            _LOGGER.warning("Powerwall firmware %s refuses battery dispatch from this key (operation not "
-                            "granted); settings changes are not affected", firmware)
+            _LOGGER.warning("Powerwall firmware %s refuses %s from this key (%s). Settings changes are not "
+                            "affected; the diagnostics download lists the gateway's answer to each command",
+                            firmware, command, scrub(placeholders.get("reason", "?")))
         self.commands_refused = firmware
         ir.async_create_issue(self.hass, DOMAIN, self._commands_issue_id, is_fixable=False,
                               severity=ir.IssueSeverity.WARNING, translation_key=NOT_GRANTED_KEY,
@@ -2248,8 +2293,10 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         try:
             limits = await extras.async_set_site_limit(direction, kilowatts)
         except TedapiError as err:
+            self._note_command("site_limit", err)
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="gateway_command_failed",
                                      translation_placeholders={"error": str(err)}) from err
+        self._note_command("site_limit")
         _LOGGER.warning("Site %s limit set to %s", direction,
                         "no limit" if kilowatts is None else f"{kilowatts} kW")
         if self._full is not None:
@@ -2263,10 +2310,13 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         try:
             status = await extras.async_delay_calibration(hours)
         except NotSupportedError as err:
+            self._note_command("delay_calibration", err)
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="not_supported_by_firmware") from err
         except TedapiError as err:
+            self._note_command("delay_calibration", err)
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="gateway_command_failed",
                                      translation_placeholders={"error": str(err)}) from err
+        self._note_command("delay_calibration")
         self._apply_extras(calibration_delay=status)
         return status
 
@@ -2278,8 +2328,10 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             raise ServiceValidationError(translation_domain=DOMAIN, translation_key="key_not_removed",
                                          translation_placeholders={"error": str(err)}) from err
         except TedapiError as err:
+            self._note_command("remove_key", err)
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="gateway_command_failed",
                                      translation_placeholders={"error": str(err)}) from err
+        self._note_command("remove_key")
         self._apply_extras(registered_keys=keys)
         return keys
 

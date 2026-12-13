@@ -130,7 +130,7 @@ The integration's card can also show **Reauthenticate**: the gateway keeps refus
 
 ## Collecting information for a bug report
 
-1. **Diagnostics:** **Settings → Devices & services → Tesla Powerwall TEDAPI → ⋮ → Download diagnostics.** Passwords, email, site ID and serial numbers are hidden; check it anyway before sharing. For connection problems, the `tedapi_mode` field shows the connection actually in use. Turn on **Gateway configuration in diagnostics** in the options if you're asked for it.
+1. **Diagnostics:** **Settings → Devices & services → Tesla Powerwall TEDAPI → ⋮ → Download diagnostics.** Passwords, email, site ID and serial numbers are hidden; check it anyway before sharing. For connection problems, the `tedapi_mode` field shows the connection actually in use. `gateway_commands` lists the gateway's last answer to each kind of command sent since the last restart, which shows what the firmware accepts. Turn on **Gateway configuration in diagnostics** in the options if you're asked for it.
 2. **Debug log:** use **Enable debug logging** on the integration's page, or add this to `configuration.yaml` and restart:
 
    ```yaml
