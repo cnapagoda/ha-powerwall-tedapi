@@ -582,6 +582,12 @@
       "battery_charge_power": {
         "name": "Puissance de charge de la batterie"
       },
+      "grid_services_power": {
+        "name": "Puissance des services réseau"
+      },
+      "generator_power": {
+        "name": "Puissance du générateur"
+      },
       "battery_level": {
         "name": "Niveau de batterie"
       },

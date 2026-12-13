@@ -356,7 +356,25 @@ def live_readings(live: dict[str, Any]) -> dict[str, float]:
     if full and remaining is not None:
         # Above the app's 0 %, as from the gateway.
         readings["battery_usable_kwh"] = round(max(0.0, remaining - full * APP_HIDDEN_PCT / 100), 2)
+    # The rest the live status has: grid services and generator power (W),
+    # whether the site can back up the house, and how long the usable energy
+    # lasts at the current load (the gateway's own estimate, locally).
+    for key in ("grid_services_power", "generator_power"):
+        if _number((live or {}).get(key)):
+            readings[key] = round(float(live[key]), 1)
+    if isinstance((live or {}).get("backup_capable"), bool):
+        readings["backup_capable"] = live["backup_capable"]
+    usable, home = readings.get("battery_usable_kwh"), readings.get("home_power")
+    if usable is not None and home and home > 0:
+        readings["backup_hours"] = round(usable * 1000 / home, 2)
     return readings
+
+
+def island_status(live: dict[str, Any]) -> str | None:
+    """Tesla's own word for the site's connection (on_grid,
+    off_grid_intentional, off_grid_unintentional), when the live status has it."""
+    island = (live or {}).get("island_status")
+    return island if isinstance(island, str) and island in GRID_ISLAND_STATES else None
 
 
 # How long a call from a worker thread waits for the Owner API: longer than

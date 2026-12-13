@@ -56,6 +56,7 @@ from .cloud import (
     CloudBackend,
     OwnerBackup,
     energy_history,
+    island_status,
     live_grid_status,
     live_readings,
     live_time,
@@ -2369,6 +2370,9 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if grid is not None:
             # Keep the gateway's grid_status for outage tracking and controls.
             data["cloud_grid_status"], data["cloud_grid_updated"] = grid
+            # Tesla's word for it: an outage or "Go off-grid" (the gateway
+            # doesn't say which).
+            data["island_status"] = island_status(live)
         if stand_in:
             readings = live_readings(live)
             if readings:

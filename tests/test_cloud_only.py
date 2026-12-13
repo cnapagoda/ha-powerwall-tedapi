@@ -31,7 +31,8 @@ SETUP = "custom_components.tesla_tedapi.async_setup_entry"
 LIVE = {"response": {
     "solar_power": 1234.44, "battery_power": -500, "grid_power": 20.0, "load_power": 754.4,
     "percentage_charged": 61.23, "energy_left": 8300.0, "total_pack_energy": 13800.0,
-    "grid_status": "Active", "island_status": "on_grid"}}
+    "grid_status": "Active", "island_status": "on_grid", "grid_services_power": 0, "generator_power": 0,
+    "backup_capable": True}}
 
 
 ENERGY = ("grid_energy_imported", "grid_energy_exported", "battery_energy_charged", "battery_energy_discharged",
@@ -106,10 +107,44 @@ async def test_readings_and_settings_come_from_the_cloud(hass: HomeAssistant, fa
     assert keys == {
         "solar_power", "battery_power", "grid_power", "home_power", "grid_import_power", "grid_export_power",
         "battery_discharge_power", "battery_charge_power", "battery_level", "battery_full_capacity",
-        "battery_energy_remaining", "grid_status", "setup_health", "grid_connected", "storm_watch_active",
-        "backup_reserve", "operation_mode", "grid_export", "grid_charging", "storm_watch",
+        "battery_energy_remaining", "backup_time_remaining", "grid_status", "setup_health", "grid_connected",
+        "storm_watch_active", "backup_reserve", "operation_mode", "grid_export", "grid_charging", "storm_watch",
         *ENERGY, *(f"{key}_today" for key in ENERGY), *(f"flow_{name}" for name in FLOWS)}
     assert entry.runtime_data.dispatch is None and entry.runtime_data.off_grid is None
+    # Backup time from the cloud's figures: the usable 7.61 kWh at 754.4 W.
+    backup = hass.states.get(_eid(hass, "sensor", "backup_time_remaining"))
+    assert backup.state == "10.09" and backup.attributes["source"] == "cloud"
+    # Tesla's word for the grid connection comes along.
+    assert hass.states.get(_eid(hass, "sensor", "grid_status")).attributes["island_status"] == "on_grid"
+
+
+async def test_the_clouds_own_power_readings(hass: HomeAssistant, fake_powerwall, fleet,
+                                             entity_registry_enabled_by_default) -> None:
+    """2.11.0: grid services power (sites enrolled in grid services),
+    generator power (once one has produced), and Tesla's island status."""
+    stamp = datetime.now(UTC).isoformat()
+    fleet.info["components"]["grid_services_enabled"] = True
+    fleet.live = {"solar_power": 0.0, "load_power": 900.0, "percentage_charged": 40.0, "timestamp": stamp,
+                  "island_status": "off_grid_unintentional", "grid_services_power": -1500.0, "generator_power": 0}
+    entry = await _setup_fleet(hass, {"connection_mode": "cloud", "scan_interval": 30, **TESLEMETRY})
+    assert hass.states.get(_eid(hass, "sensor", "grid_services_power")).state == "-1500.0"
+    assert _eid(hass, "sensor", "generator_power") is None  # never produced
+    assert _eid(hass, "sensor", "backup_time_remaining") is None  # no energy_left for this site
+    grid = hass.states.get(_eid(hass, "sensor", "grid_status"))
+    assert grid.state == "down" and grid.attributes["island_status"] == "off_grid_unintentional"
+    connected = hass.states.get(_eid(hass, "binary_sensor", "grid_connected"))
+    assert connected.state == "off" and connected.attributes["island_status"] == "off_grid_unintentional"
+
+    # A generator starts: its sensor is made and stays.
+    fleet.live = {**fleet.live, "generator_power": 2500.0, "timestamp": datetime.now(UTC).isoformat()}
+    for backend in entry.runtime_data.coordinator.backends:
+        backend.live = None
+    await _refresh(hass, entry)
+    assert hass.states.get(_eid(hass, "sensor", "generator_power")).state == "2500.0"
+    fleet.live = {**fleet.live, "generator_power": 0}
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert hass.states.get(_eid(hass, "sensor", "generator_power")).state == "0.0"
 
 
 async def test_capacity_sensors_wait_for_teslas_figures(hass: HomeAssistant, fake_powerwall) -> None:

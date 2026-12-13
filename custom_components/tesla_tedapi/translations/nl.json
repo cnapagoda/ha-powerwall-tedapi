@@ -582,6 +582,12 @@
       "battery_charge_power": {
         "name": "Laadvermogen batterij"
       },
+      "grid_services_power": {
+        "name": "Netdiensten vermogen"
+      },
+      "generator_power": {
+        "name": "Generatorvermogen"
+      },
       "battery_level": {
         "name": "Batterijniveau"
       },

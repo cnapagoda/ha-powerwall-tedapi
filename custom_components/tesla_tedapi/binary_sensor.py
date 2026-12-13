@@ -86,6 +86,8 @@ class GridConnectedSensor(TedapiEntity, BinarySensorEntity):
         attrs: dict[str, Any] = {"grid_status": self._grid_status}
         if self.data.get("cloud_grid_status") is not None:
             attrs.update(source="cloud", last_updated=self.data.get("cloud_grid_updated"))
+            if self.data.get("island_status"):
+                attrs["island_status"] = self.data["island_status"]
         if self._off_grid is not None:
             attrs.update(self._off_grid.as_dict())
         return attrs
