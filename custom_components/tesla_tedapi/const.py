@@ -229,6 +229,10 @@ CLOUD_LIVE_SECONDS_OWNER = 300
 # sample had none either is read again this often: with the site offline to
 # Tesla too, it would otherwise be one more call every poll for nothing.
 CLOUD_GRID_RETRY_SECONDS = 600
+# The site's energy history from the cloud (the lifetime and today's energy
+# without the gateway's counters) is read at most this often: Tesla updates
+# it every few minutes, and the Owner API is rate limited.
+CLOUD_HISTORY_SECONDS = 300
 # Tesla tariff (cloud, optional): read every 6 hours.
 TARIFF_SECONDS = 6 * 3600
 # After a write, the tariff is read back after these waits (at 0, 1, 3, 7, 15

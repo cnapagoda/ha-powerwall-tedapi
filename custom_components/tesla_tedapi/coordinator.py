@@ -51,7 +51,16 @@ from .alerts import (
 )
 from .battery_net import NetBatteryEnergy
 from .client import LocalPowerwall, local_kwargs
-from .cloud import CloudBackend, OwnerBackup, live_grid_status, live_readings, live_time, wall_connectors
+from .cloud import (
+    HISTORY_PERIODS,
+    CloudBackend,
+    OwnerBackup,
+    energy_history,
+    live_grid_status,
+    live_readings,
+    live_time,
+    wall_connectors,
+)
 from .const import (
     APP_HIDDEN_PCT,
     AUTH_FILE,
@@ -63,6 +72,7 @@ from .const import (
     CLOUD_CHECK_SECONDS,
     CLOUD_CHOICES,
     CLOUD_GRID_RETRY_SECONDS,
+    CLOUD_HISTORY_SECONDS,
     CLOUD_LIVE_SECONDS_FLEET,
     CLOUD_LIVE_SECONDS_OWNER,
     CLOUD_RESERVE_CAP,
@@ -853,6 +863,8 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # cloud's Storm Watch flag last seen.
         self._backup_event: dict[str, Any] | None = None
         self._storm_active: bool | None = None
+        # The last energy totals from the cloud's history (cloud_energy).
+        self._cloud_energy_last: dict[str, Any] | None = None
         self._store: Store[dict[str, Any]] = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}")
         # Network status, site limits, calibration delay and registered keys
         # (aiopytedapi, async).
@@ -966,6 +978,13 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         come from its classic API, which needs the customer login. Never
         through the cloud."""
         return self.customer_login and not self.cloud_only
+
+    @property
+    def cloud_energy(self) -> bool:
+        """Whether the energy counters come from Tesla's cloud history
+        instead: no gateway counters (cloud only, or a signed connection
+        without the customer login), and a cloud backup to read them from."""
+        return bool(self.backends) and not self.counters_supported
 
     # ------------------------------------------------------------------
     # Clients (executor)
@@ -2229,6 +2248,7 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 self._backup_events = (float("-inf"), self._backup_events[1])
             self._storm_active = storm
         await self._async_cloud_live(data)
+        await self._async_cloud_energy(data)
         now = time.monotonic()
         check_due = self._tariff_check_at is not None and now >= self._tariff_check_at
         if self.tariff_enabled and (check_due or self._tariff_at is None or now - self._tariff_at >= TARIFF_SECONDS):
@@ -2399,12 +2419,62 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 return live, read_at, grid
         return live, read_at, None
 
+    async def _async_cloud_energy(self, data: dict[str, Any]) -> None:
+        """Without the gateway's counters: the lifetime and today's energy
+        from Tesla's cloud history, and in cloud only the flows too (a local
+        connection attributes them from its own readings). The last totals
+        stay while the cloud doesn't answer, as the counters' do."""
+        if not self.cloud_energy:
+            return
+        history = await self.hass.async_add_executor_job(self._cloud_history)
+        if history:
+            totals = energy_history(history)
+            self._cloud_energy_last = {**totals, "energy_updated": history["read_at"],
+                                       "energy_backend": history["backend"]}
+        last = self._cloud_energy_last
+        if last is None:
+            return
+        data["energy"], data["energy_today"] = dict(last["energy"]), dict(last["energy_today"])
+        data["energy_day"] = last["energy_day"] or dt_util.now().date()
+        data["energy_source"] = "cloud"
+        data["energy_updated"], data["energy_backend"] = last["energy_updated"], last["energy_backend"]
+        if self.cloud_only:
+            data["flows"] = dict(last["flows"])
+
+    def _cloud_history(self) -> dict[str, Any] | None:
+        """Today's and the lifetime energy history from the first backup (in
+        order) that gives them, read at most every CLOUD_HISTORY_SECONDS;
+        None when none does."""
+        for backend in self.backends:
+            if backend.failing:
+                continue
+            now = time.monotonic()
+            if backend.history is not None and now - backend.history[0] < CLOUD_HISTORY_SECONDS:
+                series = backend.history[1]
+            else:
+                series = {}
+                try:
+                    client = backend.get_client()
+                    series = {period: client.get_energy_history(period) for period in HISTORY_PERIODS}
+                except Exception as err:  # noqa: BLE001
+                    _LOGGER.debug("%s energy history read failed: %s", backend.label, err)
+                backend.history = (now, series)
+            if any(series.get(period) for period in HISTORY_PERIODS):
+                return {**series, "backend": backend.name, "read_at": dt_util.utcnow().isoformat()}
+        return None
+
     def _track_flows(self, data: dict[str, Any]) -> None:
-        """Energy flows from the gateway's power readings (never the cloud's)."""
+        """Energy flows from the gateway's power readings (never the cloud's
+        readings; in cloud only the cloud's history gives them instead)."""
+        if self.cloud_only:
+            self.flows.pause()
+            return
         if data.get("local_ok"):
             # The lifetime counters on full reads only: fast polls carry the
-            # last full read's.
-            counters = data.get("energy") if data.get("full_read", True) else None
+            # last full read's. The cloud's counters fill no gap: they aren't
+            # read together with the readings.
+            counters = (data.get("energy") if data.get("full_read", True)
+                        and data.get("energy_source") != "cloud" else None)
             filled = self.flows.update(dt_util.utcnow(), data.get("solar_power"), data.get("battery_power"),
                                        data.get("grid_power"), data.get("home_power"), counters=counters)
             if filled > 0:
@@ -2471,9 +2541,14 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         data["outages"] = self.outages.summary(now)
 
     def _track_daily(self, data: dict[str, Any]) -> None:
-        """Today's energy from the lifetime counters (gateway readings only)."""
+        """Today's energy from the lifetime counters (gateway readings only;
+        the cloud's history brings its own today figures)."""
         energy = data.get("energy") or {}
         now = dt_util.utcnow()
+        if data.get("energy_source") == "cloud":
+            data["battery_net"] = self.battery_net.summary()
+            data["grid_check"] = self.grid_check.summary()
+            return
         if data.get("local_ok") and energy:
             data["energy_today"] = self.daily.update(energy, now)
             if data.get("full_read", True):  # fast polls carry the last counters

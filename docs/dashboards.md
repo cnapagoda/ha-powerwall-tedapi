@@ -4,7 +4,7 @@ Ready-to-paste cards. Add a card, choose **Manual** (or **Show code editor**), a
 
 A complete dashboard with most of these is in [`examples/dashboard.yaml`](../examples/dashboard.yaml).
 
-The cards assume a local connection with the gateway's energy counters. A [cloud-only](setup.md#d-cloud-only-no-local-connection) entry has the power, battery level, grid status and settings entities only; on a [signed connection without the customer login](setup.md#which-password) the cards under [Today's energy](#todays-energy), **Battery round-trip efficiency** and [What the Powerwall uses itself](#what-the-powerwall-uses-itself) have nothing to show.
+The cards assume a local connection with the gateway's energy counters. On a [cloud-only](setup.md#d-cloud-only-no-local-connection) entry the energy cards work from [Tesla's history](entities.md#energy-from-the-cloud), but **Battery round-trip efficiency**, [What the Powerwall uses itself](#what-the-powerwall-uses-itself) and everything that needs the gateway (alerts, packs, phases) have nothing to show; on a [signed connection without the customer login](setup.md#which-password) those two cards have nothing to show, and the cards under [Today's energy](#todays-energy) need a cloud backup.
 
 - [Battery at a glance](#battery-at-a-glance)
 - [Settings](#settings)

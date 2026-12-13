@@ -28,7 +28,7 @@ Turning it off, or changing the base topic, removes the retained messages under 
 | `<base>/status` | yes | every reading |
 | `<base>/event/<name>` | no | when it happens: `alert`, `dispatch_ended`, `off_grid_ended`, `grid_outage`, `firmware_updated` |
 
-**Cloud only:** `availability` stays `offline` (it follows the gateway), `battery` and `energy` aren't published, `power` carries `source: cloud`, and no events are sent. On a signed connection without the customer login, the lifetime counters in `energy` are empty.
+**Cloud only:** `availability` stays `offline` (it follows the gateway), `battery` isn't published, `power` and `energy` carry `source: cloud` (the energy from [Tesla's history](entities.md#energy-from-the-cloud); `battery_net` stays empty), and no events are sent. On a signed connection without the customer login, the lifetime counters in `energy` are Tesla's when the entry has a cloud backup, else empty.
 
 A retained message is only sent again when something in it changed.
 

@@ -15,9 +15,9 @@ All entities belong to one device per gateway, **Powerwall TEDAPI**. Entity IDs 
 
 **When the gateway can't be reached,** readings show *unavailable* (never stale values); with the **Cloud readings while the gateway is unreachable** option, power, battery level, **Battery energy remaining** and **Battery full capacity** come from the cloud backup instead (attribute `source: cloud`, and `last_updated` for when the cloud took the reading). [Grid status and Grid connected](cloud-backup.md#how-it-behaves) can also use a recent cloud reading. Settings stay usable through the cloud backup if you have one. Outage history and **Setup health** stay available, and **Connection path** says how readings arrive, also when none do.
 
-**Cloud only** ([no local connection](setup.md#d-cloud-only-no-local-connection)): the entry has the [power](#power) sensors, **Battery level**, **Battery energy remaining**, **Battery full capacity**, **Grid status**, **Grid connected**, **Setup health**, the settings (⚙️), the cloud backup's entities (☁️), the Tesla tariff and Wall Connectors. The readings carry `source: cloud`, and the grid status is *Up* or *Down* only. Nothing else on this page is created.
+**Cloud only** ([no local connection](setup.md#d-cloud-only-no-local-connection)): the entry has the [power](#power) sensors, **Battery level**, **Battery energy remaining**, **Battery full capacity**, **Grid status**, **Grid connected**, **Setup health**, the [lifetime](#lifetime-for-the-energy-dashboard) and [today](#today) energy sensors and the [energy flows](#energy-flows) from Tesla's own history ([Energy from the cloud](#energy-from-the-cloud)), the settings (⚙️), the cloud backup's entities (☁️), the Tesla tariff and Wall Connectors. The readings carry `source: cloud`, and the grid status is *Up* or *Down* only. Nothing else on this page is created.
 
-**Signed connection without the customer login** ([Which password?](setup.md#which-password)): the gateway gives its energy counters only with the login, so these aren't created: the [lifetime](#lifetime-for-the-energy-dashboard) and [today](#today) energy sensors, the two *(net)* battery sensors, **Grid counter check**, **Own use energy** and **Battery round-trip efficiency**. Everything else is.
+**Signed connection without the customer login** ([Which password?](setup.md#which-password)): the gateway gives its energy counters only with the login, so these aren't created: the two *(net)* battery sensors, **Grid counter check**, **Own use energy** and **Battery round-trip efficiency**. The [lifetime](#lifetime-for-the-energy-dashboard) and [today](#today) energy sensors are created when the entry has a cloud backup, from Tesla's history ([Energy from the cloud](#energy-from-the-cloud)); the flows stay the local attribution. Everything else is.
 
 - [Power](#power)
 - [Battery](#battery)
@@ -154,6 +154,20 @@ With **Fast polling interval for power** set they follow quick changes more clos
 **Own use energy** is what the Powerwall used itself (conversion and standby): **Home energy consumed** less the three flows into the home, counted from when the sensor is first created. Derived, not measured; time the gateway couldn't be read adds nothing to it. See [a chart](dashboards.md#what-the-powerwall-uses-itself).
 
 The flows are the energy delivered at the gateway. **Home energy consumed** and the battery counters also include the Powerwall's own conversion and standby use (typically 80–220 W, more while the battery charges or discharges hard), so the flows add up to a little less.
+
+### Energy from the cloud
+
+Without the gateway's counters ([cloud only](setup.md#d-cloud-only-no-local-connection), or a [signed connection without the customer login](setup.md#which-password) that has a cloud backup), the same lifetime and today sensors are made from the energy history Tesla's cloud keeps for the site (what the Tesla app's Energy screen shows), read every 5 minutes through the cloud backup. They carry `source: cloud` and `last_updated`. The lifetime figures are the sum of Tesla's yearly totals since the installation, so they don't match a gateway's counters to the kWh; today's are Tesla's for the site's local day, and reset at Tesla's midnight. While the cloud doesn't answer, the last values stay.
+
+In cloud only the seven [flow sensors](#energy-flows) come from the same history, with Tesla's own attribution (solar to home, grid to battery, …). The *(net)* battery sensors, **Grid counter check**, **Own use energy** and **Battery round-trip efficiency** need the gateway's counters and aren't made.
+
+Energy the gateway has no counter for, each made once Tesla's history has counted some (and kept from then on), lifetime and today (🚫):
+
+| Entity | Entity ID | Notes |
+|---|---|---|
+| Grid services energy imported | `sensor.powerwall_tedapi_grid_services_energy_imported` | Energy the grid operator's program (a VPP) had the Powerwall take from the grid. |
+| Grid services energy exported | `sensor.powerwall_tedapi_grid_services_energy_exported` | … and send to it. |
+| Generator energy produced | `sensor.powerwall_tedapi_generator_energy_produced` | A backup generator on the site. |
 
 ## Grid
 

@@ -863,6 +863,24 @@
       "home_energy_consumed_today": {
         "name": "Energía consumida por la casa hoy"
       },
+      "grid_services_energy_imported": {
+        "name": "Energía importada por servicios de red"
+      },
+      "grid_services_energy_imported_today": {
+        "name": "Energía importada por servicios de red hoy"
+      },
+      "grid_services_energy_exported": {
+        "name": "Energía exportada por servicios de red"
+      },
+      "grid_services_energy_exported_today": {
+        "name": "Energía exportada por servicios de red hoy"
+      },
+      "generator_energy_produced": {
+        "name": "Energía producida por el generador"
+      },
+      "generator_energy_produced_today": {
+        "name": "Energía producida por el generador hoy"
+      },
       "grid_counter_check": {
         "name": "Comprobación de contadores de red",
         "state": {

@@ -35,7 +35,7 @@ On the QR sticker inside the Powerwall's cover. On a Powerwall 3 it's behind the
 It compares the measured capacity with Tesla's rated 13.5 kWh per pack. New batteries have more capacity than rated.
 
 **Can I use the sensors in the Energy dashboard?**
-Yes: the lifetime energy sensors are made for it. See [Energy dashboard](energy-dashboard.md). A signed connection without the customer login and a cloud-only entry don't have them; there, use Home Assistant's **Integral** helper on the power sensors.
+Yes: the lifetime energy sensors are made for it. See [Energy dashboard](energy-dashboard.md). A cloud-only entry gets them from Tesla's own history, as does a signed connection without the customer login when it has a cloud backup; without one, use Home Assistant's **Integral** helper on the power sensors.
 
 **How often does it update?**
 Every 30 seconds by default (10–300 s in the options). Power, battery level and grid status can be read as often as every 5 seconds with **Fast polling interval for power**. See [Data updates](how-it-works.md#data-updates).

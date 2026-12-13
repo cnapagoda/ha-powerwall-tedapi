@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 import logging
 import os
 import time
@@ -78,6 +78,10 @@ class CloudBackend:
     # needed (Wall Connectors, cloud readings) and at most every
     # CLOUD_LIVE_SECONDS_*.
     live: tuple[float, dict[str, Any]] | None = None
+    # The site's energy history (period -> time_series): (monotonic time,
+    # series), read only without the gateway's counters and at most every
+    # CLOUD_HISTORY_SECONDS.
+    history: tuple[float, dict[str, list[dict[str, Any]]]] | None = None
     # When that live status was read (UTC).
     live_at: datetime | None = None
     # That live status had no usable grid state (see CLOUD_GRID_RETRY_SECONDS).
@@ -184,6 +188,90 @@ def wall_connectors(live: dict[str, Any]) -> dict[str, dict[str, Any]]:
             "fault_state": int(fault) if _number(fault) else None,
         }
     return found
+
+
+# The energy history Tesla's cloud keeps (calendar_history, kind energy): our
+# energy keys -> the Tesla fields (Wh) that add up to them. The six lifetime
+# counters and the seven flows carry the local sensors' keys, so an entry
+# without the gateway's counters (cloud only, or a signed connection without
+# the customer login) gets the same entities from the cloud. Grid services
+# and a generator are the cloud's alone.
+HISTORY_FIELDS: dict[str, tuple[str, ...]] = {
+    "grid_energy_imported": ("grid_energy_imported",),
+    "grid_energy_exported": ("grid_energy_exported_from_solar", "grid_energy_exported_from_battery",
+                             "grid_energy_exported_from_generator"),
+    "battery_energy_charged": ("battery_energy_imported_from_grid", "battery_energy_imported_from_solar",
+                               "battery_energy_imported_from_generator"),
+    "battery_energy_discharged": ("battery_energy_exported",),
+    "solar_energy_produced": ("solar_energy_exported",),
+    "home_energy_consumed": ("consumer_energy_imported_from_grid", "consumer_energy_imported_from_solar",
+                             "consumer_energy_imported_from_battery", "consumer_energy_imported_from_generator"),
+    "solar_to_home": ("consumer_energy_imported_from_solar",),
+    "solar_to_battery": ("battery_energy_imported_from_solar",),
+    "solar_to_grid": ("grid_energy_exported_from_solar",),
+    "battery_to_home": ("consumer_energy_imported_from_battery",),
+    "battery_to_grid": ("grid_energy_exported_from_battery",),
+    "grid_to_home": ("consumer_energy_imported_from_grid",),
+    "grid_to_battery": ("battery_energy_imported_from_grid",),
+    "grid_services_energy_imported": ("grid_services_energy_imported",),
+    "grid_services_energy_exported": ("grid_services_energy_exported",),
+    "generator_energy_produced": ("generator_energy_exported",),
+}
+# The energy keys the cloud alone has (no gateway counter).
+CLOUD_ENERGY_EXTRAS = ("grid_services_energy_imported", "grid_services_energy_exported", "generator_energy_produced")
+# The periods read: today's totals, and the lifetime's (Tesla answers one
+# entry per year since the installation).
+HISTORY_PERIODS = ("day", "lifetime")
+
+
+def history_totals(series: Any) -> dict[str, float]:
+    """The energy keys summed over one history answer's time_series (kWh,
+    3 decimals); every key, 0.0 when no entry has its fields."""
+    totals: dict[str, float] = {}
+    entries = [e for e in series if isinstance(e, dict)] if isinstance(series, list) else []
+    for key, fields in HISTORY_FIELDS.items():
+        total = 0.0
+        for entry in entries:
+            for field in fields:
+                value = entry.get(field)
+                if _number(value):
+                    total += float(value)
+        totals[key] = round(total / 1000, 3)
+    return totals
+
+
+def history_day(series: Any) -> date | None:
+    """The day a day history is for: the date of its first entry's timestamp."""
+    entries = [e for e in series if isinstance(e, dict)] if isinstance(series, list) else []
+    stamp = entries[0].get("timestamp") if entries else None
+    if not isinstance(stamp, str):
+        return None
+    try:
+        return datetime.fromisoformat(stamp.replace("Z", "+00:00")).date()
+    except ValueError:
+        return None
+
+
+# The six lifetime counters the gateway has too, and the seven flows.
+ENERGY_KEYS = ("grid_energy_imported", "grid_energy_exported", "battery_energy_charged",
+               "battery_energy_discharged", "solar_energy_produced", "home_energy_consumed")
+FLOW_KEYS = ("solar_to_home", "solar_to_battery", "solar_to_grid", "battery_to_home", "battery_to_grid",
+             "grid_to_home", "grid_to_battery")
+
+
+def energy_history(history: dict[str, Any]) -> dict[str, Any]:
+    """What the cloud's history gives the readings: the six counters and the
+    cloud's own keys as "energy" (lifetime) and "energy_today", the flows,
+    and the day the today figures are for (None when Tesla gave no entry)."""
+    lifetime = history_totals(history.get("lifetime"))
+    today = history_totals(history.get("day"))
+    counters = (*ENERGY_KEYS, *CLOUD_ENERGY_EXTRAS)
+    return {
+        "energy": {key: lifetime[key] for key in counters},
+        "energy_today": {key: today[key] for key in counters},
+        "energy_day": history_day(history.get("day")),
+        "flows": {key: lifetime[key] for key in FLOW_KEYS},
+    }
 
 
 # Readings the site's live status can stand in for: ours -> Tesla's. The
@@ -389,6 +477,11 @@ class OwnerBackup:
         """The site's tariff from the Owner API (Tesla's SITE_TARIFF), read fresh."""
         tariff = self._run(self._site.get_tariff(force=True))
         return tariff if isinstance(tariff, dict) and tariff else None
+
+    def get_energy_history(self, period: str) -> list[dict[str, Any]]:
+        """Tesla's energy history for one period (its time_series entries, Wh)."""
+        history = self._run(self._site.get_history("energy", period, force=True))
+        return [dict(entry) for entry in history.series if isinstance(entry, dict)]
 
     # -- writes ----------------------------------------------------------
 

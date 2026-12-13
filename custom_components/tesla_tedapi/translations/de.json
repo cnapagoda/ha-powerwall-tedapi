@@ -863,6 +863,24 @@
       "home_energy_consumed_today": {
         "name": "Hausverbrauch (Energie) heute"
       },
+      "grid_services_energy_imported": {
+        "name": "Netzdienste Energiebezug"
+      },
+      "grid_services_energy_imported_today": {
+        "name": "Netzdienste Energiebezug heute"
+      },
+      "grid_services_energy_exported": {
+        "name": "Netzdienste Energieeinspeisung"
+      },
+      "grid_services_energy_exported_today": {
+        "name": "Netzdienste Energieeinspeisung heute"
+      },
+      "generator_energy_produced": {
+        "name": "Generator-Energie erzeugt"
+      },
+      "generator_energy_produced_today": {
+        "name": "Generator-Energie erzeugt heute"
+      },
       "grid_counter_check": {
         "name": "Prüfung der Netzzähler",
         "state": {

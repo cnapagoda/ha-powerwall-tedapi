@@ -278,3 +278,39 @@ async def test_reconfigure_says_when_the_gateway_wants_the_login(hass: HomeAssis
             "host": "192.168.1.50", "gw_pwd": PWD, "rsa_key_path": str(key), "no_customer_login": True})
     assert result["errors"] == {"base": "cannot_connect"}
     assert "customer_login" not in entry.data
+
+
+async def test_a_cloud_backup_fills_in_the_counters(hass: HomeAssistant, fake_powerwall,
+                                                    entity_registry_enabled_by_default) -> None:
+    """2.11.0: without the login the gateway has no counters, but a cloud
+    backup's history has the lifetime and today's energy. The flows stay the
+    local attribution; the net, counter-check and own-use sensors (gateway
+    counters only) stay away."""
+    from .test_cloud_only import HISTORY
+    from .test_storm import ACCOUNT
+
+    FakePowerwall.history = HISTORY
+    try:
+        entry = await _setup(hass, {**NO_LOGIN, **ACCOUNT})
+        coordinator = entry.runtime_data.coordinator
+        assert not coordinator.counters_supported and coordinator.cloud_energy
+        assert coordinator.data["energy_source"] == "cloud" and coordinator.data["local_ok"]
+        imported = hass.states.get(_eid(hass, "sensor", "grid_energy_imported"))
+        assert imported.state == "4000.0" and imported.attributes["source"] == "cloud"
+        assert hass.states.get(_eid(hass, "sensor", "home_energy_consumed_today")).state == "4.8"
+        assert hass.states.get(_eid(hass, "sensor", "flow_solar_to_home")).attributes.get("source") is None
+        for key in ("battery_energy_charged_net", "grid_counter_check", "own_use_energy",
+                    "battery_round_trip_efficiency"):
+            assert _eid(hass, "sensor", key) is None, key
+        # The cloud's counters are not the gateway's: they fill no flow gap
+        # and feed no daily tracker.
+        assert coordinator._energy_last == {} and coordinator.daily.day is None
+        # The cloud's own energy appears here too, once counted.
+        assert _eid(hass, "sensor", "generator_energy_produced") is None
+        FakePowerwall.history = {**HISTORY, "lifetime": [{**HISTORY["lifetime"][0], "generator_energy_exported": 750}]}
+        for backend in coordinator.backends:
+            backend.history = None
+        await _refresh(hass, entry)
+        assert hass.states.get(_eid(hass, "sensor", "generator_energy_produced")).state == "0.75"
+    finally:
+        FakePowerwall.history = None

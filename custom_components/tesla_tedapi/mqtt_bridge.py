@@ -377,6 +377,7 @@ class MqttBridge:
             await self._async_retained("settings", settings_payload(data), source)
         if local and data.get("full_read", True):
             await self._async_retained("battery", battery_payload(data), source)
+        if (local and data.get("full_read", True)) or data.get("energy_source") == "cloud":
             await self._async_retained("energy", energy_payload(data), source)
         runtime = getattr(self.entry, "runtime_data", None)
         dispatch = runtime.dispatch.as_dict() if runtime is not None and runtime.dispatch is not None else None

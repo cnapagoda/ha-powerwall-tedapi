@@ -863,6 +863,24 @@
       "home_energy_consumed_today": {
         "name": "Energie verbruikt door huis vandaag"
       },
+      "grid_services_energy_imported": {
+        "name": "Netdiensten energie afgenomen"
+      },
+      "grid_services_energy_imported_today": {
+        "name": "Netdiensten energie afgenomen vandaag"
+      },
+      "grid_services_energy_exported": {
+        "name": "Netdiensten energie geleverd"
+      },
+      "grid_services_energy_exported_today": {
+        "name": "Netdiensten energie geleverd vandaag"
+      },
+      "generator_energy_produced": {
+        "name": "Generatorenergie opgewekt"
+      },
+      "generator_energy_produced_today": {
+        "name": "Generatorenergie opgewekt vandaag"
+      },
       "grid_counter_check": {
         "name": "Controle netmeters",
         "state": {

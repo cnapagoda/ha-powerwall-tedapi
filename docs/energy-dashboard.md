@@ -2,7 +2,7 @@
 
 The integration's lifetime energy sensors are ready for Home Assistant's **Energy dashboard**: they are `total_increasing` counters in kWh, read from the gateway's own meters.
 
-The gateway gives those counters only with its customer login. A [signed connection without the customer login](setup.md#which-password) and a [cloud-only](setup.md#d-cloud-only-no-local-connection) entry don't have these sensors: put Home Assistant's **Integral** helper on the power sensors instead (an estimate).
+The gateway gives those counters only with its customer login. A [cloud-only](setup.md#d-cloud-only-no-local-connection) entry, and a [signed connection without the customer login](setup.md#which-password) that has a cloud backup, get the same sensors from [Tesla's own energy history](entities.md#energy-from-the-cloud) instead (the *(net)* battery pair excepted: use the plain battery sensors there). Without either, put Home Assistant's **Integral** helper on the power sensors (an estimate).
 
 ## Set it up
 

@@ -103,6 +103,9 @@ class FakePowerwall:
     tariff: dict | None = None
     tariff_applied: dict | None = None
     tariff_writes_ok = True
+    # Cloud energy history (calendar_history, kind energy): period -> entries
+    # (Wh); None = Tesla doesn't answer it.
+    history: dict[str, list[dict]] | None = None
 
     def __init__(self, host: str = "", cloudmode: bool = False, **kwargs: Any) -> None:
         self.kwargs = {"host": host, "cloudmode": cloudmode, **kwargs}
@@ -131,6 +134,7 @@ class FakePowerwall:
         self.dispatches: list[tuple[float, int]] = []
         self.resumes = 0
         self.writes: list[tuple[str, Any]] = []
+        self.history_reads: list[str] = []  # cloud energy history periods asked for
         FakePowerwall.instances.append(self)
 
     # reads
@@ -416,6 +420,16 @@ class FakeSite:
     async def get_site_info(self, force=False):
         return self._response(self.fake.client.get_site_config(), "site_info")
 
+    async def get_history(self, kind, period="day", *, force=False, **kwargs):
+        """calendar_history: FakePowerwall.history[period] (Wh entries)."""
+        from aiopytedapi.cloud import CloudResponseError, SiteHistory
+
+        self.fake.history_reads.append(period)
+        if FakePowerwall.cloud_reads_fail or FakePowerwall.history is None:
+            raise CloudResponseError("the calendar_history answer is not an object")
+        series = tuple(FakePowerwall.history.get(period) or ())
+        return SiteHistory(kind, period, "UTC", series, {"time_series": list(series)})
+
     async def get_live_status(self, force=False):
         return self._response(self.fake.client.get_site_power(), "live_status")
 
@@ -671,6 +685,8 @@ class FakeFleetServer:
         self.region: str | None = None  # Teslemetry's metadata region
         self.sites = [{"energy_site_id": 42, "gateway_id": DIN, "site_name": "Home"}]
         self.tariff: dict | None = None
+        # calendar_history (kind energy): period -> time_series entries (Wh).
+        self.history: dict[str, list[dict[str, Any]]] = {}
         self.fail: Exception | None = None
         self.hang = False
 
@@ -697,6 +713,9 @@ class FakeFleetServer:
             return {"response": {**self.info, **({"tariff_content_v2": self.tariff} if self.tariff else {})}}
         if path.endswith("/live_status"):
             return {"response": self.live}
+        if "/calendar_history?" in path:
+            query = dict(part.split("=", 1) for part in path.split("?", 1)[1].split("&"))
+            return {"response": {"period": query["period"], "time_series": self.history.get(query["period"], [])}}
         if path.endswith("/time_of_use_settings"):
             self.tariff = body["tou_settings"]["tariff_content_v2"]
         return {"response": {"code": 201, "message": "Updated"}}

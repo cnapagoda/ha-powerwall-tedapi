@@ -26,7 +26,7 @@ The signed and Wi-Fi password connections use the gateway's local interface (TED
 |---|---|---|
 | **Signed (v1r)**, recommended | Local readings, settings, battery dispatch, max backup, going off-grid | The gateway password, a Tesla sign-in **once** to register the key, and a few minutes at the Powerwall |
 | **Wi-Fi password** | Local readings. Settings only through a cloud backup | The gateway password, and Home Assistant joined to the Powerwall's own Wi-Fi. No Tesla sign-in |
-| **Cloud only** | Power, battery level, grid status and settings through Tesla's cloud. No local connection | A Tesla sign-in. See [Cloud only](#d-cloud-only-no-local-connection) |
+| **Cloud only** | Power, battery level, grid status, energy (kWh) and settings through Tesla's cloud. No local connection | A Tesla sign-in. See [Cloud only](#d-cloud-only-no-local-connection) |
 
 For the signed connection, pick **one** of these sign-ins. They all do the same job:
 
@@ -197,11 +197,12 @@ For a Powerwall that Home Assistant can't reach on the network. On the first pag
 
 | Works | Needs a local connection |
 |---|---|
-| Solar, battery, grid and home power, battery level, energy remaining, full capacity, grid status | Lifetime and daily energy (kWh), energy flows, alerts, battery packs, temperatures, fans, phases |
+| Solar, battery, grid and home power, battery level, energy remaining, full capacity, grid status | Alerts, battery packs, temperatures, fans, phases |
+| Lifetime and daily energy (kWh) and the energy flows, from Tesla's own history ([details](entities.md#energy-from-the-cloud)) | The *(net)* battery counters, Grid counter check, Own use energy, round-trip efficiency |
 | Operation mode, backup reserve, grid charging, grid export, Storm Watch | Battery dispatch, max backup, going off-grid, site limits |
 | Tesla tariff, Wall Connectors | Grid outage history, firmware tracking |
 
-- Readings are read every minute with Teslemetry or Tesla Fleet, and every 5 minutes with a Tesla account, which Tesla rate-limits (the attribute `last_updated` says when); settings every 5 minutes. For kWh in the Energy dashboard, put Home Assistant's **Integral** helper on the power sensors; at these rates it's an estimate.
+- Readings are read every minute with Teslemetry or Tesla Fleet, and every 5 minutes with a Tesla account, which Tesla rate-limits (the attribute `last_updated` says when); settings and the energy history every 5 minutes. The lifetime energy sensors work in the Energy dashboard as they do locally.
 - **Battery energy remaining** and **Battery full capacity** are made once Tesla reports the figures. For some sites it never does.
 - **⋮ → Reconfigure** adds a local connection later: enter the gateway address and password. The entry, its entities and their history stay. A signed connection needs the file of a key that is already registered ([path B](#b-upload-a-key-that-is-already-registered)); to register one with the wizard, remove the entry and add it again with path A.
 - The other way round, an entry with a cloud backup can stop using its local connection: **⋮ → Reconfigure → Use Tesla's cloud only**. The address, password and key stay saved. Not while an off-grid run started here is on.
