@@ -557,6 +557,10 @@ class OwnerBackup:
         history = self._run(self._site.get_history("energy", period, force=True))
         return [dict(entry) for entry in history.series if isinstance(entry, dict)]
 
+    def relay_api(self) -> tuple[Any, int]:
+        """The Owner API client and the site, for the cloud relay."""
+        return self._site.api, int(self._site.site_id)
+
     # -- writes ----------------------------------------------------------
 
     def _command(self, coro: Any) -> dict[str, Any]:

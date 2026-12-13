@@ -396,6 +396,7 @@ class FakeSite:
 
     def __init__(self, api, *, site_id=None, **kwargs: Any) -> None:
         self.api = api
+        self.site_id = site_id or 42
         self.fake = FakePowerwall(cloudmode=True, siteid=site_id)
 
     async def connect(self):
@@ -548,7 +549,13 @@ def fake_powerwall():
     FakePowerwall.tariff_applied = None
     FakePowerwall.tariff_writes_ok = True
     FakeHttp.closed = 0
+    def relay_powerwall(api, site_id, key, *, din, cache_seconds=5.0):
+        """The gateway through the cloud relay: a local fake that knows it."""
+        return FakeLibraryPowerwall(None, "cloud", key=key, din=din, customer_login=False,
+                                    relay=(api, site_id), cache_seconds=cache_seconds)
+
     with patch("custom_components.tesla_tedapi.client.Powerwall", FakeLibraryPowerwall), \
+            patch("custom_components.tesla_tedapi.client.relay_powerwall", relay_powerwall), \
             patch("custom_components.tesla_tedapi.client.load_key",
                   lambda path: SimpleNamespace(path=path, public_key_der=b"this-key")), \
             patch("aiopytedapi.cloud.EnergySiteClient", FakeSite), \

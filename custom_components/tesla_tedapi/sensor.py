@@ -1073,7 +1073,7 @@ async def async_setup_entry(
     coordinator = entry.runtime_data.coordinator
     # Without the gateway's counters, the cloud's history fills these in.
     from_cloud = CLOUD_COUNTER_SENSORS | (CLOUD_FLOW_SENSORS if coordinator.cloud_only else frozenset())
-    if coordinator.cloud_only:
+    if not coordinator.gateway_readings:
         made = CLOUD_ONLY_SENSORS - CLOUD_CAPACITY_SENSORS
         if coordinator.cloud_energy:
             made |= from_cloud
@@ -1127,7 +1127,7 @@ async def async_setup_entry(
     @callback
     def add_new() -> None:
         data = coordinator.data or {}
-        if coordinator.cloud_only:
+        if not coordinator.gateway_readings:
             # With a value now, or set up before (kept over a reading without one).
             capacity = [d for d in SENSORS if d.key in CLOUD_CAPACITY_SENSORS and d.key not in known
                         and (d.value_fn(data) is not None or _registered(d.key))]

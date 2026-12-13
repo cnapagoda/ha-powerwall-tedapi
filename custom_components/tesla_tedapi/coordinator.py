@@ -50,7 +50,7 @@ from .alerts import (
     summary,
 )
 from .battery_net import NetBatteryEnergy
-from .client import LocalPowerwall, local_kwargs
+from .client import LocalPowerwall, RelayPowerwall, local_kwargs
 from .cloud import (
     HISTORY_PERIODS,
     CloudBackend,
@@ -77,11 +77,13 @@ from .const import (
     CLOUD_HISTORY_SECONDS,
     CLOUD_LIVE_SECONDS_FLEET,
     CLOUD_LIVE_SECONDS_OWNER,
+    CLOUD_RELAY_SECONDS,
     CLOUD_RESERVE_CAP,
     CLOUD_RETRY_SECONDS,
     CLOUD_VERIFY_SECONDS,
     CLOUD_VERIFY_TIMEOUT_SECONDS,
     CONF_CLOUD_READINGS,
+    CONF_CLOUD_RELAY,
     CONF_CONNECTION_MODE,
     CONF_CUSTOMER_LOGIN,
     CONF_CUSTOMER_PASSWORD,
@@ -120,6 +122,7 @@ from .const import (
     PASSWORD_REFUSED_POLLS,
     PATH_CLOUD,
     PATH_NONE,
+    PATH_RELAY,
     PATH_SIGNED,
     PATH_WIFI_FALLBACK,
     PATH_WIFI_PASSWORD,
@@ -890,16 +893,25 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     @staticmethod
     def _full_seconds(entry: TedapiConfigEntry) -> float:
-        """The polling interval: how often everything is read."""
-        return float(entry.options.get(CONF_SCAN_INTERVAL, entry.data.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)))
+        """The polling interval: how often everything is read. Through the
+        cloud relay at least CLOUD_RELAY_SECONDS: each read is several
+        requests through Tesla."""
+        seconds = float(entry.options.get(CONF_SCAN_INTERVAL,
+                                          entry.data.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)))
+        return max(seconds, CLOUD_RELAY_SECONDS) if TedapiCoordinator._relay_entry(entry) else seconds
+
+    @staticmethod
+    def _relay_entry(entry: TedapiConfigEntry) -> bool:
+        return (entry.data.get(CONF_CONNECTION_MODE) == MODE_CLOUD and bool(entry.data.get(CONF_RSA_KEY_PATH))
+                and bool(entry.options.get(CONF_CLOUD_RELAY)))
 
     @staticmethod
     def _scan_interval(entry: TedapiConfigEntry) -> timedelta:
         """How often the gateway is polled: the fast interval for power when
         one is set and it is shorter than the polling interval, else the
-        polling interval."""
+        polling interval. No fast polls through the cloud relay."""
         full = TedapiCoordinator._full_seconds(entry)
-        fast = entry.options.get(CONF_POWER_INTERVAL) or 0
+        fast = 0 if TedapiCoordinator._relay_entry(entry) else entry.options.get(CONF_POWER_INTERVAL) or 0
         fast = max(MIN_POWER_INTERVAL, float(fast)) if fast and fast > 0 else 0
         return timedelta(seconds=fast if 0 < fast < full else full)
 
@@ -993,6 +1005,20 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return self.customer_login and not self.cloud_only
 
     @property
+    def relay(self) -> bool:
+        """Cloud only with a registered key and the cloud relay option: the
+        gateway itself is read through Tesla's cloud (read-only), so the
+        entry has the gateway's own entities."""
+        return (self.cloud_only and bool(self._rsa_key_path) and bool(self.backends)
+                and bool(self.config_entry.options.get(CONF_CLOUD_RELAY)))
+
+    @property
+    def gateway_readings(self) -> bool:
+        """Whether the gateway's own readings arrive (locally or through the
+        relay): the entities made from them are created."""
+        return not self.cloud_only or self.relay
+
+    @property
     def cloud_energy(self) -> bool:
         """Whether the energy counters come from Tesla's cloud history
         instead: no gateway counters (cloud only, or a signed connection
@@ -1009,6 +1035,17 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return min(5, max(1, int(self._scan_interval(self.config_entry).total_seconds()) - 1))
 
     def _init_powerwall(self):
+        if self.relay:
+            # The gateway through Tesla's cloud, with the first cloud backup
+            # that works; the key is this entry's, the DIN the entry's own.
+            backend = next((b for b in self.backends if not b.failing), None)
+            if backend is None:
+                raise HomeAssistantError("no cloud backup for the cloud relay")
+            api, site_id = backend.get_client().relay_api()
+            pw = RelayPowerwall(self.hass, api=api, site_id=site_id, rsa_key_path=self._rsa_key_path,
+                                din=self.din or "", cache_seconds=self._cache_seconds())
+            _LOGGER.debug("Cloud relay client through %s", backend.label)
+            return pw
         pw = LocalPowerwall(self.hass, **local_kwargs(
             self._conn_mode, self._host, self._gw_pwd, self._rsa_key_path,
             full_login=self._full_login, wifi_host=self._wifi_host, customer_pwd=self._customer_pwd,
@@ -1045,7 +1082,8 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         readings laid over the last full read."""
         if not self._full_due():
             return {**(self._full or {}), **self._fetch_live_or_hold(self._pw), "full_read": False}
-        data = self._fetch_full()
+        # Through the relay nothing is written back (it refuses commands).
+        data = {**self._fetch_full(readonly=self.relay), "relay": self.relay}
         self._full, self._full_at = dict(data), time.monotonic()
         self._last_live = {key: data.get(key) for key in LIVE_KEYS}
         return data
@@ -2228,7 +2266,7 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     async def _async_poll(self) -> dict[str, Any]:
         try:
-            data = await (self._async_read_cloud() if self.cloud_only else self._async_read_local())
+            data = await (self._async_read_local() if self.gateway_readings else self._async_read_cloud())
         except Exception as err:
             self._pw = None
             self._full_at = None
@@ -2263,7 +2301,7 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             await self.hass.async_add_executor_job(self._check_cloud, due)
         data["cloud_extras"] = await self.hass.async_add_executor_job(self._cloud_extras) if self.backends else {}
         data["extras_updated"] = data["cloud_extras"].get("updated")
-        if self.cloud_only:
+        if self.cloud_only and not data.get("local_ok"):
             # Without the gateway, the site info's firmware version is the
             # one shown (the device page, the Firmware version sensor).
             version = data["cloud_extras"].get("firmware_version")
@@ -2848,6 +2886,8 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     def _connection_path(self, data: dict[str, Any]) -> str:
         if not data.get("local_ok"):
             return PATH_CLOUD
+        if data.get("relay"):
+            return PATH_RELAY
         if data.get("readonly") or self._conn_mode != MODE_V1R:
             return PATH_WIFI_PASSWORD
         return PATH_WIFI_FALLBACK if data.get("lan_failed") else PATH_SIGNED
@@ -2924,7 +2964,7 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             if self.customer_login:
                 checks["password_set"] = bool(self._gw_pwd)
             checks["signed_connection"] = data.get("tedapi_mode") == "v1r" or not data.get("local_ok")
-        if not self.cloud_only:
+        if self.gateway_readings:
             checks["gateway_reachable"] = bool(data.get("local_ok"))
         if self.counters_supported:
             checks["energy_counters"] = any(v is not None for v in (data.get("energy") or {}).values()) \

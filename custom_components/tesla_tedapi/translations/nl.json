@@ -345,11 +345,13 @@
             "data": {
               "tesla_tariff": "Tesla-tarief (cloud)",
               "cloud_readings": "Cloudmetingen zolang de gateway onbereikbaar is",
+              "cloud_relay": "Gateway via de Tesla-cloud lezen",
               "diagnostics_gateway_config": "Gatewayconfiguratie in diagnostiek"
             },
             "data_description": {
               "tesla_tariff": "Het tarief dat Tesla voor tijdgestuurde regeling gebruikt uit de cloud-back-up lezen (sensoren, agenda's en acties om te lezen/instellen). Alleen cloud.",
               "cloud_readings": "Zolang de gateway onbereikbaar is, vermogen, batterijniveau en batterij-energie (resterend en volledige capaciteit) uit de cloudback-up tonen (ze dragen het attribuut `source: cloud` en kunnen enkele minuten oud zijn). Netstatus en Net verbonden gebruiken ook de cloudback-up als er een recente meting is. Energietellers blijven niet beschikbaar. Uit: alle metingen zijn niet beschikbaar tot de gateway antwoordt.",
+              "cloud_relay": "Alleen cloud, met een geregistreerde sleutel: de gateway zelf wordt via de Tesla-cloud gelezen (een ongedocumenteerd relais), elke 5 minuten, alleen-lezen. Voegt de eigen entiteiten van de gateway toe: meldingen, accupakketten, firmware, fasen, omvormertemperaturen. Bij een Tesla Fleet-app is elke lezing een aantal gefactureerde verzoeken. Wijzigingen gaan nog steeds via de cloudback-up. Herlaadt de integratie.",
               "diagnostics_gateway_config": "De configuratie van de gateway toevoegen aan diagnostiekdownloads, zonder serienummers, locatie, namen en inloggegevens. Handig voor bugmeldingen."
             }
           },
@@ -709,6 +711,7 @@
           "signed": "Ondertekende verbinding",
           "wifi_fallback": "Ondertekend, via de wifi-uitwijk",
           "wifi_password": "Wifi-wachtwoord",
+          "relay": "Ondertekend, via de Tesla-cloud",
           "cloud": "Alleen cloudback-up",
           "none": "Geen"
         },

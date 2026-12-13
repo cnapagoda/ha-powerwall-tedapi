@@ -357,6 +357,111 @@ async def test_own_fleet_app_is_read_every_five_minutes(hass: HomeAssistant, fak
     assert [b.live_seconds for b in both.runtime_data.coordinator.backends] == [300, 300]
 
 
+# -- the cloud relay (item 10) ---------------------------------------------------
+
+RELAY = {**CLOUD, "rsa_key_path": "/tmp/key.pem"}
+
+
+async def test_cloud_relay_reads_the_gateway_through_tesla(hass: HomeAssistant, fake_powerwall,
+                                                            entity_registry_enabled_by_default) -> None:
+    """2.11.0: cloud only with a registered key and the option on: the signed
+    connection's requests go through Tesla's cloud (aiopytedapi's relay), so
+    the entry has the gateway's own entities, read-only, every 5 minutes."""
+    with patch.object(FakePowerwall, "_site_power", _live):
+        entry = await _setup(hass, RELAY, {"cloud_relay": True})
+    coordinator = entry.runtime_data.coordinator
+    assert coordinator.cloud_only and coordinator.relay and coordinator.gateway_readings
+    assert coordinator.update_interval.total_seconds() == 300  # never faster through Tesla
+    relays = _locals()
+    assert len(relays) == 1
+    relay = relays[0].kwargs
+    assert relay["relay"][1] == 42 and relay["din"] == DIN and relay["customer_login"] is False
+    from aiopytedapi.cloud import OwnerApi
+
+    assert isinstance(relay["relay"][0], OwnerApi)  # the cloud backup's own client carries the requests
+    assert coordinator.data["local_ok"] and coordinator.data["relay"] and coordinator.connection_path == "relay"
+    assert hass.states.get(_eid(hass, "sensor", "connection_path")).state == "relay"
+    # The gateway's own readings and entities, none marked as cloud.
+    solar = hass.states.get(_eid(hass, "sensor", "solar_power"))
+    assert solar.state == "3000.0" and "source" not in solar.attributes
+    assert hass.states.get(_eid(hass, "sensor", "grid_status")).state == "up"
+    assert hass.states.get(_eid(hass, "sensor", "alerts")).state == "1"
+    assert hass.states.get(_eid(hass, "binary_sensor", "alert_problem")).state == "off"
+    assert hass.states.get(_eid(hass, "sensor", "firmware_version")).attributes.get("source") is None
+    assert hass.states.get(_eid(hass, "event", "alert_event")) is not None
+    # The energy still comes from Tesla's history (no classic API through the relay).
+    assert not coordinator.counters_supported and coordinator.cloud_energy
+    assert hass.states.get(_eid(hass, "sensor", "grid_energy_imported")).attributes["source"] == "cloud"
+    assert hass.states.get(_eid(hass, "sensor", "flow_solar_to_home")).attributes["source"] == "cloud"
+    assert _eid(hass, "sensor", "grid_counter_check") is None
+    # Read-only: no commands, no restore; settings go through the cloud backup.
+    assert _eid(hass, "button", "stop_dispatch") is None and entry.runtime_data.dispatch is None
+    await hass.services.async_call("number", "set_value", {
+        "entity_id": _eid(hass, "number", "backup_reserve"), "value": 35}, blocking=True)
+    await hass.async_block_till_done()
+    assert ("reserve", 35) in cloud(fake_powerwall).writes and relays[0].writes == []
+    FakePowerwall.export_rule = None
+    await _refresh(hass, entry)
+    assert relays[0].writes == []  # a dropped setting isn't written back through Tesla
+    health = hass.states.get(_eid(hass, "sensor", "setup_health"))
+    assert health.attributes["checks"] == {"gateway_reachable": True, "cloud_backup": True}
+    diagnostics = await async_get_config_entry_diagnostics(hass, entry)
+    assert diagnostics["cloud_relay"] is True and diagnostics["connection_path"] == "relay"
+
+
+async def test_cloud_relay_falls_back_to_the_cloud(hass: HomeAssistant, fake_powerwall) -> None:
+    """Tesla can't reach the gateway: the cloud-only readings stand in."""
+    with patch.object(FakePowerwall, "_site_power", _live):
+        entry = await _setup(hass, RELAY, {"cloud_relay": True})
+        coordinator = entry.runtime_data.coordinator
+        with patch.object(FakePowerwall, "power", lambda self: (_ for _ in ()).throw(ConnectionError("no answer"))):
+            await _refresh(hass, entry)
+        assert coordinator.last_update_success and not coordinator.data["local_ok"]
+        assert coordinator.connection_path == "cloud"
+        solar = hass.states.get(_eid(hass, "sensor", "solar_power"))
+        assert solar.state == "1234.4" and solar.attributes["source"] == "cloud"
+        assert hass.states.get(_eid(hass, "sensor", "alerts")).state == "unavailable"
+        assert hass.states.get(_eid(hass, "sensor", "setup_health")).attributes["checks"]["gateway_reachable"] is False
+        # Back: the gateway's readings again.
+        await _refresh(hass, entry)
+        assert coordinator.connection_path == "relay"
+        assert hass.states.get(_eid(hass, "sensor", "solar_power")).state == "3000.0"
+
+
+async def test_cloud_relay_needs_the_key_and_the_option(hass: HomeAssistant, fake_powerwall) -> None:
+    with patch.object(FakePowerwall, "_site_power", _live):
+        entry = await _setup(hass, CLOUD, {"cloud_relay": True})  # no key: the option does nothing
+        assert not entry.runtime_data.coordinator.relay and _locals() == []
+        result = await hass.config_entries.options.async_init(entry.entry_id)
+        result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "settings"})
+        assert "cloud_relay" not in {str(k) for k in result["data_schema"].schema["advanced"].schema.schema}
+        await hass.config_entries.async_unload(entry.entry_id)
+
+        entry = await _setup(hass, RELAY)  # a key, the option off
+        assert not entry.runtime_data.coordinator.relay and _locals() == []
+        assert entry.runtime_data.coordinator.update_interval.total_seconds() == 30
+        result = await hass.config_entries.options.async_init(entry.entry_id)
+        result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "settings"})
+        assert "cloud_relay" in {str(k) for k in result["data_schema"].schema["advanced"].schema.schema}
+
+
+async def test_cloud_relay_through_the_fleet_api(hass: HomeAssistant, fake_powerwall, fleet) -> None:
+    from custom_components.tesla_tedapi.fleet import RelayCloudApi
+
+    fleet.live = {"island_status": "on_grid", "timestamp": datetime.now(UTC).isoformat()}
+    entry = await _setup_fleet(hass, {"connection_mode": "cloud", "scan_interval": 30, "rsa_key_path": "/tmp/key.pem",
+                                      **TESLEMETRY}, options={"cloud_relay": True})
+    assert entry.runtime_data.coordinator.connection_path == "relay"
+    api, site_id = _locals()[0].kwargs["relay"]
+    assert site_id == 42 and isinstance(api, RelayCloudApi)
+    # aiopytedapi's CloudApi face on our Fleet API client.
+    assert await api.request("GET", "api/1/x", params={"kind": "energy", "n": 1}) == {
+        "response": {"code": 201, "message": "Updated"}}
+    assert fleet.calls[-1][:2] == ("GET", "api/1/x?kind=energy&n=1")
+    assert await api.request("POST", "api/1/y", json={"a": 1}) and fleet.calls[-1] == ("POST", "api/1/y", {"a": 1})
+    assert await api.products() == fleet.sites
+
+
 def test_nameplate_readings_and_permission() -> None:
     from custom_components.tesla_tedapi.cloud import _permission, nameplate_readings
 

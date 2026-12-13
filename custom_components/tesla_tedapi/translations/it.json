@@ -345,11 +345,13 @@
             "data": {
               "tesla_tariff": "Tariffa Tesla (cloud)",
               "cloud_readings": "Letture dal cloud mentre il gateway non è raggiungibile",
+              "cloud_relay": "Leggere il gateway tramite il cloud Tesla",
               "diagnostics_gateway_config": "Configurazione del gateway nella diagnostica"
             },
             "data_description": {
               "tesla_tariff": "Leggere dal backup cloud la tariffa che Tesla usa per il controllo a fasce orarie (sensori, calendari e azioni di lettura/impostazione). Solo cloud.",
               "cloud_readings": "Mentre il gateway non è raggiungibile, mostrare potenza, livello ed energia della batteria (residua e capacità totale) dal backup cloud (hanno l'attributo `source: cloud` e possono essere vecchi di qualche minuto). Anche Stato della rete e Rete connessa usano il cloud se è disponibile una lettura recente. I contatori di energia restano non disponibili. Disattivato: tutte le letture sono non disponibili finché il gateway non risponde.",
+              "cloud_relay": "Solo cloud, con una chiave registrata: il gateway stesso viene letto tramite il cloud Tesla (un relay non documentato), ogni 5 minuti, in sola lettura. Aggiunge le entità proprie del gateway: avvisi, pacchi batteria, firmware, fasi, temperature dell'inverter. Con un'app Tesla Fleet ogni lettura sono diverse richieste a pagamento. Le modifiche passano ancora dal backup cloud. Ricarica l'integrazione.",
               "diagnostics_gateway_config": "Aggiungere la configurazione del gateway ai download di diagnostica, senza numeri di serie, posizione, nomi e credenziali. Utile per le segnalazioni di bug."
             }
           },
@@ -709,6 +711,7 @@
           "signed": "Connessione firmata",
           "wifi_fallback": "Firmata, tramite il Wi-Fi di riserva",
           "wifi_password": "Password Wi-Fi",
+          "relay": "Firmata, tramite il cloud Tesla",
           "cloud": "Solo backup cloud",
           "none": "Nessuno"
         },

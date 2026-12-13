@@ -345,11 +345,13 @@
             "data": {
               "tesla_tariff": "Tesla tariff (cloud)",
               "cloud_readings": "Cloud readings while the gateway is unreachable",
+              "cloud_relay": "Read the gateway through Tesla's cloud",
               "diagnostics_gateway_config": "Gateway configuration in diagnostics"
             },
             "data_description": {
               "tesla_tariff": "Read the tariff Tesla uses for Time-Based Control from the cloud backup (sensors, calendars and get/set tariff actions). Cloud only.",
               "cloud_readings": "While the gateway can't be reached, show power, battery level and battery energy (remaining and full capacity) from the cloud backup instead (they carry the attribute `source: cloud` and can be a few minutes old). Grid status and Grid connected also use the cloud when a recent grid reading is available. Energy counters stay unavailable. Off: all readings are unavailable until the gateway answers.",
+              "cloud_relay": "Cloud only, with a registered key: the gateway itself is read through Tesla's cloud (an undocumented relay), every 5 minutes, read-only. Adds the gateway's own entities: alerts, battery packs, firmware, phases, inverter temperatures. On a Tesla Fleet app each read is several billed requests. Changes still go through the cloud backup. Reloads the integration.",
               "diagnostics_gateway_config": "Add the gateway's own configuration to diagnostics downloads, with serial numbers, location, names and credentials removed. Useful for bug reports."
             }
           },
@@ -709,6 +711,7 @@
           "signed": "Signed connection",
           "wifi_fallback": "Signed, over the Wi-Fi fallback",
           "wifi_password": "Wi-Fi password",
+          "relay": "Signed, through Tesla's cloud",
           "cloud": "Cloud backup only",
           "none": "None"
         },

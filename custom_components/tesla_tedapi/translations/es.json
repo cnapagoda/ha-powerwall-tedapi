@@ -345,11 +345,13 @@
             "data": {
               "tesla_tariff": "Tarifa de Tesla (nube)",
               "cloud_readings": "Lecturas de la nube mientras el gateway no responde",
+              "cloud_relay": "Leer el gateway a través de la nube de Tesla",
               "diagnostics_gateway_config": "Configuración de la pasarela en los diagnósticos"
             },
             "data_description": {
               "tesla_tariff": "Leer desde el respaldo en la nube la tarifa que Tesla usa para el control por horario (sensores, calendarios y acciones de leer/establecer). Solo nube.",
               "cloud_readings": "Mientras el gateway no responde, mostrar la potencia, el nivel de la batería y su energía (restante y capacidad total) desde el respaldo en la nube (llevan el atributo `source: cloud` y pueden tener unos minutos). Estado de la red y Red conectada también usan el respaldo en la nube si hay una lectura reciente. Los contadores de energía siguen sin estar disponibles. Desactivado: todas las lecturas están no disponibles hasta que el gateway responda.",
+              "cloud_relay": "Solo nube, con una clave registrada: el propio gateway se lee a través de la nube de Tesla (un relé no documentado), cada 5 minutos, solo lectura. Añade las entidades propias del gateway: alertas, baterías, firmware, fases, temperaturas del inversor. Con una app de Tesla Fleet cada lectura son varias solicitudes facturadas. Los cambios siguen pasando por la copia de respaldo en la nube. Recarga la integración.",
               "diagnostics_gateway_config": "Añadir la configuración de la pasarela a las descargas de diagnóstico, sin números de serie, ubicación, nombres ni credenciales. Útil para informar de errores."
             }
           },
@@ -709,6 +711,7 @@
           "signed": "Conexión firmada",
           "wifi_fallback": "Firmada, por el Wi-Fi de respaldo",
           "wifi_password": "Contraseña Wi-Fi",
+          "relay": "Firmada, a través de la nube de Tesla",
           "cloud": "Solo respaldo en la nube",
           "none": "Ninguna"
         },

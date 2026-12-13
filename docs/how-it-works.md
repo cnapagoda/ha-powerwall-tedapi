@@ -82,7 +82,7 @@ If the gateway can't be reached, readings show *unavailable* until it answers ag
 - **Registering a key needs the Tesla cloud** once: a Tesla account, Tesla Fleet or Teslemetry sign-in, or `pypowerwall register`. The gateway doesn't confirm a key registered only over the local network.
 - **The Wi-Fi password connection can't change settings locally**, and has no battery dispatch or max backup. Settings changes need a cloud backup.
 - **Cloud-only settings:** Storm Watch, grid services and the off-grid vehicle charging reserve need a cloud backup.
-- **A cloud-only entry** has power, battery level, grid status and settings, read every 1 to 5 minutes, and its energy (kWh) from Tesla's history. It has no battery dispatch, alerts or battery packs.
+- **A cloud-only entry** has power, battery level, grid status and settings, read every 1 to 5 minutes, and its energy (kWh) from Tesla's history. It has no battery dispatch, alerts or battery packs — unless it has a registered key and reads the gateway through Tesla's cloud (every 5 minutes, read-only): then it has the alerts, packs and the rest, but still no dispatch, max backup or off-grid.
 - **A signed connection without the customer login** has no energy counters: the gateway gives them only with the login. With a cloud backup, Tesla's history stands in for them.
 - **Through the cloud, backup reserve stops at 80 %.** Tesla's cloud caps it. Locally any value up to 100 % works, and max backup charges to full; neither is available through the cloud.
 - **Battery dispatch, max backup, going off-grid and reconnecting are local only**, with no cloud fallback.

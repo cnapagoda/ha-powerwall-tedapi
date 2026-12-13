@@ -345,11 +345,13 @@
             "data": {
               "tesla_tariff": "Tarifa da Tesla (nuvem)",
               "cloud_readings": "Leituras da nuvem enquanto o gateway está inacessível",
+              "cloud_relay": "Ler o gateway pela nuvem da Tesla",
               "diagnostics_gateway_config": "Configuração do gateway no diagnóstico"
             },
             "data_description": {
               "tesla_tariff": "Ler da reserva na nuvem a tarifa que a Tesla usa no controle por horário (sensores, calendários e ações de ler/definir). Somente nuvem.",
               "cloud_readings": "Enquanto o gateway está inacessível, mostrar a potência, o nível e a energia da bateria (restante e capacidade total) a partir do backup na nuvem (levam o atributo `source: cloud` e podem ter alguns minutos). Status da rede e Rede conectada também usam o backup na nuvem se houver uma leitura recente. Os contadores de energia continuam indisponíveis. Desligado: todas as leituras ficam indisponíveis até o gateway responder.",
+              "cloud_relay": "Somente nuvem, com uma chave registrada: o próprio gateway é lido pela nuvem da Tesla (um relé não documentado), a cada 5 minutos, somente leitura. Adiciona as entidades do próprio gateway: alertas, baterias, firmware, fases, temperaturas do inversor. Em um app Tesla Fleet cada leitura são várias solicitações cobradas. As alterações continuam passando pelo backup na nuvem. Recarrega a integração.",
               "diagnostics_gateway_config": "Adicionar a configuração do gateway aos downloads de diagnóstico, sem números de série, localização, nomes e credenciais. Útil para relatar erros."
             }
           },
@@ -709,6 +711,7 @@
           "signed": "Conexão assinada",
           "wifi_fallback": "Assinada, pelo Wi-Fi reserva",
           "wifi_password": "Senha do Wi-Fi",
+          "relay": "Assinada, pela nuvem da Tesla",
           "cloud": "Só backup na nuvem",
           "none": "Nenhum"
         },

@@ -37,6 +37,9 @@ MAX_POWER_INTERVAL = 60
 # Power and battery level from the cloud backup while the gateway can't be
 # reached (off by default: readings then come from Tesla, not the gateway).
 CONF_CLOUD_READINGS = "cloud_readings"
+# Cloud only, with a registered key (2.11.0): read the gateway itself through
+# Tesla's cloud relay (device_command), read-only.
+CONF_CLOUD_RELAY = "cloud_relay"
 CONF_DISPATCH_FLOOR_RESERVE = "dispatch_floor_reserve"
 CONF_DISPATCH_MAX_WATTS = "dispatch_max_watts"
 # How old the battery level may be for a dispatch to start or renew (minutes;
@@ -155,7 +158,12 @@ PATH_WIFI_FALLBACK = "wifi_fallback"
 PATH_WIFI_PASSWORD = "wifi_password"
 PATH_CLOUD = "cloud"
 PATH_NONE = "none"
-CONNECTION_PATHS = [PATH_SIGNED, PATH_WIFI_FALLBACK, PATH_WIFI_PASSWORD, PATH_CLOUD, PATH_NONE]
+# The signed connection carried by Tesla's cloud (cloud relay, read-only).
+PATH_RELAY = "relay"
+CONNECTION_PATHS = [PATH_SIGNED, PATH_WIFI_FALLBACK, PATH_WIFI_PASSWORD, PATH_RELAY, PATH_CLOUD, PATH_NONE]
+# The gateway is read through the relay at most this often: each poll is
+# several requests through Tesla, billed on a Tesla Fleet app.
+CLOUD_RELAY_SECONDS = 300
 
 # Defaults
 DEFAULT_HOST_WIFI = "192.168.91.1"

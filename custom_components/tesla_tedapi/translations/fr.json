@@ -345,11 +345,13 @@
             "data": {
               "tesla_tariff": "Tarif Tesla (cloud)",
               "cloud_readings": "Mesures du cloud tant que la passerelle est injoignable",
+              "cloud_relay": "Lire la passerelle via le cloud Tesla",
               "diagnostics_gateway_config": "Configuration de la passerelle dans les diagnostics"
             },
             "data_description": {
               "tesla_tariff": "Lire le tarif utilisé par Tesla pour le contrôle selon l'heure via la sauvegarde cloud (capteurs, calendriers et actions de lecture/écriture). Cloud uniquement.",
               "cloud_readings": "Tant que la passerelle est injoignable, afficher la puissance, le niveau et l'énergie de la batterie (restante et capacité totale) depuis la sauvegarde cloud (ils portent l'attribut `source: cloud` et peuvent dater de quelques minutes). État du réseau et Réseau connecté utilisent aussi le cloud lorsqu'une mesure récente est disponible. Les compteurs d'énergie restent indisponibles. Désactivé : toutes les mesures sont indisponibles jusqu'à ce que la passerelle réponde.",
+              "cloud_relay": "Cloud seulement, avec une clé enregistrée : la passerelle elle-même est lue via le cloud Tesla (un relais non documenté), toutes les 5 minutes, en lecture seule. Ajoute les entités propres à la passerelle : alertes, batteries, firmware, phases, températures de l'onduleur. Avec une application Tesla Fleet, chaque lecture représente plusieurs requêtes facturées. Les modifications passent toujours par la sauvegarde cloud. Recharge l'intégration.",
               "diagnostics_gateway_config": "Ajouter la configuration de la passerelle aux téléchargements de diagnostic, sans numéros de série, emplacement, noms ni identifiants. Utile pour signaler un bug."
             }
           },
@@ -709,6 +711,7 @@
           "signed": "Connexion signée",
           "wifi_fallback": "Signée, par le Wi-Fi de secours",
           "wifi_password": "Mot de passe Wi-Fi",
+          "relay": "Signée, via le cloud Tesla",
           "cloud": "Sauvegarde cloud seulement",
           "none": "Aucune"
         },

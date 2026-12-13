@@ -12,7 +12,8 @@ import functools
 import threading
 from typing import Any
 
-from aiopytedapi import KeyNotAuthorizedError, Powerwall
+from aiopytedapi import KeyNotAuthorizedError, Powerwall, TedapiClient
+from aiopytedapi.cloud import CloudRelayTransport
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
@@ -138,3 +139,38 @@ class LocalPowerwall:
         if name not in CALLS:
             raise AttributeError(name)
         return functools.partial(self._call, name)
+
+
+def relay_powerwall(api: Any, site_id: int, key: Any, *, din: str, cache_seconds: float = 5.0) -> Powerwall:
+    """aiopytedapi's Powerwall over Tesla's cloud relay: the signed
+    connection's requests go to Tesla (device_command), which passes them to
+    the gateway. Read-only (the relay refuses commands), no customer login
+    (no classic API, so no energy counters), the gateway's DIN given. Built
+    the way Powerwall.replay() builds one, as the library has no public
+    constructor from a transport yet."""
+    pw = Powerwall.__new__(Powerwall)
+    pw._setup("cloud", cache_seconds, False)  # noqa: SLF001
+    pw.tedapi_mode = MODE_V1R
+    pw.client = TedapiClient(CloudRelayTransport(api, site_id, key), din=din)
+    return pw
+
+
+class RelayPowerwall(LocalPowerwall):
+    """The gateway through Tesla's cloud relay, for a cloud-only entry with a
+    registered key: api is the cloud backup's aiopytedapi client (an
+    OwnerApi, or the Fleet API client's adapter)."""
+
+    def __init__(self, hass: HomeAssistant, *, api: Any, site_id: int, rsa_key_path: str, din: str,
+                 cache_seconds: float = 5.0) -> None:
+        self._hass = hass
+        key = load_key(rsa_key_path)
+
+        async def build() -> Powerwall:
+            return relay_powerwall(api, site_id, key, din=din, cache_seconds=cache_seconds)
+
+        self._pw = wait_for(hass, build(), RUN_TIMEOUT)
+        self.key_refused = False
+
+    @property
+    def lan_failed(self) -> bool:
+        return False  # no addresses to fail over between

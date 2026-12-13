@@ -65,6 +65,7 @@ from .const import (
     CONF_CLOUD_BACKENDS,
     CONF_CLOUD_ONLY,
     CONF_CLOUD_READINGS,
+    CONF_CLOUD_RELAY,
     CONF_CONNECTION_MODE,
     CONF_CUSTOMER_LOGIN,
     CONF_CUSTOMER_PASSWORD,
@@ -1552,10 +1553,14 @@ class TedapiOptionsFlow(TeslaLoginMixin, OptionsFlow):
         # Tesla tariff and cloud readings (cloud only): offered once a cloud
         # backup is set up. Without one, the section says how to set it up.
         cloud = cloud_choice(self.config_entry.data, opts) != CLOUD_NONE
+        # The cloud relay: a cloud-only entry that has a registered key.
+        relay = (cloud and self.config_entry.data.get(CONF_CONNECTION_MODE) == MODE_CLOUD
+                 and bool(self.config_entry.data.get(CONF_RSA_KEY_PATH)))
         advanced: dict[Any, Any] = {
             **({vol.Required(CONF_TESLA_TARIFF, default=opts.get(CONF_TESLA_TARIFF, False)): bool,
                 vol.Required(CONF_CLOUD_READINGS, default=opts.get(CONF_CLOUD_READINGS, False)): bool}
                if cloud else {}),
+            **({vol.Required(CONF_CLOUD_RELAY, default=opts.get(CONF_CLOUD_RELAY, False)): bool} if relay else {}),
             vol.Required(CONF_DIAGNOSTICS_GATEWAY, default=opts.get(CONF_DIAGNOSTICS_GATEWAY, False)): bool,
         }
         return self.async_show_form(

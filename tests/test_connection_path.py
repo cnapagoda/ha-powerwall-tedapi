@@ -61,7 +61,7 @@ async def test_signed_then_wifi_fallback(hass: HomeAssistant, fake_powerwall) ->
     assert state.state == "signed"
     # The gateway answers: its entities show everything, nothing extra here.
     assert "last_known_settings" not in state.attributes
-    assert state.attributes["options"] == ["signed", "wifi_fallback", "wifi_password", "cloud", "none"]
+    assert state.attributes["options"] == ["signed", "wifi_fallback", "wifi_password", "relay", "cloud", "none"]
     fake_powerwall.lan_failed = True
     await _refresh(hass, entry)
     assert _path(hass).state == "wifi_fallback"

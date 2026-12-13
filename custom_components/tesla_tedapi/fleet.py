@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
 import json
 import re
 import threading
@@ -413,6 +413,10 @@ class FleetBackup:
         zone = zone if isinstance(zone, str) and zone else "UTC"
         return self._run(lambda api: api.energy_history(self._site_id, period, zone))
 
+    def relay_api(self) -> tuple[Any, int]:
+        """This sign-in as aiopytedapi's CloudApi, and the site, for the cloud relay."""
+        return RelayCloudApi(self._api), self._site_id
+
     # -- writes ----------------------------------------------------------
 
     def _command(self, endpoint: str, body: dict[str, Any]) -> dict[str, Any]:
@@ -507,3 +511,22 @@ async def async_register_key(api: FleetApi, site_id: int, public_der: bytes) -> 
 
 async def async_key_state(api: FleetApi, site_id: int, public_der: bytes) -> int | None:
     return key_state_from(await api.list_authorized_clients(site_id), public_der)
+
+
+class RelayCloudApi:
+    """Our Fleet API client with aiopytedapi's CloudApi face (request with
+    params and json, products), for the cloud relay's requests."""
+
+    def __init__(self, api: FleetApi) -> None:
+        self._api = api
+
+    async def request(self, method: str, path: str, *, params: Mapping[str, Any] | None = None,
+                      json: Any = None) -> Any:
+        if params:
+            path = f"{path}?{urlencode({k: str(v) for k, v in params.items()})}"
+        return await self._api.request(method, path, json)
+
+    async def products(self) -> list[dict[str, Any]]:
+        resp = await self._api.request("GET", "api/1/products")
+        products = resp.get("response") if isinstance(resp, dict) else None
+        return [p for p in products if isinstance(p, dict)] if isinstance(products, list) else []
