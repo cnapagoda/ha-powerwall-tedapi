@@ -961,6 +961,9 @@
       "wall_connector_fault_state": {
         "name": "Estado de falha do Wall Connector {connector}"
       },
+      "wall_connector_vin": {
+        "name": "Veículo do Wall Connector {connector}"
+      },
       "tariff_buy_price": {
         "name": "Preço de compra da tarifa"
       },

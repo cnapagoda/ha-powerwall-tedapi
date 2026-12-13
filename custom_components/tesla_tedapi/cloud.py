@@ -220,19 +220,24 @@ def _number(value: Any) -> bool:
 
 
 def wall_connectors(live: dict[str, Any]) -> dict[str, dict[str, Any]]:
-    """{DIN: {"power" (W), "state", "fault_state"}} from the site's live
-    status. The states are Tesla's own numbers, passed on as they are."""
+    """{DIN: {"power" (W), "state", "fault_state", "vin"}} from the site's
+    live status. The states are Tesla's own numbers, passed on as they are;
+    vin is the plugged-in vehicle's, "disconnected" without one, None when
+    the site doesn't report it."""
     found: dict[str, dict[str, Any]] = {}
     for item in _dicts((live or {}).get("wall_connectors")):
         din = str(item.get("din") or "")
         if not din:
             continue
+        vin = item.get("vin")
+        vehicle = vin if isinstance(vin, str) and vin else ("disconnected" if "vin" in item else None)
         power = item.get("wall_connector_power")
         state, fault = item.get("wall_connector_state"), item.get("wall_connector_fault_state")
         found[din] = {
             "power": round(float(power), 1) if _number(power) else None,
             "state": int(state) if _number(state) else None,
             "fault_state": int(fault) if _number(fault) else None,
+            "vin": vehicle,
         }
     return found
 

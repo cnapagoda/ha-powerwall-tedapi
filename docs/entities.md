@@ -314,6 +314,9 @@ See [Alerts](alerts.md) for what they mean.
 | Wall Connector *1234* power | `sensor.powerwall_tedapi_wall_connector_1234_power` | W. |
 | Wall Connector *1234* state 🩺 | `…_wall_connector_1234_state` | Tesla's own state number, as the cloud reports it (not translated into a name). |
 | Wall Connector *1234* fault state 🩺🚫 | `…_wall_connector_1234_fault_state` | Tesla's fault state number. |
+| Wall Connector *1234* vehicle 🩺 | `…_wall_connector_1234_vehicle` | The VIN of the vehicle plugged in, or `disconnected`. |
+
+Tesla's cloud also keeps each Wall Connector's charge sessions (`telemetry_history`, kind `charge`). Nobody has shown this integration what a session looks like yet, so there is no energy sensor per Wall Connector: if you have one, a [hardware report](https://github.com/cnapagoda/ha-powerwall-tedapi/issues/new?template=hardware_report.yml) with the integration's diagnostics would let it be added.
 
 ## Tesla tariff
 

@@ -151,8 +151,10 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: TedapiC
     # Pack serials are dictionary keys, and the end of one can be in the
     # pack's name: a list, numbered.
     data, pack_serials = number_packs(dict(coordinator.data or {}))
-    # So are the Wall Connectors' serials.
-    data["wall_connectors"] = list((data.get("wall_connectors") or {}).values())
+    # So are the Wall Connectors' serials, and a plugged-in vehicle's VIN
+    # identifies its owner.
+    data["wall_connectors"] = [{k: v for k, v in connector.items() if k != "vin"}
+                               for connector in (data.get("wall_connectors") or {}).values()]
     # The followers are keyed by serial too.
     followers = data.get("follower_units") or {}
     pack_serials += tuple(serial for serial in followers if serial not in pack_serials)

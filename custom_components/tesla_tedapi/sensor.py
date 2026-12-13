@@ -1431,6 +1431,13 @@ WALL_CONNECTOR_SENSORS = (
         entity_category=EntityCategory.DIAGNOSTIC,
         entity_registry_enabled_default=False,
     ),
+    # The plugged-in vehicle's VIN, or "disconnected".
+    WallConnectorSensorEntityDescription(
+        key="vin",
+        translation_key="wall_connector_vin",
+        value_key="vin",
+        entity_category=EntityCategory.DIAGNOSTIC,
+    ),
 )
 
 

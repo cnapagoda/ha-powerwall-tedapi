@@ -247,10 +247,12 @@ def test_live_grid_status_caps_small_clock_skew_at_original_read(skew) -> None:
 
 def test_live_status_helpers() -> None:
     live = LIVE["response"]
-    assert wall_connectors(live) == {WALL_CONNECTOR: {"power": 7200.4, "state": 2, "fault_state": 2}}
+    assert wall_connectors(live) == {WALL_CONNECTOR: {"power": 7200.4, "state": 2, "fault_state": 2,
+                                                      "vin": "5YJ3E1EA0KF000000"}}
     assert wall_connectors({}) == {} and wall_connectors({"wall_connectors": "x"}) == {}
     assert wall_connectors({"wall_connectors": [{"din": "a", "wall_connector_power": None}]}) == {
-        "a": {"power": None, "state": None, "fault_state": None}}
+        "a": {"power": None, "state": None, "fault_state": None, "vin": None}}
+    assert wall_connectors({"wall_connectors": [{"din": "a", "vin": None}]})["a"]["vin"] == "disconnected"
     assert live_readings(live) == {"solar_power": 1234.4, "battery_power": -500.0, "grid_power": 20.0,
                                    "home_power": 754.4, "battery_level": 61.2}
     assert live_readings({"solar_power": None, "grid_power": True}) == {}
@@ -265,6 +267,8 @@ async def test_wall_connector_sensors(hass: HomeAssistant, fake_powerwall) -> No
         assert hass.states.get(_eid(hass, "sensor", f"wall_connector_{WALL_CONNECTOR}_state")).state == "2"
         fault = er.async_get(hass).async_get(_eid(hass, "sensor", f"wall_connector_{WALL_CONNECTOR}_fault_state"))
         assert fault.disabled_by is not None
+        vehicle = hass.states.get(_eid(hass, "sensor", f"wall_connector_{WALL_CONNECTOR}_vin"))
+        assert vehicle.state == "5YJ3E1EA0KF000000" and "vehicle" in vehicle.attributes["friendly_name"]
         # The live status is read at most once a few minutes.
         client = cloud(fake_powerwall).client
         reads = []
