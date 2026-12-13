@@ -202,6 +202,7 @@ For a Powerwall that Home Assistant can't reach on the network. On the first pag
 | Tesla tariff, Wall Connectors | Grid outage history, firmware tracking |
 
 - Readings are read every minute with Teslemetry or Tesla Fleet, and every 5 minutes with a Tesla account, which Tesla rate-limits (the attribute `last_updated` says when); settings every 5 minutes. For kWh in the Energy dashboard, put Home Assistant's **Integral** helper on the power sensors; at these rates it's an estimate.
+- **Battery energy remaining** and **Battery full capacity** are made once Tesla reports the figures. For some sites it never does.
 - **⋮ → Reconfigure** adds a local connection later: enter the gateway address and password. The entry, its entities and their history stay. A signed connection needs the file of a key that is already registered ([path B](#b-upload-a-key-that-is-already-registered)); to register one with the wizard, remove the entry and add it again with path A.
 - The other way round, an entry with a cloud backup can stop using its local connection: **⋮ → Reconfigure → Use Tesla's cloud only**. The address, password and key stay saved. Not while an off-grid run started here is on.
 - If Tesla's cloud doesn't answer, the entities go *unavailable* until it does.

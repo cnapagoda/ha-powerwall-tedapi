@@ -86,6 +86,40 @@ async def test_readings_and_settings_come_from_the_cloud(hass: HomeAssistant, fa
     assert entry.runtime_data.dispatch is None and entry.runtime_data.off_grid is None
 
 
+async def test_capacity_sensors_wait_for_teslas_figures(hass: HomeAssistant, fake_powerwall) -> None:
+    """Tesla's live status has no capacity figures for some sites (seen on a
+    Powerwall 3, Owner API and Fleet API alike): the two capacity sensors are
+    made once it has, not left unavailable for good, and then they stay."""
+    capacity = {"battery_full_capacity", "battery_energy_remaining"}
+    bare = {k: v for k, v in LIVE["response"].items() if k not in ("energy_left", "total_pack_energy")}
+
+    def _bare(self, force=False):
+        return {"response": {**bare, "timestamp": datetime.now(UTC).isoformat()}}
+
+    with patch.object(FakePowerwall, "_site_power", _bare):
+        entry = await _setup(hass, CLOUD)
+    assert not capacity & _keys(hass, entry)
+    assert hass.states.get(_eid(hass, "sensor", "battery_level")).state == "61.2"
+
+    # The figures arrive: the sensors are made, without a reload.
+    coordinator = entry.runtime_data.coordinator
+    for backend in coordinator.backends:
+        backend.live = None
+    # (The fake's client took its live status function when it was made.)
+    with patch.object(cloud(fake_powerwall).client, "get_site_power", lambda: _live(None)):
+        await _refresh(hass, entry)
+    assert capacity <= _keys(hass, entry)
+    assert hass.states.get(_eid(hass, "sensor", "battery_full_capacity")).state == "13.8"
+    assert hass.states.get(_eid(hass, "sensor", "battery_energy_remaining")).state == "8.3"
+
+    # Set up before: kept over a restart whose first reading has none.
+    with patch.object(FakePowerwall, "_site_power", _bare):
+        assert await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done()
+    assert capacity <= _keys(hass, entry)
+    assert hass.states.get(_eid(hass, "sensor", "battery_full_capacity")).state == "unavailable"
+
+
 async def test_settings_are_changed_through_the_cloud(hass: HomeAssistant, fake_powerwall) -> None:
     with patch.object(FakePowerwall, "_site_power", _live):
         entry = await _setup(hass, CLOUD)

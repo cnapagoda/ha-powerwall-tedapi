@@ -242,6 +242,9 @@ COUNTER_SENSORS = frozenset({
 # The sensors of an entry without a local connection (cloud only): what the
 # cloud's live status gives, and the check of the cloud itself.
 CLOUD_ONLY_SENSORS = CLOUD_READING_SENSORS | {"grid_status", "setup_health"}
+# In cloud only, made once Tesla's live status has a value for them: for
+# some sites it gives no capacity figures at all.
+CLOUD_CAPACITY_SENSORS = frozenset({"battery_energy_remaining", "battery_full_capacity"})
 
 SENSORS: tuple[TedapiSensorEntityDescription, ...] = (
     # Power: battery + = discharging; grid + = importing
@@ -1029,7 +1032,8 @@ async def async_setup_entry(
 ) -> None:
     coordinator = entry.runtime_data.coordinator
     if coordinator.cloud_only:
-        async_add_entities(TedapiSensor(coordinator, d) for d in SENSORS if d.key in CLOUD_ONLY_SENSORS)
+        async_add_entities(TedapiSensor(coordinator, d) for d in SENSORS
+                           if d.key in CLOUD_ONLY_SENSORS - CLOUD_CAPACITY_SENSORS)
     else:
         async_add_entities(TedapiSensor(coordinator, d) for d in SENSORS
                            if coordinator.counters_supported or d.key not in COUNTER_SENSORS)
@@ -1063,6 +1067,13 @@ async def async_setup_entry(
     @callback
     def add_new() -> None:
         data = coordinator.data or {}
+        if coordinator.cloud_only:
+            # With a value now, or set up before (kept over a reading without one).
+            capacity = [d for d in SENSORS if d.key in CLOUD_CAPACITY_SENSORS and d.key not in known
+                        and (d.value_fn(data) is not None or _registered(d.key))]
+            known.update(d.key for d in capacity)
+            async_add_entities(TedapiSensor(coordinator, d) for d in capacity)
+            return
         if not data.get("local_ok"):
             return
         new: list[TedapiSensorEntityDescription] = []
