@@ -307,7 +307,7 @@ See [Alerts](alerts.md) for what they mean.
 
 ## Wall Connector
 
-☁️ From the cloud backup's live status (the gateway doesn't report Wall Connectors), read every minute through Tesla Fleet or Teslemetry and every 5 minutes through the Owner API. One set per Wall Connector, named after the last four characters of its serial number.
+☁️ From the cloud backup's live status (the gateway doesn't report Wall Connectors), read every minute through Teslemetry and every 5 minutes through the Owner API or your own Tesla Fleet app. One set per Wall Connector, named after the last four characters of its serial number.
 
 | Entity | Example entity ID | Notes |
 |---|---|---|

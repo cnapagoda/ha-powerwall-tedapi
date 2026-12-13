@@ -320,8 +320,9 @@ async def test_migration_drops_test_build_option(hass: HomeAssistant, fake_power
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
-    assert entry.minor_version == 2
-    assert entry.options == {"scan_interval": 20}
+    assert entry.minor_version == 3
+    # 1.3 (2.11.0) keeps one device per gateway for an entry from before.
+    assert entry.options == {"scan_interval": 20, "unit_devices": False}
     assert entry.runtime_data.coordinator.backends == []
 
 

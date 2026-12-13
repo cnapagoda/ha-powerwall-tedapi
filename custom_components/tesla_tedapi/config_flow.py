@@ -127,6 +127,10 @@ from .privacy import scrub
 
 _LOGGER = logging.getLogger(__name__)
 
+# The options a new entry starts with (2.11.0): one device per Powerwall.
+# Entries from before keep their own setting (see async_migrate_entry).
+_NEW_ENTRY_OPTIONS = {CONF_UNIT_DEVICES: True}
+
 CONF_CALLBACK = "callback"
 CONF_CLOUD = "cloud_backup"
 CONF_SITE = "site"
@@ -587,8 +591,10 @@ class TedapiConfigFlow(TeslaLoginMixin, config_entry_oauth2_flow.AbstractOAuth2F
     """Set up a Powerwall."""
 
     DOMAIN = DOMAIN
+    # 1.3 (2.11.0): one device per Powerwall is the default for new entries;
+    # entries from before keep their setting (async_migrate_entry).
     VERSION = 1
-    MINOR_VERSION = 2
+    MINOR_VERSION = 3
 
     def __init__(self) -> None:
         super().__init__()
@@ -1164,7 +1170,7 @@ class TedapiConfigFlow(TeslaLoginMixin, config_entry_oauth2_flow.AbstractOAuth2F
             data.update(self._account_data(self._site))
         if self._fleet is not None:
             data.update(self._fleet)
-        options = {CONF_CLOUD_BACKENDS: BACKEND_FLEET} if self._fleet is not None else {}
+        options = {**_NEW_ENTRY_OPTIONS, **({CONF_CLOUD_BACKENDS: BACKEND_FLEET} if self._fleet is not None else {})}
         return self.async_create_entry(title=f"Powerwall {self.unique_id} (cloud)", data=data, options=options)
 
     async def _async_finish(self) -> ConfigFlowResult:
@@ -1202,7 +1208,7 @@ class TedapiConfigFlow(TeslaLoginMixin, config_entry_oauth2_flow.AbstractOAuth2F
         data.setdefault(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)
         label = "v1r" if self._mode == MODE_V1R else "Wi-Fi"
         # A Fleet API sign-in made in setup is the cloud backup.
-        options = {CONF_CLOUD_BACKENDS: BACKEND_FLEET} if self._fleet is not None else {}
+        options = {**_NEW_ENTRY_OPTIONS, **({CONF_CLOUD_BACKENDS: BACKEND_FLEET} if self._fleet is not None else {})}
         return self.async_create_entry(title=f"Powerwall {self.unique_id} ({label})", data=data,
                                        options=options)
 

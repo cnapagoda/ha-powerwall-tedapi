@@ -85,9 +85,13 @@ async def _set_option(hass: HomeAssistant, entry, on: bool) -> None:
 
 
 async def test_off_by_default_everything_on_the_gateway(hass: HomeAssistant, fake_powerwall) -> None:
+    """An entry from before 2.11.0 (minor version 2): the migration writes the
+    option it ran with, off, so nothing moves at the update."""
     FakePowerwall.battery_blocks = BLOCKS
     FakePowerwall.extra_packs = FOLLOWER_VITALS
-    await _setup(hass, V1R)
+    entry = await _setup(hass, V1R)
+    assert entry.minor_version == 3 and entry.options["unit_devices"] is False
+    assert not entry.runtime_data.coordinator.unit_devices
     gateway = _device(hass, DIN)
     for key in LEADER_KEYS + FOLLOWER_KEYS + EXPANSION_KEYS:
         assert _entity(hass, key).device_id == gateway.id, key
@@ -205,8 +209,10 @@ async def test_a_follower_in_the_config_has_its_device_before_it_is_read(hass: H
 
 
 async def test_new_install_with_the_option_on(hass: HomeAssistant, fake_powerwall) -> None:
-    """Set up with the option on: entity ids come from the unit's device name."""
-    await _setup(hass, V1R, {"unit_devices": True})
+    """Set up with the option on (what the wizard writes since 2.11.0): entity
+    ids come from the unit's device name. The migration leaves it on."""
+    entry = await _setup(hass, V1R, {"unit_devices": True})
+    assert entry.minor_version == 3 and entry.options == {"unit_devices": True}
     leader = _device(hass, f"{DIN}_{LEADER}")
     assert _entity(hass, f"pack_{LEADER}_health").entity_id == "sensor.powerwall_3_battery_health"
     assert _entity(hass, "fan_A_speed").entity_id == "sensor.powerwall_3_fan_a_speed"

@@ -12,7 +12,7 @@ The Tesla app and Tesla's cloud still show the value you chose, but the gateway 
 It reads the gateway's own settings on every poll. When a value you set (or the one the cloud has) is missing:
 
 - **Grid export mode** or **Grid charging** keeps showing **your** value, with `missing_on_powerwall: true`.
-- Over a signed connection, the value is **written back**, at most every 2 minutes per setting. Each restore is logged at info level; only a failed restore is a warning.
+- Over a signed connection, the value is **written back**, at most every 2 minutes per setting. Each restore is logged at info level; only a failed restore is a warning. After a failed restore the wait before the next try doubles each time (4, 8, 16 minutes… up to an hour), so a gateway that refuses the write isn't asked every two minutes; the first failure is the warning, the later tries are info. A restore that works resets the wait.
 - `restored_count` and `last_restored` record it.
 
 A value that is the same as Tesla's default is left alone, and nothing is written over a Wi-Fi password connection or for a cloud-only entry.

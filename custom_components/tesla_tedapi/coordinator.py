@@ -123,7 +123,9 @@ from .const import (
     PATH_SIGNED,
     PATH_WIFI_FALLBACK,
     PATH_WIFI_PASSWORD,
+    PROVIDER_TESLEMETRY,
     REAUTH_KEY_REFUSED,
+    RESTORE_MAX_SECONDS,
     RESTORE_MIN_SECONDS,
     SOLAR_CURTAILMENT_KEY,
     TARIFF_PENDING_MAX,
@@ -801,6 +803,9 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.restores: dict[str, int] = dict.fromkeys(DROPPABLE_SETTINGS, 0)
         self.last_restored: dict[str, datetime | None] = dict.fromkeys(DROPPABLE_SETTINGS)
         self._restore_at: dict[str, float] = {}
+        # How long to wait before the next restore of each setting: the
+        # minimum, doubled after each failed restore (2.11.0).
+        self._restore_wait: dict[str, float] = {}
         # Cloud writes waiting to show up in the readings, by setting.
         self.cloud_writes: dict[str, CloudWrite] = {}
         self.outages = OutageTracker()
@@ -944,10 +949,16 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     self.fleet_signin_needed = True
                     continue
                 fleet = FleetBackup(hass, api, int(data[CONF_FLEET_SITE_ID]))
+                provider = data.get(CONF_FLEET_PROVIDER)
+                # Teslemetry's plan allows a read a minute; calls on the
+                # user's own Tesla Fleet app are billed, so it reads like
+                # the Owner API, every 5 minutes.
+                live_seconds = CLOUD_LIVE_SECONDS_FLEET if provider == PROVIDER_TESLEMETRY else CLOUD_LIVE_SECONDS_OWNER
                 backends.append(CloudBackend(
                     name, lambda fleet=fleet: fleet, writable=lambda fleet=fleet: fleet.can_write,
                     server=lambda api=api: api.server,
-                    extras_seconds=OWNER_EXTRAS_SECONDS, display=provider_label(data.get(CONF_FLEET_PROVIDER))))
+                    extras_seconds=OWNER_EXTRAS_SECONDS, live_seconds=live_seconds,
+                    display=provider_label(provider)))
         return backends
 
     def backend(self, name: str) -> CloudBackend | None:
@@ -1292,8 +1303,9 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         control[key] = wanted
         name = key.replace("_", " ")
         last = self._restore_at.get(key)
+        wait = self._restore_wait.get(key, RESTORE_MIN_SECONDS)
         if (self.restore_settings and self._conn_mode == MODE_V1R
-                and (last is None or time.monotonic() - last >= RESTORE_MIN_SECONDS)):
+                and (last is None or time.monotonic() - last >= wait)):
             self._restore_at[key] = time.monotonic()
             setter = pw.set_grid_export if key == "grid_export" else pw.set_grid_charging
             try:
@@ -1304,11 +1316,19 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             if ok:
                 self.restores[key] += 1
                 self.last_restored[key] = dt_util.utcnow()
+                self._restore_wait[key] = RESTORE_MIN_SECONDS
                 # Normal: the gateway drops these about hourly. Only a failed
                 # restore is worth a warning.
                 _LOGGER.info("The Powerwall dropped its %s setting; restored it to %s", name, wanted)
                 return False
-            _LOGGER.warning("The Powerwall dropped its %s setting; restoring %s failed", name, wanted)
+            # A gateway that refuses the write (firmware that no longer takes
+            # it from this key, say) isn't asked again every two minutes: the
+            # wait doubles each time, up to an hour. The warning once per
+            # streak; the retries at info level.
+            self._restore_wait[key] = min(wait * 2, RESTORE_MAX_SECONDS)
+            log = _LOGGER.warning if wait == RESTORE_MIN_SECONDS else _LOGGER.info
+            log("The Powerwall dropped its %s setting; restoring %s failed, next try in %d minutes",
+                name, wanted, self._restore_wait[key] // 60)
         return True
 
     def _take_energy(self, key: str, value: Any) -> None:
@@ -2421,7 +2441,7 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             if backend.failing:
                 continue
             now = time.monotonic()
-            seconds = CLOUD_LIVE_SECONDS_OWNER if backend.name == BACKEND_OWNER else CLOUD_LIVE_SECONDS_FLEET
+            seconds = backend.live_seconds
             # Read only for the grid state, and its last sample had none.
             keep = max(seconds, CLOUD_GRID_RETRY_SECONDS) if live and backend.live_no_grid else seconds
             if backend.live is not None and now - backend.live[0] < keep:

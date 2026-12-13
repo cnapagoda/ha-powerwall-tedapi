@@ -98,7 +98,7 @@ async def test_local_only_entry_forgets_the_sign_in_again(hass: HomeAssistant, t
     assert result["type"] is FlowResultType.ABORT and result["reason"] == "reauth_successful"
     assert entry.data["rsa_key_path"].endswith("k.pem")
     assert not {"owners_email", "owners_authpath", "site_id"} & entry.data.keys()
-    assert entry.options == {"cloud_backends": "none"}
+    assert entry.options == {"cloud_backends": "none", "unit_devices": False}
     assert not _tokens(hass).exists()
 
 
@@ -111,7 +111,7 @@ async def test_local_only_entry_can_keep_it_as_the_cloud_backup(hass: HomeAssist
     assert result["reason"] == "reauth_successful"
     assert entry.data["owners_email"] == OWNER and entry.data["site_id"] == 42
     # Turned on as the backup, not left at None.
-    assert entry.options == {"cloud_backends": "owner_api"}
+    assert entry.options == {"cloud_backends": "owner_api", "unit_devices": False}
     assert OWNER in json.loads(_tokens(hass).read_text())
 
 
@@ -124,7 +124,7 @@ async def test_entry_with_a_sign_in_isnt_asked(hass: HomeAssistant, tmp_path: Pa
         result = await _register(hass, tmp_path, await _reauth_key(hass, entry))
     assert result["type"] is FlowResultType.ABORT and result["reason"] == "reauth_successful"
     assert entry.data["owners_email"] == OWNER and entry.data["site_id"] == 42
-    assert entry.options == {"cloud_backends": "owner_api"}
+    assert entry.options == {"cloud_backends": "owner_api", "unit_devices": False}
 
 
 async def test_start_over_goes_back_to_the_key_menu(hass: HomeAssistant, tmp_path: Path, fake_powerwall) -> None:

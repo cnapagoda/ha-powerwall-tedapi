@@ -193,8 +193,11 @@ DROPPABLE_SETTINGS = {
 }
 # Experimental: Tesla's on-grid solar curtailment flag in the gateway's site_info.
 SOLAR_CURTAILMENT_KEY = "on_grid_solar_curtailment_enabled"
-# A restore of each setting is written at most this often.
+# A restore of each setting is written at most this often; after a failed
+# restore the wait doubles each time, up to RESTORE_MAX_SECONDS, so a gateway
+# that refuses the write isn't asked every two minutes.
 RESTORE_MIN_SECONDS = 120
+RESTORE_MAX_SECONDS = 3600
 
 # Cloud reads of settings are cached this long (Owner API rate limits).
 CLOUD_CACHE_SECONDS = 300

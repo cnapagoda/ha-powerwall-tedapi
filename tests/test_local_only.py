@@ -86,7 +86,7 @@ async def test_setup_local_only_forgets_the_owner_api_sign_in(hass: HomeAssistan
     data = result["data"]
     assert data["connection_mode"] == "v1r" and data["rsa_key_path"].endswith("k.pem")
     assert not {"owners_email", "owners_authpath", "site_id"} & data.keys()
-    assert result["options"] == {}
+    assert result["options"] == {"unit_devices": True}
     assert not fleet_mod.has_signin(data)
     # The token saved at the sign-in is gone, and the site pin with it.
     assert not (_folder(hass) / AUTH_FILE).exists()
@@ -113,7 +113,7 @@ async def test_setup_local_only_forgets_a_fleet_api_sign_in(hass: HomeAssistant,
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert not set(TESLEMETRY) & result["data"].keys()
     # Not the Fleet API backup a kept sign-in gets.
-    assert result["options"] == {}
+    assert result["options"] == {"unit_devices": True}
 
 
 async def test_key_upload_and_wifi_setups_arent_asked(hass: HomeAssistant, tmp_path: Path) -> None:

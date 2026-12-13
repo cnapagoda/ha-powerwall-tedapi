@@ -46,6 +46,7 @@ from .const import (
     CONF_MACS,
     CONF_MQTT_PUBLISH,
     CONF_OAUTH_TOKEN,
+    CONF_UNIT_DEVICES,
     DISPATCH_MAX_SECONDS,
     DISPATCH_MAX_WATTS,
     DOMAIN,
@@ -361,12 +362,17 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
 async def async_migrate_entry(hass: HomeAssistant, entry: TedapiConfigEntry) -> bool:
     """1.1 -> 1.2 (2.3.0): drop the "fleet_backup" option left by a test build
-    of 2.2.1. The Tesla Fleet backup is now chosen under Cloud backup."""
+    of 2.2.1. The Tesla Fleet backup is now chosen under Cloud backup.
+    1.2 -> 1.3 (2.11.0): one device per Powerwall is on for new entries; an
+    entry from before that never chose keeps one device, as it had."""
     if entry.version > 1:
         return False
     if entry.minor_version < 2:
         options = {k: v for k, v in entry.options.items() if k != "fleet_backup"}
         hass.config_entries.async_update_entry(entry, options=options, minor_version=2)
+    if entry.minor_version < 3:
+        options = {CONF_UNIT_DEVICES: False, **entry.options}
+        hass.config_entries.async_update_entry(entry, options=options, minor_version=3)
     return True
 
 

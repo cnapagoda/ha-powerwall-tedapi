@@ -340,6 +340,23 @@ async def test_the_site_infos_extras(hass: HomeAssistant, fake_powerwall, fleet,
     assert full.state == "26.0" and "basis" not in full.attributes
 
 
+async def test_own_fleet_app_is_read_every_five_minutes(hass: HomeAssistant, fake_powerwall, fleet) -> None:
+    """2.11.0: Tesla bills the calls on the user's own Fleet app, so its live
+    status is read like the Owner API's; Teslemetry's plan allows a minute."""
+    fleet.live = {"island_status": "on_grid", "percentage_charged": 40.0, "timestamp": datetime.now(UTC).isoformat()}
+    teslemetry = await _setup_fleet(hass, {"connection_mode": "cloud", "scan_interval": 30, **TESLEMETRY})
+    assert [b.live_seconds for b in teslemetry.runtime_data.coordinator.backends] == [60]
+    await hass.config_entries.async_unload(teslemetry.entry_id)
+    own_app = {"fleet_provider": "tesla_fleet", "fleet_site_id": 42, "auth_implementation": "tesla_tedapi_x",
+               "fleet_server": "https://fleet-api.prd.na.vn.cloud.tesla.com", "token": {"access_token": "x"}}
+    entry = await _setup_fleet(hass, {"connection_mode": "cloud", "scan_interval": 30, **own_app})
+    assert [b.live_seconds for b in entry.runtime_data.coordinator.backends] == [300]
+    assert hass.states.get(_eid(hass, "sensor", "grid_status")).state == "up"
+    with patch.object(FakePowerwall, "_site_power", _live):
+        both = await _setup_fleet(hass, {**CLOUD, **own_app}, "owner_then_fleet")
+    assert [b.live_seconds for b in both.runtime_data.coordinator.backends] == [300, 300]
+
+
 def test_nameplate_readings_and_permission() -> None:
     from custom_components.tesla_tedapi.cloud import _permission, nameplate_readings
 
@@ -455,7 +472,7 @@ async def test_setup_with_a_tesla_account(hass: HomeAssistant) -> None:
     assert result["result"].unique_id == DIN  # the id a local connection gives too
     assert result["data"] == {"connection_mode": "cloud", "scan_interval": 30, "owners_email": "owner@example.com",
                               "owners_authpath": hass.config.path("tesla_tedapi"), "site_id": 42}
-    assert result["options"] == {}
+    assert result["options"] == {"unit_devices": True}  # the 2.11.0 default for new entries
 
 
 async def test_setup_asks_which_site(hass: HomeAssistant) -> None:
@@ -492,7 +509,8 @@ async def test_setup_with_teslemetry(hass: HomeAssistant, fleet) -> None:
     assert result["result"].unique_id == DIN
     assert result["data"]["connection_mode"] == "cloud" and result["data"]["fleet_site_id"] == 42
     assert result["data"]["fleet_provider"] == "teslemetry" and "host" not in result["data"]
-    assert result["options"] == {"cloud_backends": "tesla_fleet"}  # the sign-in is what it runs on
+    # The sign-in is what it runs on.
+    assert result["options"] == {"cloud_backends": "tesla_fleet", "unit_devices": True}
 
 
 # -- Reconfigure ---------------------------------------------------------------

@@ -139,6 +139,49 @@ async def test_restore_that_fails_is_logged(hass: HomeAssistant, fake_powerwall,
     assert state.attributes["missing_on_powerwall"] is True
 
 
+async def test_failed_restores_back_off(hass: HomeAssistant, fake_powerwall, caplog) -> None:
+    """2.11.0: after a failed restore the wait doubles (4, 8, … 60 minutes),
+    the first failure is the warning and the rest info; a restore that
+    works resets the wait."""
+    from custom_components.tesla_tedapi.const import RESTORE_MAX_SECONDS, RESTORE_MIN_SECONDS
+
+    entry = await _setup(hass, V1R)
+    coordinator = entry.runtime_data.coordinator
+    fake_powerwall.export_rule = None
+    writes: list[str] = []
+
+    def refused(self, mode):
+        writes.append(mode)
+        return {"error": "refused"}
+
+    async def refresh_after(seconds: float) -> None:
+        coordinator._restore_at["grid_export"] -= seconds
+        await coordinator.async_refresh()
+        await hass.async_block_till_done()
+
+    with patch.object(FakePowerwall, "set_grid_export", refused), caplog.at_level(logging.INFO):
+        await coordinator.async_refresh()
+        await hass.async_block_till_done()
+        assert writes == ["pv_only"] and coordinator._restore_wait["grid_export"] == 2 * RESTORE_MIN_SECONDS
+        # Two minutes later: not yet.
+        await refresh_after(RESTORE_MIN_SECONDS)
+        assert writes == ["pv_only"]
+        # Four minutes: tried again, at info level, and the wait doubles.
+        await refresh_after(RESTORE_MIN_SECONDS)
+        assert writes == ["pv_only"] * 2 and coordinator._restore_wait["grid_export"] == 4 * RESTORE_MIN_SECONDS
+        failures = [r for r in caplog.records if "restoring pv_only failed" in r.getMessage()]
+        assert [r.levelno for r in failures] == [logging.WARNING, logging.INFO]
+        assert "next try in 4 minutes" in failures[0].getMessage()
+        # Never longer than an hour.
+        coordinator._restore_wait["grid_export"] = RESTORE_MAX_SECONDS
+        await refresh_after(RESTORE_MAX_SECONDS)
+        assert coordinator._restore_wait["grid_export"] == RESTORE_MAX_SECONDS
+    # The gateway takes it again: restored, and the wait is back to 2 minutes.
+    await refresh_after(RESTORE_MAX_SECONDS)
+    assert coordinator._restore_wait["grid_export"] == RESTORE_MIN_SECONDS
+    assert hass.states.get(_eid(hass, "select", "grid_export")).attributes["restored_count"] == 1
+
+
 @pytest.mark.parametrize("read", [_raise, lambda self: None])
 async def test_backup_events_unreadable_from_the_start(hass: HomeAssistant, fake_powerwall, read) -> None:
     with patch.object(FakePowerwall, "get_backup_events", read):

@@ -25,6 +25,7 @@ from .const import (
     BACKEND_FLEET,
     BACKEND_OWNER,
     CLOUD_AUTH_FAILURES,
+    CLOUD_LIVE_SECONDS_OWNER,
     OWNER_RENEW_RETRY_SECONDS,
     OWNER_RENEW_SECONDS,
     SITE_FILE,
@@ -75,6 +76,9 @@ class CloudBackend:
     # at most every extras_seconds.
     extras: tuple[float, dict[str, Any]] | None = None
     extras_seconds: float = 0
+    # How often the live status is read at most (Teslemetry's plan allows a
+    # minute; the Owner API is rate limited and a Tesla Fleet app is billed).
+    live_seconds: float = CLOUD_LIVE_SECONDS_OWNER
     # The site's live status: (monotonic time, values), read only when it is
     # needed (Wall Connectors, cloud readings) and at most every
     # CLOUD_LIVE_SECONDS_*.

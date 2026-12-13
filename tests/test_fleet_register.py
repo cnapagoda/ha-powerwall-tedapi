@@ -115,7 +115,7 @@ async def test_register_through_teslemetry(hass: HomeAssistant, tmp_path, fleet)
     assert "owners_email" not in data
     assert {k: data[k] for k in TESLEMETRY} == TESLEMETRY
     # The sign-in is the cloud backup too.
-    assert result["options"] == {"cloud_backends": "tesla_fleet"}
+    assert result["options"] == {"cloud_backends": "tesla_fleet", "unit_devices": True}
 
 
 async def test_teslemetry_uses_the_account_region(hass: HomeAssistant, tmp_path, fleet) -> None:
@@ -262,7 +262,7 @@ async def test_new_key_from_options_through_teslemetry(hass: HomeAssistant, tmp_
     assert result["type"] is FlowResultType.ABORT and result["reason"] == "reauth_successful"
     assert entry.data["rsa_key_path"].endswith("k.pem")
     assert entry.data["fleet_token"] == "tm-token"
-    assert entry.options == {"cloud_backends": "fleet_then_owner"}
+    assert entry.options == {"cloud_backends": "fleet_then_owner", "unit_devices": False}
 
 
 async def _fleet_signin_flow(hass: HomeAssistant, entry: MockConfigEntry) -> str:
@@ -406,7 +406,7 @@ async def test_wifi_with_teslemetry_for_settings(hass: HomeAssistant, fleet) -> 
         result = await _teslemetry(hass, result)
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["data"]["connection_mode"] == "wifi" and result["data"]["fleet_site_id"] == 42
-    assert result["options"] == {"cloud_backends": "tesla_fleet"}
+    assert result["options"] == {"cloud_backends": "tesla_fleet", "unit_devices": True}
     assert not [call for call in fleet.calls if "authorized_client" in str(call)]
 
 
