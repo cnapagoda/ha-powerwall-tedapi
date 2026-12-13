@@ -53,6 +53,11 @@ async def async_setup_entry(
             ("storm_watch_capable", lambda: CloudStateSensor(coordinator, "storm_watch_active", "storm_active")),
             ("grid_services_enabled",
              lambda: CloudStateSensor(coordinator, "grid_services_active", "grid_services_active")),
+            ("backup_capable_reported",
+             lambda: CloudStateSensor(coordinator, "backup_capable", "backup_capable", diagnostic=True)),
+            ("permission_to_operate_reported",
+             lambda: CloudStateSensor(coordinator, "permission_to_operate", "permission_to_operate",
+                                      diagnostic=True)),
         ])
 
 
@@ -206,11 +211,15 @@ class BackupEventSensor(TedapiEntity, BinarySensorEntity):
 
 
 class CloudStateSensor(TedapiCloudEntity, BinarySensorEntity):
-    """Storm Watch or grid services active, as the Tesla cloud reports it."""
+    """Storm Watch or grid services active, whether the site can back up the
+    house, its permission to operate: as the Tesla cloud reports them."""
 
-    def __init__(self, coordinator: TedapiCoordinator, key: str, value_key: str) -> None:
+    def __init__(self, coordinator: TedapiCoordinator, key: str, value_key: str, *,
+                 diagnostic: bool = False) -> None:
         super().__init__(coordinator, key, value_key)
         self._attr_translation_key = key
+        if diagnostic:
+            self._attr_entity_category = EntityCategory.DIAGNOSTIC
 
     @property
     def is_on(self) -> bool | None:

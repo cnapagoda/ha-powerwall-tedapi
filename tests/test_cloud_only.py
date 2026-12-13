@@ -12,7 +12,7 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.exceptions import ServiceValidationError
-from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import device_registry as dr, entity_registry as er
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
@@ -108,7 +108,8 @@ async def test_readings_and_settings_come_from_the_cloud(hass: HomeAssistant, fa
         "solar_power", "battery_power", "grid_power", "home_power", "grid_import_power", "grid_export_power",
         "battery_discharge_power", "battery_charge_power", "battery_level", "battery_full_capacity",
         "battery_energy_remaining", "backup_time_remaining", "grid_status", "setup_health", "grid_connected",
-        "storm_watch_active", "backup_reserve", "operation_mode", "grid_export", "grid_charging", "storm_watch",
+        "storm_watch_active", "backup_capable", "backup_reserve", "operation_mode", "grid_export", "grid_charging",
+        "storm_watch",
         *ENERGY, *(f"{key}_today" for key in ENERGY), *(f"flow_{name}" for name in FLOWS)}
     assert entry.runtime_data.dispatch is None and entry.runtime_data.off_grid is None
     # Backup time from the cloud's figures: the usable 7.61 kWh at 754.4 W.
@@ -291,6 +292,65 @@ async def test_energy_through_a_fleet_api_sign_in(hass: HomeAssistant, fake_powe
     history = [path for method, path, _ in fleet.calls if "calendar_history" in path]
     assert history and all("kind=energy" in p and "time_zone=Australia%2FAdelaide" in p for p in history)
     assert {p.split("period=")[1].split("&")[0] for p in history} == {"day", "lifetime"}
+
+
+async def test_the_site_infos_extras(hass: HomeAssistant, fake_powerwall, fleet,
+                                     entity_registry_enabled_by_default) -> None:
+    """2.11.0, cloud only: firmware version, site limits (read-only), the
+    rated capacity standing in for Tesla's figures, and three states."""
+    stamp = datetime.now(UTC).isoformat()
+    fleet.info.update({"version": "26.42.2 1a2b3c4d", "nameplate_energy": 27000, "nameplate_power": 11500,
+                       "vpp_backup_reserve_percent": 20, "max_site_meter_power_ac": 10, "min_site_meter_power_ac": -5,
+                       "installation_time_zone": "Australia/Adelaide"})
+    fleet.info["components"]["permission_to_export"] = True
+    fleet.live = {"solar_power": 0.0, "load_power": 900.0, "percentage_charged": 40.0, "timestamp": stamp,
+                  "island_status": "on_grid", "backup_capable": True}
+    entry = await _setup_fleet(hass, {"connection_mode": "cloud", "scan_interval": 30, **TESLEMETRY})
+    coordinator = entry.runtime_data.coordinator
+    assert coordinator.firmware_version == "26.42.2 1a2b3c4d"
+    firmware = hass.states.get(_eid(hass, "sensor", "firmware_version"))
+    assert firmware.state == "26.42.2" and firmware.attributes["source"] == "cloud"
+    assert firmware.attributes["last_updated"] == coordinator.data["extras_updated"]
+    device = dr.async_get(hass).async_get_device(identifiers={(DOMAIN, DIN)})
+    assert device.sw_version == "26.42.2"
+    # The capacity from the rated 27 kWh and the 40 % level.
+    full = hass.states.get(_eid(hass, "sensor", "battery_full_capacity"))
+    assert full.state == "27.0" and full.attributes["basis"] == "nameplate" and full.attributes["source"] == "cloud"
+    remaining = hass.states.get(_eid(hass, "sensor", "battery_energy_remaining"))
+    assert remaining.state == "11.61" and remaining.attributes["usable_kwh"] == 10.26
+    assert hass.states.get(_eid(hass, "sensor", "backup_time_remaining")).state == "11.4"
+    # The site limits, read-only: no number entities.
+    export = hass.states.get(_eid(hass, "sensor", "site_export_limit"))
+    assert export.state == "5" and export.attributes["source"] == "cloud" and export.attributes["limited"]
+    assert hass.states.get(_eid(hass, "sensor", "site_import_limit")).state == "10"
+    assert _eid(hass, "number", "site_export_limit") is None
+    # The states the Tesla app shows.
+    assert hass.states.get(_eid(hass, "sensor", "vpp_backup_reserve")).state == "20"
+    assert hass.states.get(_eid(hass, "binary_sensor", "backup_capable")).state == "on"
+    pto = hass.states.get(_eid(hass, "binary_sensor", "permission_to_operate"))
+    assert pto.state == "on" and pto.attributes["cloud_backend"] == "tesla_fleet"
+
+    # Tesla's own capacity figures, once given, take over from the estimate.
+    fleet.live = {**fleet.live, "energy_left": 9000.0, "total_pack_energy": 26000.0,
+                  "timestamp": datetime.now(UTC).isoformat()}
+    for backend in coordinator.backends:
+        backend.live = None
+    await _refresh(hass, entry)
+    full = hass.states.get(_eid(hass, "sensor", "battery_full_capacity"))
+    assert full.state == "26.0" and "basis" not in full.attributes
+
+
+def test_nameplate_readings_and_permission() -> None:
+    from custom_components.tesla_tedapi.cloud import _permission, nameplate_readings
+
+    assert nameplate_readings({"battery_level": 50}, None) == {}
+    assert nameplate_readings({"battery_level": 50}, -1) == {}
+    assert nameplate_readings({}, 13500) == {"battery_full_kwh": 13.5}
+    assert nameplate_readings({"battery_level": 40, "home_power": 0}, 27000) == {
+        "battery_full_kwh": 27.0, "battery_usable_kwh": 10.26, "battery_remaining_kwh": 11.61}
+    assert _permission({}, {}) is None
+    assert _permission({"pto": False}, {"permission_to_export": True}) is True  # the export key is checked first
+    assert _permission({}, {"pto": "yes"}) is None  # not a bool: not reported
 
 
 async def test_settings_are_changed_through_the_cloud(hass: HomeAssistant, fake_powerwall) -> None:

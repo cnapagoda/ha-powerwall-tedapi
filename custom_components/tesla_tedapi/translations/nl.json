@@ -489,6 +489,12 @@
       "grid_services_active": {
         "name": "Netdiensten actief"
       },
+      "backup_capable": {
+        "name": "Back-up mogelijk"
+      },
+      "permission_to_operate": {
+        "name": "Toestemming om te werken"
+      },
       "wifi_internet": {
         "name": "Internet via wifi"
       },
@@ -657,6 +663,9 @@
       },
       "backup_time_remaining": {
         "name": "Resterende back-uptijd"
+      },
+      "vpp_backup_reserve": {
+        "name": "VPP back-upreserve"
       },
       "inverter_ambient_temperature": {
         "name": "Omgevingstemperatuur omvormer"

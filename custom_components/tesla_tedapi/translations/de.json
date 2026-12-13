@@ -489,6 +489,12 @@
       "grid_services_active": {
         "name": "Netzdienste aktiv"
       },
+      "backup_capable": {
+        "name": "Notstromfähig"
+      },
+      "permission_to_operate": {
+        "name": "Betriebserlaubnis"
+      },
       "wifi_internet": {
         "name": "WLAN-Internet"
       },
@@ -657,6 +663,9 @@
       },
       "backup_time_remaining": {
         "name": "Verbleibende Backup-Zeit"
+      },
+      "vpp_backup_reserve": {
+        "name": "VPP-Notstromreserve"
       },
       "inverter_ambient_temperature": {
         "name": "Wechselrichter-Umgebungstemperatur"

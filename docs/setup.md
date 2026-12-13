@@ -199,11 +199,12 @@ For a Powerwall that Home Assistant can't reach on the network. On the first pag
 |---|---|
 | Solar, battery, grid and home power, battery level, energy remaining, full capacity, grid status | Alerts, battery packs, temperatures, fans, phases |
 | Lifetime and daily energy (kWh) and the energy flows, from Tesla's own history ([details](entities.md#energy-from-the-cloud)) | The *(net)* battery counters, Grid counter check, Own use energy, round-trip efficiency |
-| Operation mode, backup reserve, grid charging, grid export, Storm Watch | Battery dispatch, max backup, going off-grid, site limits |
-| Tesla tariff, Wall Connectors | Grid outage history, firmware tracking |
+| Operation mode, backup reserve, grid charging, grid export, Storm Watch | Battery dispatch, max backup, going off-grid, changing the site limits |
+| Tesla tariff, Wall Connectors, firmware version, site limits (read-only) | Grid outage history, firmware update tracking |
 
 - Readings are read every minute with Teslemetry or Tesla Fleet, and every 5 minutes with a Tesla account, which Tesla rate-limits (the attribute `last_updated` says when); settings and the energy history every 5 minutes. The lifetime energy sensors work in the Energy dashboard as they do locally.
-- **Battery energy remaining** and **Battery full capacity** are made once Tesla reports the figures. For some sites it never does.
+- **Battery energy remaining** and **Battery full capacity** are made once Tesla reports the figures. For some sites it never does: the rated capacity from Tesla's site info then stands in, with attribute `basis: nameplate` ([details](entities.md#battery)).
+- Also from Tesla's site info, where it has them: the firmware version (device page and sensor), the site import and export limits (read-only), **Backup capable**, **Permission to operate** and **VPP backup reserve**.
 - **⋮ → Reconfigure** adds a local connection later: enter the gateway address and password. The entry, its entities and their history stay. A signed connection needs the file of a key that is already registered ([path B](#b-upload-a-key-that-is-already-registered)); to register one with the wizard, remove the entry and add it again with path A.
 - The other way round, an entry with a cloud backup can stop using its local connection: **⋮ → Reconfigure → Use Tesla's cloud only**. The address, password and key stay saved. Not while an off-grid run started here is on.
 - If Tesla's cloud doesn't answer, the entities go *unavailable* until it does.

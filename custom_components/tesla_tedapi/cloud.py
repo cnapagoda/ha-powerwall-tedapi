@@ -14,7 +14,8 @@ import os
 import time
 from typing import Any
 
-from aiopytedapi import cloud as tesla
+from aiopytedapi import SiteLimits, cloud as tesla
+from aiopytedapi.models import EXPORT_LIMIT_KEY, IMPORT_LIMIT_KEY
 from homeassistant.core import HomeAssistant
 
 from .client import wait_for
@@ -161,7 +162,53 @@ def site_extras(info: dict[str, Any], user_settings: dict[str, Any], components:
         # readings are only fetched when there is one.
         "wall_connectors": len(_dicts(components.get("wall_connectors"))
                                or _dicts(live.get("wall_connectors"))) or None,
+        # What else the site info has, for an entry without the gateway
+        # (cloud only): its firmware, the rated battery capacity, the site
+        # limits an installer set, and three states the Tesla app shows. The
+        # *_reported flags say the site gives the value at all.
+        "firmware_version": version if isinstance(version := info.get("version"), str) and version else None,
+        "nameplate_energy_wh": nameplate if _number(nameplate := info.get("nameplate_energy")) and nameplate > 0
+        else None,
+        "vpp_backup_reserve": vpp if _number(vpp := info.get("vpp_backup_reserve_percent")) else None,
+        "vpp_backup_reserve_reported": _number(info.get("vpp_backup_reserve_percent")),
+        "backup_capable": capable if isinstance(capable := live.get("backup_capable"), bool) else None,
+        "backup_capable_reported": isinstance(live.get("backup_capable"), bool),
+        "permission_to_operate": (pto := _permission(info, components)),
+        "permission_to_operate_reported": pto is not None,
+        "site_limits": (SiteLimits.from_config({"site_info": info}).to_dict()
+                        if any(key in info for key in (IMPORT_LIMIT_KEY, EXPORT_LIMIT_KEY)) else None),
     }
+
+
+def _permission(info: dict[str, Any], components: dict[str, Any]) -> bool | None:
+    """Whether the site has its permission to operate (commissioned, allowed
+    to export). Tesla has reported it under a few names; None when absent."""
+    for key in ("permission_to_export", "permission_to_operate", "pto"):
+        for source in (info, components):
+            if isinstance(source.get(key), bool):
+                return source[key]
+    return None
+
+
+def nameplate_readings(readings: dict[str, Any], nameplate_wh: Any) -> dict[str, Any]:
+    """Capacity figures from the rated capacity (site info's nameplate_energy)
+    for a site whose live status gives none: the full capacity as rated, and
+    the remaining and usable energy from the battery level, on the gateway's
+    scale (the app hides the bottom APP_HIDDEN_PCT). Estimates: a rated
+    capacity doesn't fall with age. {} without a nameplate."""
+    if not _number(nameplate_wh) or nameplate_wh <= 0:
+        return {}
+    full = round(float(nameplate_wh) / 1000, 2)
+    values: dict[str, Any] = {"battery_full_kwh": full}
+    level = readings.get("battery_level")
+    if _number(level):
+        usable = round(full * level * (100 - APP_HIDDEN_PCT) / 10000, 2)
+        values["battery_usable_kwh"] = usable
+        values["battery_remaining_kwh"] = round(usable + full * APP_HIDDEN_PCT / 100, 2)
+        home = readings.get("home_power")
+        if home and home > 0:
+            values["backup_hours"] = round(usable * 1000 / home, 2)
+    return values
 
 
 def _dicts(value: Any) -> list[dict[str, Any]]:

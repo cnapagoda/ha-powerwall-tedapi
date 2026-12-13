@@ -36,7 +36,7 @@ from .cloud import CLOUD_ENERGY_EXTRAS, ENERGY_KEYS, LIVE_READINGS, shown_grid_s
 from .const import CONNECTION_PATHS, DOMAIN, PATH_CLOUD, PATH_NONE
 from .coordinator import ENERGY_COUNTERS, TedapiConfigEntry, TedapiCoordinator
 from .daily import day_start
-from .entity import AddConfigEntryEntitiesCallback, TedapiEntity, unit_device
+from .entity import AddConfigEntryEntitiesCallback, TedapiCloudEntity, TedapiEntity, add_when_reported, unit_device
 from .firmware import split_version
 from .flows import FLOWS
 from .outages import month_start
@@ -136,6 +136,12 @@ def _grid_status(value: Any) -> str | None:
 
 def _firmware(d: dict[str, Any]) -> tuple[str | None, str | None]:
     return split_version(d.get("firmware_version"))
+
+
+def _capacity_basis(d: dict[str, Any]) -> dict[str, Any]:
+    """basis: nameplate when the capacity figures are estimated from the
+    rated capacity (cloud only, a site Tesla gives no figures for)."""
+    return {"basis": "nameplate"} if d.get("capacity_source") == "nameplate" else {}
 
 
 def _power(key: str) -> TedapiSensorEntityDescription:
@@ -244,8 +250,12 @@ COUNTER_SENSORS = frozenset({
 # cloud's live status gives, and the check of the cloud itself.
 CLOUD_ONLY_SENSORS = CLOUD_READING_SENSORS | {"grid_status", "setup_health"}
 # In cloud only, made once Tesla's live status has a value for them: for
-# some sites it gives no capacity figures at all (and so no backup time).
-CLOUD_CAPACITY_SENSORS = frozenset({"battery_energy_remaining", "battery_full_capacity", "backup_time_remaining"})
+# some sites it gives no capacity figures at all (and so no backup time);
+# the firmware version comes from the site info, which not every site has.
+CLOUD_CAPACITY_SENSORS = frozenset({"battery_energy_remaining", "battery_full_capacity", "backup_time_remaining",
+                                    "firmware_version"})
+# In cloud only, the site info's import and export limits, read-only.
+CLOUD_SITE_SENSORS = frozenset({"site_import_limit", "site_export_limit"})
 
 # Energy sensors the cloud's history fills in without the gateway's counters
 # (coordinator.cloud_energy): the six lifetime counters and their today
@@ -375,10 +385,11 @@ SENSORS: tuple[TedapiSensorEntityDescription, ...] = (
         value_fn=lambda d: d.get("battery_full_kwh"),
         # Each pack's capacity. Not its remaining energy, which changes on
         # every reading: that is on each pack's capacity sensor and in
-        # Battery energy remaining.
+        # Battery energy remaining. From the cloud without Tesla's figures:
+        # the rated capacity (basis nameplate).
         attrs_fn=lambda d: {
-            p["name"]: {"serial": sn, "full_kwh": p["full_kwh"]}
-            for sn, p in (d.get("packs") or {}).items()
+            **{p["name"]: {"serial": sn, "full_kwh": p["full_kwh"]} for sn, p in (d.get("packs") or {}).items()},
+            **_capacity_basis(d),
         },
     ),
     TedapiSensorEntityDescription(
@@ -390,7 +401,7 @@ SENSORS: tuple[TedapiSensorEntityDescription, ...] = (
         # Includes the bottom 5 % the Tesla app hides, like Battery full
         # capacity (Predbat pairs the two); usable_kwh is the part above it.
         value_fn=lambda d: d.get("battery_remaining_kwh"),
-        attrs_fn=lambda d: {"usable_kwh": d.get("battery_usable_kwh")},
+        attrs_fn=lambda d: {"usable_kwh": d.get("battery_usable_kwh"), **_capacity_basis(d)},
     ),
     TedapiSensorEntityDescription(
         key="battery_health",
@@ -1120,8 +1131,9 @@ async def async_setup_entry(
             # With a value now, or set up before (kept over a reading without one).
             capacity = [d for d in SENSORS if d.key in CLOUD_CAPACITY_SENSORS and d.key not in known
                         and (d.value_fn(data) is not None or _registered(d.key))]
-            capacity += [d for d, reported in CLOUD_LIVE_SENSORS if d.key not in known
-                         and (reported(data) or _registered(d.key))]
+            site = [(d, reported) for d, reported in EXTRA_SENSORS if d.key in CLOUD_SITE_SENSORS]
+            capacity += [d for d, reported in (*CLOUD_LIVE_SENSORS, *site)
+                         if d.key not in known and (reported(data) or _registered(d.key))]
             known.update(d.key for d in capacity)
             async_add_entities(TedapiSensor(coordinator, d) for d in [*capacity, *_cloud_extra_energy()])
             return
@@ -1221,6 +1233,10 @@ async def async_setup_entry(
                             TariffPriceSensor(coordinator, "sell")])
 
     if coordinator.cloud_enabled:
+        add_when_reported(entry, coordinator, async_add_entities, [
+            ("vpp_backup_reserve_reported",
+             lambda: CloudValueSensor(coordinator, "vpp_backup_reserve", "vpp_backup_reserve")),
+        ])
         # Wall Connectors come from the cloud backup's live status: added when
         # one first shows up, also while the gateway can't be reached.
         connectors: set[str] = set()
@@ -1291,6 +1307,10 @@ class TedapiSensor(TedapiEntity, SensorEntity):
         if self._cloud_energy_key:
             return (self.data.get("energy_source") == "cloud"
                     and self.entity_description.value_fn(self.data) is not None)
+        if key == "firmware_version":
+            return self.data.get("firmware_source") == "cloud"
+        if key in CLOUD_SITE_SENSORS:
+            return self.data.get("site_limits_source") == "cloud"
         return (self.data.get("readings_source") == "cloud"
                 and key in CLOUD_READING_SENSORS
                 and self.entity_description.value_fn(self.data) is not None)
@@ -1306,8 +1326,11 @@ class TedapiSensor(TedapiEntity, SensorEntity):
     @property
     def _cloud_updated_key(self) -> str:
         """The data key with the time the cloud took this value."""
-        if self.entity_description.key == "grid_status":
+        key = self.entity_description.key
+        if key == "grid_status":
             return "cloud_grid_updated"
+        if key == "firmware_version" or key in CLOUD_SITE_SENSORS:
+            return "extras_updated"
         return "energy_updated" if self._cloud_energy_key else "readings_updated"
 
     @property
@@ -1327,6 +1350,23 @@ class TedapiSensor(TedapiEntity, SensorEntity):
             # Says so while the reading isn't the gateway's own.
             return {**(attrs or {}), "source": "cloud", "last_updated": self.data.get(self._cloud_updated_key)}
         return attrs
+
+
+class CloudValueSensor(TedapiCloudEntity, SensorEntity):
+    """A value only the Tesla cloud has: the backup reserve a VPP program
+    keeps during its events (vpp_backup_reserve_percent)."""
+
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_native_unit_of_measurement = PERCENTAGE
+    _attr_state_class = SensorStateClass.MEASUREMENT
+
+    def __init__(self, coordinator: TedapiCoordinator, key: str, value_key: str) -> None:
+        super().__init__(coordinator, key, value_key)
+        self._attr_translation_key = key
+
+    @property
+    def native_value(self) -> Any:
+        return self.extras.get(self._value_key)
 
 
 class ConnectionPathSensor(TedapiEntity, SensorEntity):

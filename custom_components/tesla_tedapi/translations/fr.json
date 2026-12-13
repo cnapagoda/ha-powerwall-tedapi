@@ -489,6 +489,12 @@
       "grid_services_active": {
         "name": "Services du réseau électrique actifs"
       },
+      "backup_capable": {
+        "name": "Secours possible"
+      },
+      "permission_to_operate": {
+        "name": "Autorisation d'exploitation"
+      },
       "wifi_internet": {
         "name": "Internet par Wi-Fi"
       },
@@ -657,6 +663,9 @@
       },
       "backup_time_remaining": {
         "name": "Autonomie de secours restante"
+      },
+      "vpp_backup_reserve": {
+        "name": "Réserve de secours VPP"
       },
       "inverter_ambient_temperature": {
         "name": "Température ambiante de l'onduleur"

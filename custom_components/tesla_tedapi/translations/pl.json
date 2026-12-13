@@ -489,6 +489,12 @@
       "grid_services_active": {
         "name": "Usługi sieciowe aktywne"
       },
+      "backup_capable": {
+        "name": "Zasilanie awaryjne możliwe"
+      },
+      "permission_to_operate": {
+        "name": "Zezwolenie na pracę"
+      },
       "wifi_internet": {
         "name": "Internet przez Wi-Fi"
       },
@@ -657,6 +663,9 @@
       },
       "backup_time_remaining": {
         "name": "Pozostały czas zasilania awaryjnego"
+      },
+      "vpp_backup_reserve": {
+        "name": "Rezerwa awaryjna VPP"
       },
       "inverter_ambient_temperature": {
         "name": "Temperatura otoczenia falownika"

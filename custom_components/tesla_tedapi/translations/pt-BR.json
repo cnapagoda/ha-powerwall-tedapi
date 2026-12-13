@@ -489,6 +489,12 @@
       "grid_services_active": {
         "name": "Serviços de rede ativos"
       },
+      "backup_capable": {
+        "name": "Capaz de backup"
+      },
+      "permission_to_operate": {
+        "name": "Permissão para operar"
+      },
       "wifi_internet": {
         "name": "Internet por Wi-Fi"
       },
@@ -657,6 +663,9 @@
       },
       "backup_time_remaining": {
         "name": "Tempo de backup restante"
+      },
+      "vpp_backup_reserve": {
+        "name": "Reserva de backup VPP"
       },
       "inverter_ambient_temperature": {
         "name": "Temperatura ambiente do inversor"

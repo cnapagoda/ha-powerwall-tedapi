@@ -60,6 +60,7 @@ from .cloud import (
     live_grid_status,
     live_readings,
     live_time,
+    nameplate_readings,
     wall_connectors,
 )
 from .const import (
@@ -1796,6 +1797,8 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 except Exception as err:  # noqa: BLE001
                     _LOGGER.debug("%s Storm Watch read failed: %s", backend.label, err)
                     values = {}
+                if values:
+                    values["updated"] = dt_util.utcnow().isoformat()
                 backend.extras = (now, values)
             if any(v is not None for v in values.values()):
                 return {**values, "backend": backend.name}
@@ -2239,6 +2242,15 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 backend.check_at = time.monotonic()
             await self.hass.async_add_executor_job(self._check_cloud, due)
         data["cloud_extras"] = await self.hass.async_add_executor_job(self._cloud_extras) if self.backends else {}
+        data["extras_updated"] = data["cloud_extras"].get("updated")
+        if self.cloud_only:
+            # Without the gateway, the site info's firmware version is the
+            # one shown (the device page, the Firmware version sensor).
+            version = data["cloud_extras"].get("firmware_version")
+            if version:
+                self.firmware_version = version
+            if self.firmware_version:
+                data["firmware_version"], data["firmware_source"] = self.firmware_version, "cloud"
         storm = data["cloud_extras"].get("storm_active")
         if storm is not None:
             # Storm Watch started or ended: read the gateway's backup events
@@ -2297,7 +2309,13 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         data["registered_keys"] = extras.keys
         data["calibration_delay"] = extras.calibration
         if data.get("site_limits") is None:
-            data["site_limits"] = extras.site_limits
+            if self.cloud_only:
+                # The site info has the limits too (read-only there).
+                data["site_limits"] = (data.get("cloud_extras") or {}).get("site_limits")
+                if data["site_limits"] is not None:
+                    data["site_limits_source"] = "cloud"
+            else:
+                data["site_limits"] = extras.site_limits
 
     def _extras_command(self) -> GatewayExtras:
         if not self.extras.signed_supported:
@@ -2375,6 +2393,13 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             data["island_status"] = island_status(live)
         if stand_in:
             readings = live_readings(live)
+            if readings and self.cloud_only and "battery_full_kwh" not in readings:
+                # No capacity figures from Tesla for this site: the rated
+                # capacity stands in, with the level for the rest.
+                estimate = nameplate_readings(readings, (data.get("cloud_extras") or {}).get("nameplate_energy_wh"))
+                if estimate:
+                    readings.update(estimate)
+                    data["capacity_source"] = "nameplate"
             if readings:
                 data.update(readings)
                 data["readings_source"] = "cloud"
