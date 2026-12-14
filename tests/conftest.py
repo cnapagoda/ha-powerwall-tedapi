@@ -507,7 +507,7 @@ def cloud_net():
     """No test reaches the internet: the reachability check answers CloudNet.up."""
     CloudNet.up, CloudNet.checked = True, []
 
-    def reachable(url: str) -> bool:
+    def reachable(hass, url: str) -> bool:
         CloudNet.checked.append(url)
         return CloudNet.up
 

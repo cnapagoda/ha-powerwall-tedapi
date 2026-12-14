@@ -54,8 +54,9 @@ rules:
   dynamic-devices:
     status: done
     comment: >-
-      One device per gateway. Solar inputs, fans and battery packs that appear
-      later are added without a reload.
+      One device per gateway, or one per Powerwall (the default for entries
+      made from 2.11.0). Solar inputs, fans, battery packs and Wall Connectors
+      that appear later are added without a reload.
   entity-category: done
   entity-device-class: done
   entity-disabled-by-default: done
@@ -78,12 +79,13 @@ rules:
       settings and commands still run in the executor and wait there for the
       library's calls on the event loop.
   inject-websession:
-    status: todo
+    status: done
     comment: >-
-      aiopytedapi uses Home Assistant's session (async_get_clientsession) for
-      the gateway. Its client for Tesla's servers is its own (HTTP/2 and TLS
-      1.2 at most, which Tesla needs), and the gateway's customer login check
-      and the cloud reachability check still use blocking requests.
+      The gateway client and the cloud reachability check use Home
+      Assistant's session (async_get_clientsession). aiopytedapi's client for
+      Tesla's own servers has to be its own httpx client: Tesla requires
+      HTTP/2 and a TLS 1.2 handshake there (since June 2026), which aiohttp
+      can't provide; it is closed with the entry.
   strict-typing:
     status: todo
     comment: Not checked with mypy --strict yet, and there is no py.typed.

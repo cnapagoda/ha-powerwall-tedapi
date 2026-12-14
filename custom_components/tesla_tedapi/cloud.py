@@ -14,9 +14,11 @@ import os
 import time
 from typing import Any
 
+import aiohttp
 from aiopytedapi import SiteLimits, cloud as tesla
 from aiopytedapi.models import EXPORT_LIMIT_KEY, IMPORT_LIMIT_KEY
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .client import wait_for
 from .const import (
@@ -38,17 +40,30 @@ LABELS = {BACKEND_OWNER: "Owner API", BACKEND_FLEET: "Tesla Fleet"}
 PROBE_TIMEOUT = 5
 
 
-def reachable(url: str) -> bool:
-    """Whether the server at url answers at all (blocking). Any HTTP answer
-    below 500 counts, even a refusal; a connection error, a timeout or a
-    server error means it can't be asked right now."""
-    import requests  # noqa: PLC0415
-
+async def async_reachable(hass: HomeAssistant, url: str) -> bool:
+    """Whether the server at url answers at all, asked through Home
+    Assistant's web session. Any HTTP answer below 500 counts, even a
+    refusal; a connection error, a timeout or a server error means it can't
+    be asked right now."""
+    session = async_get_clientsession(hass)
     try:
-        response = requests.head(url, timeout=PROBE_TIMEOUT, allow_redirects=False)
-    except requests.RequestException:
+        async with session.head(url, timeout=aiohttp.ClientTimeout(total=PROBE_TIMEOUT),
+                                allow_redirects=False) as response:
+            return response.status < 500
+    except (aiohttp.ClientError, TimeoutError, OSError):
         return False
-    return response.status_code < 500
+
+
+def reachable(hass: HomeAssistant, url: str) -> bool:
+    """async_reachable for the worker threads the cloud backups run in. On
+    the event loop itself (nothing to wait from) the server counts as
+    reachable, so the failure is counted."""
+    try:
+        return bool(wait_for(hass, async_reachable(hass, url), PROBE_TIMEOUT + 2))
+    except TimeoutError:
+        return False
+    except RuntimeError:
+        return True
 
 
 @dataclass(eq=False)
@@ -93,6 +108,9 @@ class CloudBackend:
     live_no_grid: bool = False
     # The name shown for it, when it isn't the backend's own (Teslemetry).
     display: str | None = None
+    # For the reachability check (Home Assistant's web session); without it
+    # every failure counts.
+    hass: HomeAssistant | None = None
 
     @property
     def label(self) -> str:
@@ -119,7 +137,7 @@ class CloudBackend:
         toward the sign-in repair only while the server can be reached: during
         an internet outage the sign-in may well still be good."""
         url = self.server()
-        if url and not reachable(url):
+        if url and self.hass is not None and not reachable(self.hass, url):
             if not self.offline:
                 _LOGGER.info("%s can't be reached (is the internet connection down?); "
                              "not counted as a sign-in problem", self.label)

@@ -35,7 +35,7 @@
 - **Dispatch, max backup and go off-grid** are local only.
 - **Storm Watch, grid services, the off-grid vehicle charging reserve and the tariff** exist only in Tesla's cloud, so they always use the cloud backup.
 - The **signed connection** uses an RSA key registered once with your Powerwall. Each command is signed with it; the gateway also needs the password from the QR sticker, unless the connection is set up [without the customer login](setup.md#which-password).
-- **Cloud only** has no local connection at all: readings and settings both go through the cloud backup, and everything that is local only is missing. See [Setup](setup.md#d-cloud-only-no-local-connection).
+- **Cloud only** has no local connection at all: readings and settings both go through the cloud backup, and everything that is local only is missing, unless the gateway is read through Tesla's cloud (a registered key and the **Read the gateway through Tesla's cloud** option: the gateway's own readings every 5 minutes, read-only). See [Setup](setup.md#d-cloud-only-no-local-connection).
 
 ## Data updates
 
@@ -48,10 +48,13 @@ The integration polls the gateway every 30 seconds by default (**Polling interva
 | Settings from the cloud backup, when the gateway can't give them | Cached for 5 minutes |
 | Storm Watch, grid services, off-grid vehicle charging reserve | Every 30 minutes |
 | Power, battery level and grid status, with **Fast polling interval for power** set | Every 5–60 s (your setting); everything else stays at the polling interval |
-| Wall Connectors, and cloud readings while the gateway is unreachable (both from the cloud backup, only when needed) | Every minute through Tesla Fleet or Teslemetry, every 5 minutes through the Owner API |
+| Wall Connectors, and cloud readings while the gateway is unreachable (both from the cloud backup, only when needed) | Every minute through Teslemetry, every 5 minutes through the Owner API or your own Tesla Fleet app |
+| Energy from Tesla's history (cloud only, or a signed connection without the customer login) | Every 5 minutes |
+| Firmware, rated capacity, VPP reserve and the other site details from Tesla (cloud only) | Every 30 minutes, with the Storm Watch read |
+| The gateway through Tesla's cloud (cloud only, option) | Every 5 minutes at least, no fast polling |
 | Tesla tariff (option) | Every 6 hours, and after each write |
 | Cloud backup health check | About once an hour, or 10 minutes after a failure |
-| Restoring a dropped setting | At most every 2 minutes per setting |
+| Restoring a dropped setting | At most every 2 minutes per setting; after a restore the gateway refuses, the wait doubles each time (4, 8, 16 minutes… up to an hour) |
 
 After you change a setting, the integration reads the Powerwall again straight away, so the entity shows the new value within seconds. A change made through the cloud is read back for up to 5 minutes.
 
@@ -94,4 +97,4 @@ If the gateway can't be reached, readings show *unavailable* until it answers ag
 
 ## Quality
 
-[`quality_scale.yaml`](../custom_components/tesla_tedapi/quality_scale.yaml) tracks Home Assistant's [integration quality scale](https://developers.home-assistant.io/docs/core/integration-quality-scale/) rule by rule. It is a self-assessment (the scale is only reviewed for core integrations): Bronze, Silver and Gold rules are done. Platinum needs polling, settings and commands awaited directly instead of run in worker threads, Home Assistant's own web session for every request, and strict typing.
+[`quality_scale.yaml`](../custom_components/tesla_tedapi/quality_scale.yaml) tracks Home Assistant's [integration quality scale](https://developers.home-assistant.io/docs/core/integration-quality-scale/) rule by rule. It is a self-assessment (the scale is only reviewed for core integrations): Bronze, Silver and Gold rules are done, and of Platinum's three, the web session rule (Home Assistant's own session for the gateway and the cloud reachability check; Tesla's servers need an HTTP/2 client of the library's own). Still open: strict typing (planned for the next release) and polling, settings and commands awaited directly instead of run in worker threads (planned for 3.0).

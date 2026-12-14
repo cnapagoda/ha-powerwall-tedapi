@@ -6,10 +6,11 @@ from __future__ import annotations
 import logging
 from unittest.mock import patch
 
+import aiohttp
+from aiohttp.client_reqrep import ConnectionKey
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import issue_registry as ir
 import pytest
-import requests
 
 from custom_components.tesla_tedapi import cloud as cloud_mod, fleet as fleet_mod, tesla_cloud
 from custom_components.tesla_tedapi.const import DOMAIN
@@ -118,27 +119,35 @@ async def test_fleet_api_outage_does_not_ask_to_sign_in(hass: HomeAssistant, fak
     assert _issue(hass, "fleet_backup", entry) is not None  # Teslemetry answers and still fails
 
 
-class _Answer:
-    def __init__(self, status: int) -> None:
-        self.status_code = status
-
-
 @pytest.mark.parametrize(("answer", "expected"), [
-    (_Answer(200), True),
-    (_Answer(403), True),   # a refusal is still an answer
-    (_Answer(404), True),
-    (_Answer(503), False),  # Tesla's server is down
-    (requests.ConnectionError("no route"), False),
-    (requests.Timeout("slow"), False),
-    (requests.exceptions.SSLError("captive portal"), False),
+    ({"status": 200}, True),
+    ({"status": 403}, True),   # a refusal is still an answer
+    ({"status": 404}, True),
+    ({"status": 503}, False),  # Tesla's server is down
+    ({"exc": aiohttp.ClientConnectionError("no route")}, False),
+    ({"exc": TimeoutError()}, False),
+    ({"exc": aiohttp.ClientSSLError(ConnectionKey("x", 443, True, None, None, None, None), OSError())}, False),
 ])
-def test_reachable(answer, expected) -> None:
-    fails = isinstance(answer, Exception)
-    with patch("requests.head", side_effect=answer if fails else None,
-               return_value=None if fails else answer) as head:
-        assert _real_reachable("https://owner-api.teslamotors.com") is expected
-    head.assert_called_once_with("https://owner-api.teslamotors.com", timeout=cloud_mod.PROBE_TIMEOUT,
-                                 allow_redirects=False)
+async def test_reachable(hass: HomeAssistant, aioclient_mock, answer, expected) -> None:
+    """The probe goes through Home Assistant's web session, from a worker
+    thread (the cloud backups run there)."""
+    aioclient_mock.head("https://owner-api.teslamotors.com", **answer)
+    assert await hass.async_add_executor_job(_real_reachable, hass, "https://owner-api.teslamotors.com") is expected
+    assert aioclient_mock.call_count == 1
+    assert aioclient_mock.mock_calls[0][0] == "HEAD"
+
+
+async def test_reachable_on_the_event_loop_counts_the_failure(hass: HomeAssistant) -> None:
+    assert _real_reachable(hass, "https://owner-api.teslamotors.com") is True
+
+
+async def test_reachable_gives_up_when_the_probe_hangs(hass: HomeAssistant) -> None:
+    def hangs(hass, coro, timeout):
+        coro.close()  # what the real wait_for does before giving up
+        raise TimeoutError
+
+    with patch.object(cloud_mod, "wait_for", hangs):
+        assert await hass.async_add_executor_job(_real_reachable, hass, "https://owner-api.teslamotors.com") is False
 
 
 def test_backend_without_a_server_counts_every_failure() -> None:
