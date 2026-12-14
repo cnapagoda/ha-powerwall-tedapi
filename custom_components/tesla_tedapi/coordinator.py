@@ -113,6 +113,8 @@ from .const import (
     ENERGY_RESET_POLLS,
     EVENT_FIRMWARE_UPDATED,
     EVENT_GRID_OUTAGE,
+    FOLLOWER_HIDDEN_SNOOZE_DAYS,
+    FOLLOWER_HIDDEN_UNTIL,
     GATEWAY_NOT_GRANTED,
     GATEWAY_REMOTE_ACCESS_DISABLED,
     KEY_REFUSED_POLLS,
@@ -863,6 +865,9 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._fallback_down_since: float | None = None
         self._fallback_checking = False
         self._follower_missing = 0
+        # "Hide for 90 days" on the missing-follower repair. None: not snoozed.
+        # Cleared when the followers are back.
+        self._follower_hidden_until: datetime | None = None
         # Battery packs' names by serial (see name_packs); saved.
         self._pack_names: dict[str, str] = {}
         # Consecutive polls where the gateway refused the password or the key.
@@ -2287,6 +2292,8 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.capacity_trend.restore(stored.get("capacity_trend") or {})
         answered = stored.get("wifi_fallback_answered")
         self._fallback_answered = answered if isinstance(answered, str) else None
+        until = dt_util.parse_datetime(str(stored.get(FOLLOWER_HIDDEN_UNTIL) or ""))
+        self._follower_hidden_until = until if until is not None and until.tzinfo is not None else None
         names = stored.get("pack_names")
         self._pack_names = {str(k): str(v) for k, v in names.items()} if isinstance(names, dict) else {}
         # When the gateway last answered and the settings it gave (2.9.0):
@@ -2320,6 +2327,8 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 "capacity_trend": self.capacity_trend.as_dict(),
                 "pack_names": dict(self._pack_names),
                 "wifi_fallback_answered": self._fallback_answered,
+                FOLLOWER_HIDDEN_UNTIL: (self._follower_hidden_until.isoformat()
+                                        if self._follower_hidden_until else None),
                 "last_local_read": self.last_local_read.isoformat() if self.last_local_read else None,
                 "last_known_settings": self.last_known_settings}
 
@@ -2846,6 +2855,38 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     self._sync_firmware_issue(works)
         data["firmware"] = self.firmware.attributes()
 
+    def _follower_issue_id(self) -> str:
+        return f"powerwall_follower_hidden_{self.config_entry.entry_id}"
+
+    def _drop_follower_issue(self) -> None:
+        issue_id = self._follower_issue_id()
+        self._write_issues.discard(issue_id)
+        ir.async_delete_issue(self.hass, DOMAIN, issue_id)
+
+    def _clear_follower_snooze(self) -> None:
+        """The followers are back: a snooze from this gap must not hide the next one."""
+        if self._follower_hidden_until is None:
+            return
+        self._follower_hidden_until = None
+        self._store.async_delay_save(self._state_to_save, 1)
+
+    def follower_snooze_active(self) -> bool:
+        """True while Hide for 90 days is still in effect. An expired snooze is forgotten."""
+        until = self._follower_hidden_until
+        if until is None:
+            return False
+        if dt_util.utcnow() < until:
+            return True
+        self._follower_hidden_until = None
+        self._store.async_delay_save(self._state_to_save, 10)
+        return False
+
+    async def async_snooze_follower_issue(self) -> None:
+        """Hide the missing-follower repair for FOLLOWER_HIDDEN_SNOOZE_DAYS."""
+        self._follower_hidden_until = dt_util.utcnow() + timedelta(days=FOLLOWER_HIDDEN_SNOOZE_DAYS)
+        self._drop_follower_issue()
+        await self.async_save_state()
+
     def _sync_follower_issue(self, missing: list[str] | None) -> None:
         """A repair while a follower Powerwall 3 stays out of the readings for
         FOLLOWER_MISSING_POLLS polls (a Wi-Fi hiccup skips it once or twice).
@@ -2854,20 +2895,24 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         Home Assistant keeps that dismissal across a restart on its own, because
         the repair is not persistent. None means this reading can't tell (the
         vitals read failed, or there is nothing that can be missing): the repair
-        is left as it is. Removed when the followers are actually back."""
-        issue_id = f"powerwall_follower_hidden_{self.config_entry.entry_id}"
+        and any snooze are left as they are. Removed when the followers are
+        actually back, and a snooze ends then too."""
+        issue_id = self._follower_issue_id()
         if missing is None:
             return
         if not missing:
             self._follower_missing = 0
+            self._clear_follower_snooze()
             # Also after a reload, when this session has not raised it again:
             # the issue is still in the registry from before the unload.
             if ir.async_get(self.hass).async_get_issue(DOMAIN, issue_id) is not None:
                 _LOGGER.info("All Powerwall 3s are in the readings again")
-                self._write_issues.discard(issue_id)
-                ir.async_delete_issue(self.hass, DOMAIN, issue_id)
+                self._drop_follower_issue()
             return
         self._follower_missing += 1
+        if self.follower_snooze_active():
+            self._drop_follower_issue()
+            return
         if self._follower_missing < FOLLOWER_MISSING_POLLS or issue_id in self._write_issues:
             return
         signed = self._conn_mode == MODE_V1R
@@ -2878,13 +2923,14 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._write_issues.add(issue_id)
         ir.async_create_issue(
             self.hass, DOMAIN, issue_id,
-            is_fixable=False,
+            is_fixable=True,
             is_persistent=False,
             severity=ir.IssueSeverity.WARNING,
             translation_key="powerwall_follower_wifi" if signed and self._wifi_host
             else "powerwall_follower_hotspot" if signed and self.follower_host
             else "powerwall_follower_hidden" if signed else "powerwall_follower_missing",
             translation_placeholders={"count": str(len(missing)), "wifi_host": self.follower_host},
+            data={"entry_id": self.config_entry.entry_id},
         )
 
     def _schedule_fallback_check(self) -> None:

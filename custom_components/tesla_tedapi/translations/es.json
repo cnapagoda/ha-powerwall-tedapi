@@ -1660,11 +1660,33 @@
     },
     "powerwall_follower_hidden": {
       "title": "Falta un Powerwall 3 en las lecturas",
-      "description": "{count} Powerwall 3 de este gateway no aparecen en las lecturas. Con la conexión firmada, los Powerwall seguidores no son accesibles por la red de casa: solo se leen por la Wi-Fi propia del Powerwall.\n\nSi Home Assistant llega a esa Wi-Fi, pon **Dirección Wi-Fi de respaldo** en `192.168.91.1` (menú de la integración → **Reconfigurar**). Los totales de potencia, energía y capacidad ya incluyen todos los Powerwall; solo faltan las baterías, temperaturas y ventiladores de las unidades que faltan. Desaparece solo cuando aparecen."
+      "description": "{count} Powerwall 3 de este gateway no aparecen en las lecturas. Con la conexión firmada, los Powerwall seguidores no son accesibles por la red de casa: solo se leen por la Wi-Fi propia del Powerwall.\n\nSi Home Assistant llega a esa Wi-Fi, pon **Dirección Wi-Fi de respaldo** en `192.168.91.1` (menú de la integración → **Reconfigurar**). Los totales de potencia, energía y capacidad ya incluyen todos los Powerwall; solo faltan las baterías, temperaturas y ventiladores de las unidades que faltan. Desaparece solo cuando aparecen.",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Ocultar durante 90 días",
+            "description": "{count} Powerwall 3 de este gateway no aparecen en las lecturas. Con la conexión firmada, los Powerwall seguidores no son accesibles por la red de casa: solo se leen por la Wi-Fi propia del Powerwall.\n\nSi Home Assistant llega a esa Wi-Fi, pon **Dirección Wi-Fi de respaldo** en `192.168.91.1` (menú de la integración → **Reconfigurar**). Los totales de potencia, energía y capacidad ya incluyen todos los Powerwall; solo faltan las baterías, temperaturas y ventiladores de las unidades que faltan. Desaparece solo cuando aparecen.\n\nEnviar oculta este aviso durante 90 días. Si las Powerwall secundarias aparecen, esta ocultación termina, así que una ausencia posterior se vuelve a avisar. Si siguen faltando, el aviso vuelve a los 90 días."
+          }
+        },
+        "abort": {
+          "entry_gone": "Se eliminó la entrada de la Powerwall."
+        }
+      }
     },
     "powerwall_follower_wifi": {
       "title": "Falta un Powerwall 3 en las lecturas",
-      "description": "{count} Powerwall 3 de este gateway no aparecen en las lecturas, aunque la Wi-Fi de respaldo (`{wifi_host}`) está configurada. Con la conexión firmada los Powerwall seguidores solo se leen por esa Wi-Fi: comprueba que Home Assistant todavía llega a ella.\n\nLos totales de potencia, energía y capacidad ya incluyen todos los Powerwall; solo faltan las baterías, temperaturas y ventiladores de las unidades que faltan. Desaparece solo cuando aparecen."
+      "description": "{count} Powerwall 3 de este gateway no aparecen en las lecturas, aunque la Wi-Fi de respaldo (`{wifi_host}`) está configurada. Con la conexión firmada los Powerwall seguidores solo se leen por esa Wi-Fi: comprueba que Home Assistant todavía llega a ella.\n\nLos totales de potencia, energía y capacidad ya incluyen todos los Powerwall; solo faltan las baterías, temperaturas y ventiladores de las unidades que faltan. Desaparece solo cuando aparecen.",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Ocultar durante 90 días",
+            "description": "{count} Powerwall 3 de este gateway no aparecen en las lecturas, aunque la Wi-Fi de respaldo (`{wifi_host}`) está configurada. Con la conexión firmada los Powerwall seguidores solo se leen por esa Wi-Fi: comprueba que Home Assistant todavía llega a ella.\n\nLos totales de potencia, energía y capacidad ya incluyen todos los Powerwall; solo faltan las baterías, temperaturas y ventiladores de las unidades que faltan. Desaparece solo cuando aparecen.\n\nEnviar oculta este aviso durante 90 días. Si las Powerwall secundarias aparecen, esta ocultación termina, así que una ausencia posterior se vuelve a avisar. Si siguen faltando, el aviso vuelve a los 90 días."
+          }
+        },
+        "abort": {
+          "entry_gone": "Se eliminó la entrada de la Powerwall."
+        }
+      }
     },
     "wifi_fallback_unreachable": {
       "title": "No se puede alcanzar la dirección Wi-Fi de respaldo",
@@ -1672,11 +1694,33 @@
     },
     "powerwall_follower_hotspot": {
       "title": "Falta un Powerwall 3 en las lecturas",
-      "description": "{count} Powerwall 3 de este gateway no aparecen en las lecturas. La conexión firmada usa la Wi-Fi propia del Powerwall (`{wifi_host}`) y los Powerwall seguidores se leen por esa Wi-Fi: comprueba que Home Assistant llega a ella de forma fiable.\n\nLos totales de potencia, energía y capacidad ya incluyen todos los Powerwall; solo faltan las baterías, temperaturas y ventiladores de las unidades que faltan. Desaparece solo cuando aparecen."
+      "description": "{count} Powerwall 3 de este gateway no aparecen en las lecturas. La conexión firmada usa la Wi-Fi propia del Powerwall (`{wifi_host}`) y los Powerwall seguidores se leen por esa Wi-Fi: comprueba que Home Assistant llega a ella de forma fiable.\n\nLos totales de potencia, energía y capacidad ya incluyen todos los Powerwall; solo faltan las baterías, temperaturas y ventiladores de las unidades que faltan. Desaparece solo cuando aparecen.",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Ocultar durante 90 días",
+            "description": "{count} Powerwall 3 de este gateway no aparecen en las lecturas. La conexión firmada usa la Wi-Fi propia del Powerwall (`{wifi_host}`) y los Powerwall seguidores se leen por esa Wi-Fi: comprueba que Home Assistant llega a ella de forma fiable.\n\nLos totales de potencia, energía y capacidad ya incluyen todos los Powerwall; solo faltan las baterías, temperaturas y ventiladores de las unidades que faltan. Desaparece solo cuando aparecen.\n\nEnviar oculta este aviso durante 90 días. Si las Powerwall secundarias aparecen, esta ocultación termina, así que una ausencia posterior se vuelve a avisar. Si siguen faltando, el aviso vuelve a los 90 días."
+          }
+        },
+        "abort": {
+          "entry_gone": "Se eliminó la entrada de la Powerwall."
+        }
+      }
     },
     "powerwall_follower_missing": {
       "title": "Falta un Powerwall 3 en las lecturas",
-      "description": "{count} Powerwall 3 de la configuración del gateway no aparecen en las lecturas. Los totales de potencia, energía y capacidad ya incluyen todos los Powerwall; solo faltan las baterías, temperaturas y ventiladores de las unidades que faltan.\n\nDesaparece solo cuando aparecen. Si continúa, descarga el diagnóstico y abre una incidencia."
+      "description": "{count} Powerwall 3 de la configuración del gateway no aparecen en las lecturas. Los totales de potencia, energía y capacidad ya incluyen todos los Powerwall; solo faltan las baterías, temperaturas y ventiladores de las unidades que faltan.\n\nDesaparece solo cuando aparecen. Si continúa, descarga el diagnóstico y abre una incidencia.",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Ocultar durante 90 días",
+            "description": "{count} Powerwall 3 de la configuración del gateway no aparecen en las lecturas. Los totales de potencia, energía y capacidad ya incluyen todos los Powerwall; solo faltan las baterías, temperaturas y ventiladores de las unidades que faltan.\n\nDesaparece solo cuando aparecen. Si continúa, descarga el diagnóstico y abre una incidencia.\n\nEnviar oculta este aviso durante 90 días. Si las Powerwall secundarias aparecen, esta ocultación termina, así que una ausencia posterior se vuelve a avisar. Si siguen faltando, el aviso vuelve a los 90 días."
+          }
+        },
+        "abort": {
+          "entry_gone": "Se eliminó la entrada de la Powerwall."
+        }
+      }
     },
     "mqtt_unavailable": {
       "title": "La publicación MQTT no puede empezar",

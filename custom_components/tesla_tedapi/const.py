@@ -22,6 +22,11 @@ CONF_SITE_ID = "site_id"
 CONF_RESTORE_EXPORT = "restore_export"
 CONF_STATUS_EVENTS = "status_alert_events"
 CONF_PROBLEM_MINUTES = "problem_minutes"
+# "Hide for 90 days" on the missing-follower repair. The timestamp is kept in
+# the entry's Store under FOLLOWER_HIDDEN_UNTIL, and cleared when the
+# followers are back, so a later gap is not hidden.
+FOLLOWER_HIDDEN_SNOOZE_DAYS = 90
+FOLLOWER_HIDDEN_UNTIL = "follower_hidden_until"
 CONF_TESLA_TARIFF = "tesla_tariff"
 # Diagnostics include the gateway's own configuration (redacted). Off by default.
 CONF_DIAGNOSTICS_GATEWAY = "diagnostics_gateway_config"

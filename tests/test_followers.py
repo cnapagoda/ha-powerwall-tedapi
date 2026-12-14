@@ -362,6 +362,101 @@ async def test_ignore_survives_a_reload_until_the_followers_are_back(hass: HomeA
     assert _issue(hass, entry) is None
 
 
+async def test_hide_for_90_days_ends_when_the_followers_come_back(hass: HomeAssistant, fake_powerwall) -> None:
+    from datetime import timedelta  # noqa: PLC0415
+
+    from homeassistant.data_entry_flow import FlowResultType  # noqa: PLC0415
+    from homeassistant.util import dt as dt_util  # noqa: PLC0415
+
+    from custom_components.tesla_tedapi.const import FOLLOWER_HIDDEN_SNOOZE_DAYS  # noqa: PLC0415
+    from custom_components.tesla_tedapi.repairs import async_create_fix_flow  # noqa: PLC0415
+
+    FakePowerwall.battery_blocks = BLOCKS
+    entry = await _setup(hass, V1R)
+    await _poll(hass, entry, FOLLOWER_MISSING_POLLS)
+    issue = _issue(hass, entry)
+    assert issue.is_fixable and issue.is_persistent is False
+    flow = await async_create_fix_flow(hass, issue.issue_id, issue.data)
+    flow.hass, flow.handler, flow.flow_id = hass, DOMAIN, "flow1"
+    result = await flow.async_step_init()
+    assert result["type"] is FlowResultType.FORM and result["step_id"] == "init"
+    assert result["description_placeholders"]["count"] == "1"
+    result = await flow.async_step_init({})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    coordinator = entry.runtime_data.coordinator
+    remaining = coordinator._follower_hidden_until - dt_util.utcnow()
+    assert timedelta(days=FOLLOWER_HIDDEN_SNOOZE_DAYS - 1) < remaining <= timedelta(days=FOLLOWER_HIDDEN_SNOOZE_DAYS)
+    assert _issue(hass, entry) is None
+    await _poll(hass, entry, FOLLOWER_MISSING_POLLS)
+    assert _issue(hass, entry) is None
+    # A vitals read that fails does not end the snooze (it can't tell).
+    with patch.object(FakePowerwall, "vitals", side_effect=ConnectionError("gateway hiccup")):
+        await _refresh(hass, entry)
+    assert coordinator._follower_hidden_until is not None and _issue(hass, entry) is None
+    # The followers show up: the snooze ends, so the next gap is reported again.
+    FakePowerwall.extra_packs = FOLLOWER_VITALS
+    await _refresh(hass, entry)
+    assert coordinator._follower_hidden_until is None and _issue(hass, entry) is None
+    FakePowerwall.extra_packs = {}
+    await _poll(hass, entry, FOLLOWER_MISSING_POLLS)
+    assert _issue(hass, entry) is not None and _issue(hass, entry).is_persistent is False
+
+
+async def test_hide_for_90_days_comes_back_when_it_expires(hass: HomeAssistant, fake_powerwall) -> None:
+    from datetime import timedelta  # noqa: PLC0415
+
+    from homeassistant.util import dt as dt_util  # noqa: PLC0415
+
+    FakePowerwall.battery_blocks = BLOCKS
+    entry = await _setup(hass, V1R)
+    await _poll(hass, entry, FOLLOWER_MISSING_POLLS)
+    await entry.runtime_data.coordinator.async_snooze_follower_issue()
+    assert _issue(hass, entry) is None
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    coordinator = entry.runtime_data.coordinator
+    assert coordinator._follower_hidden_until is not None and _issue(hass, entry) is None
+    coordinator._follower_hidden_until = dt_util.utcnow() - timedelta(seconds=1)
+    await _poll(hass, entry, FOLLOWER_MISSING_POLLS)
+    assert _issue(hass, entry) is not None
+    assert coordinator._follower_hidden_until is None
+
+
+async def test_hide_for_90_days_for_a_removed_entry(hass: HomeAssistant) -> None:
+    from homeassistant.data_entry_flow import FlowResultType  # noqa: PLC0415
+
+    from custom_components.tesla_tedapi.repairs import FollowerHiddenRepairFlow  # noqa: PLC0415
+
+    flow = FollowerHiddenRepairFlow("gone")
+    flow.hass = hass
+    result = await flow.async_step_init()
+    assert result["type"] is FlowResultType.ABORT and result["reason"] == "entry_gone"
+    result = await flow.async_step_init({})
+    assert result["type"] is FlowResultType.ABORT and result["reason"] == "entry_gone"
+
+
+async def test_hide_for_90_days_is_stored_when_the_entry_is_not_loaded(hass: HomeAssistant) -> None:
+    from datetime import timedelta  # noqa: PLC0415
+
+    from homeassistant.data_entry_flow import FlowResultType  # noqa: PLC0415
+    from homeassistant.helpers.storage import Store  # noqa: PLC0415
+    from homeassistant.util import dt as dt_util  # noqa: PLC0415
+    from pytest_homeassistant_custom_component.common import MockConfigEntry  # noqa: PLC0415
+
+    from custom_components.tesla_tedapi.const import FOLLOWER_HIDDEN_SNOOZE_DAYS  # noqa: PLC0415
+    from custom_components.tesla_tedapi.repairs import FollowerHiddenRepairFlow  # noqa: PLC0415
+
+    entry = MockConfigEntry(domain=DOMAIN, data=V1R, title="Powerwall")
+    entry.add_to_hass(hass)
+    flow = FollowerHiddenRepairFlow(entry.entry_id)
+    flow.hass = hass
+    result = await flow.async_step_init({})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    stored = await Store(hass, 1, f"{DOMAIN}.{entry.entry_id}").async_load()
+    until = dt_util.parse_datetime(stored["follower_hidden_until"])
+    assert until is not None and until - dt_util.utcnow() > timedelta(days=FOLLOWER_HIDDEN_SNOOZE_DAYS - 1)
+
+
 # ---- 2.8.2: an unreachable Wi-Fi fallback address ----
 
 

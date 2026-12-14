@@ -1660,11 +1660,33 @@
     },
     "powerwall_follower_hidden": {
       "title": "Brak jednego Powerwall 3 w odczytach",
-      "description": "{count} Powerwall 3 tej bramy nie pojawia się w odczytach. Przy połączeniu podpisanym Powerwalle podrzędne są nieosiągalne przez sieć domową: odczytuje się je tylko przez własne Wi-Fi Powerwalla.\n\nJeśli Home Assistant ma dostęp do tego Wi-Fi, ustaw **Zapasowy adres Wi-Fi** na `192.168.91.1` (menu integracji → **Skonfiguruj ponownie**). Sumy mocy, energii i pojemności obejmują już każdy Powerwall; brakuje tylko pakietów baterii, temperatur i wentylatorów brakujących jednostek. Zgłoszenie zniknie samo, gdy się pojawią."
+      "description": "{count} Powerwall 3 tej bramy nie pojawia się w odczytach. Przy połączeniu podpisanym Powerwalle podrzędne są nieosiągalne przez sieć domową: odczytuje się je tylko przez własne Wi-Fi Powerwalla.\n\nJeśli Home Assistant ma dostęp do tego Wi-Fi, ustaw **Zapasowy adres Wi-Fi** na `192.168.91.1` (menu integracji → **Skonfiguruj ponownie**). Sumy mocy, energii i pojemności obejmują już każdy Powerwall; brakuje tylko pakietów baterii, temperatur i wentylatorów brakujących jednostek. Zgłoszenie zniknie samo, gdy się pojawią.",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Ukryj na 90 dni",
+            "description": "{count} Powerwall 3 tej bramy nie pojawia się w odczytach. Przy połączeniu podpisanym Powerwalle podrzędne są nieosiągalne przez sieć domową: odczytuje się je tylko przez własne Wi-Fi Powerwalla.\n\nJeśli Home Assistant ma dostęp do tego Wi-Fi, ustaw **Zapasowy adres Wi-Fi** na `192.168.91.1` (menu integracji → **Skonfiguruj ponownie**). Sumy mocy, energii i pojemności obejmują już każdy Powerwall; brakuje tylko pakietów baterii, temperatur i wentylatorów brakujących jednostek. Zgłoszenie zniknie samo, gdy się pojawią.\n\nWyślij ukrywa to powiadomienie na 90 dni. Gdy podrzędne Powerwalle się pojawią, ukrycie się kończy, więc późniejsza przerwa zostanie zgłoszona ponownie. Jeśli nadal ich nie ma, powiadomienie wraca po 90 dniach."
+          }
+        },
+        "abort": {
+          "entry_gone": "Wpis Powerwall został usunięty."
+        }
+      }
     },
     "powerwall_follower_wifi": {
       "title": "Brak jednego Powerwall 3 w odczytach",
-      "description": "{count} Powerwall 3 tej bramy nie pojawia się w odczytach, choć zapasowy adres Wi-Fi (`{wifi_host}`) jest ustawiony. Przy połączeniu podpisanym Powerwalle podrzędne odczytuje się tylko przez to Wi-Fi: sprawdź, czy Home Assistant nadal ma do niego dostęp.\n\nSumy mocy, energii i pojemności obejmują już każdy Powerwall; brakuje tylko pakietów baterii, temperatur i wentylatorów brakujących jednostek. Zgłoszenie zniknie samo, gdy się pojawią."
+      "description": "{count} Powerwall 3 tej bramy nie pojawia się w odczytach, choć zapasowy adres Wi-Fi (`{wifi_host}`) jest ustawiony. Przy połączeniu podpisanym Powerwalle podrzędne odczytuje się tylko przez to Wi-Fi: sprawdź, czy Home Assistant nadal ma do niego dostęp.\n\nSumy mocy, energii i pojemności obejmują już każdy Powerwall; brakuje tylko pakietów baterii, temperatur i wentylatorów brakujących jednostek. Zgłoszenie zniknie samo, gdy się pojawią.",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Ukryj na 90 dni",
+            "description": "{count} Powerwall 3 tej bramy nie pojawia się w odczytach, choć zapasowy adres Wi-Fi (`{wifi_host}`) jest ustawiony. Przy połączeniu podpisanym Powerwalle podrzędne odczytuje się tylko przez to Wi-Fi: sprawdź, czy Home Assistant nadal ma do niego dostęp.\n\nSumy mocy, energii i pojemności obejmują już każdy Powerwall; brakuje tylko pakietów baterii, temperatur i wentylatorów brakujących jednostek. Zgłoszenie zniknie samo, gdy się pojawią.\n\nWyślij ukrywa to powiadomienie na 90 dni. Gdy podrzędne Powerwalle się pojawią, ukrycie się kończy, więc późniejsza przerwa zostanie zgłoszona ponownie. Jeśli nadal ich nie ma, powiadomienie wraca po 90 dniach."
+          }
+        },
+        "abort": {
+          "entry_gone": "Wpis Powerwall został usunięty."
+        }
+      }
     },
     "wifi_fallback_unreachable": {
       "title": "Zapasowy adres Wi-Fi jest nieosiągalny",
@@ -1672,11 +1694,33 @@
     },
     "powerwall_follower_hotspot": {
       "title": "Brak jednego Powerwall 3 w odczytach",
-      "description": "{count} Powerwall 3 tej bramy nie pojawia się w odczytach. Połączenie podpisane korzysta z Wi-Fi Powerwalla (`{wifi_host}`), a Powerwalle podrzędne odczytuje się przez to Wi-Fi: sprawdź, czy Home Assistant ma do niego niezawodny dostęp.\n\nSumy mocy, energii i pojemności obejmują już każdy Powerwall; brakuje tylko pakietów baterii, temperatur i wentylatorów brakujących jednostek. Zgłoszenie zniknie samo, gdy się pojawią."
+      "description": "{count} Powerwall 3 tej bramy nie pojawia się w odczytach. Połączenie podpisane korzysta z Wi-Fi Powerwalla (`{wifi_host}`), a Powerwalle podrzędne odczytuje się przez to Wi-Fi: sprawdź, czy Home Assistant ma do niego niezawodny dostęp.\n\nSumy mocy, energii i pojemności obejmują już każdy Powerwall; brakuje tylko pakietów baterii, temperatur i wentylatorów brakujących jednostek. Zgłoszenie zniknie samo, gdy się pojawią.",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Ukryj na 90 dni",
+            "description": "{count} Powerwall 3 tej bramy nie pojawia się w odczytach. Połączenie podpisane korzysta z Wi-Fi Powerwalla (`{wifi_host}`), a Powerwalle podrzędne odczytuje się przez to Wi-Fi: sprawdź, czy Home Assistant ma do niego niezawodny dostęp.\n\nSumy mocy, energii i pojemności obejmują już każdy Powerwall; brakuje tylko pakietów baterii, temperatur i wentylatorów brakujących jednostek. Zgłoszenie zniknie samo, gdy się pojawią.\n\nWyślij ukrywa to powiadomienie na 90 dni. Gdy podrzędne Powerwalle się pojawią, ukrycie się kończy, więc późniejsza przerwa zostanie zgłoszona ponownie. Jeśli nadal ich nie ma, powiadomienie wraca po 90 dniach."
+          }
+        },
+        "abort": {
+          "entry_gone": "Wpis Powerwall został usunięty."
+        }
+      }
     },
     "powerwall_follower_missing": {
       "title": "Brak jednego Powerwall 3 w odczytach",
-      "description": "{count} Powerwall 3 z konfiguracji bramy nie pojawia się w odczytach. Sumy mocy, energii i pojemności obejmują już każdy Powerwall; brakuje tylko pakietów baterii, temperatur i wentylatorów brakujących jednostek.\n\nZgłoszenie zniknie samo, gdy się pojawią. Jeśli nie zniknie, pobierz diagnostykę i zgłoś problem."
+      "description": "{count} Powerwall 3 z konfiguracji bramy nie pojawia się w odczytach. Sumy mocy, energii i pojemności obejmują już każdy Powerwall; brakuje tylko pakietów baterii, temperatur i wentylatorów brakujących jednostek.\n\nZgłoszenie zniknie samo, gdy się pojawią. Jeśli nie zniknie, pobierz diagnostykę i zgłoś problem.",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Ukryj na 90 dni",
+            "description": "{count} Powerwall 3 z konfiguracji bramy nie pojawia się w odczytach. Sumy mocy, energii i pojemności obejmują już każdy Powerwall; brakuje tylko pakietów baterii, temperatur i wentylatorów brakujących jednostek.\n\nZgłoszenie zniknie samo, gdy się pojawią. Jeśli nie zniknie, pobierz diagnostykę i zgłoś problem.\n\nWyślij ukrywa to powiadomienie na 90 dni. Gdy podrzędne Powerwalle się pojawią, ukrycie się kończy, więc późniejsza przerwa zostanie zgłoszona ponownie. Jeśli nadal ich nie ma, powiadomienie wraca po 90 dniach."
+          }
+        },
+        "abort": {
+          "entry_gone": "Wpis Powerwall został usunięty."
+        }
+      }
     },
     "mqtt_unavailable": {
       "title": "Publikowanie MQTT nie może się uruchomić",

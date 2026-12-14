@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Missing follower Powerwall 3:** the repair can be hidden for 90 days (open it and submit **Hide for 90 days**). The hide ends when the followers show up in the readings, so a later gap is reported again. If they stay missing, the notice comes back after 90 days. Ignoring the repair in Home Assistant still stays ignored across a reload.
+
 ## 2.11.0
 
 - **aiopytedapi 0.4.3** (was 0.3.2): the Tesla cloud's history reads, their energy totals and the cloud relay it brings are what this release's cloud features use. Home Assistant installs it at the restart after the update.

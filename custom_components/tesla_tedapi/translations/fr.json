@@ -1660,11 +1660,33 @@
     },
     "powerwall_follower_hidden": {
       "title": "Un Powerwall 3 manque dans les mesures",
-      "description": "{count} Powerwall 3 de cette passerelle n'apparaissent pas dans les mesures. Avec la connexion signée, les Powerwall suiveurs ne sont pas joignables par le réseau domestique : ils ne sont lus que par le Wi-Fi propre du Powerwall.\n\nSi Home Assistant peut joindre ce Wi-Fi, indiquez `192.168.91.1` comme **Adresse Wi-Fi de secours** (menu de l'intégration → **Reconfigurer**). Les totaux de puissance, d'énergie et de capacité incluent déjà tous les Powerwall ; seuls les packs de batterie, températures et ventilateurs des unités manquantes sont absents. Ce message disparaît de lui-même dès qu'elles apparaissent."
+      "description": "{count} Powerwall 3 de cette passerelle n'apparaissent pas dans les mesures. Avec la connexion signée, les Powerwall suiveurs ne sont pas joignables par le réseau domestique : ils ne sont lus que par le Wi-Fi propre du Powerwall.\n\nSi Home Assistant peut joindre ce Wi-Fi, indiquez `192.168.91.1` comme **Adresse Wi-Fi de secours** (menu de l'intégration → **Reconfigurer**). Les totaux de puissance, d'énergie et de capacité incluent déjà tous les Powerwall ; seuls les packs de batterie, températures et ventilateurs des unités manquantes sont absents. Ce message disparaît de lui-même dès qu'elles apparaissent.",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Masquer pendant 90 jours",
+            "description": "{count} Powerwall 3 de cette passerelle n'apparaissent pas dans les mesures. Avec la connexion signée, les Powerwall suiveurs ne sont pas joignables par le réseau domestique : ils ne sont lus que par le Wi-Fi propre du Powerwall.\n\nSi Home Assistant peut joindre ce Wi-Fi, indiquez `192.168.91.1` comme **Adresse Wi-Fi de secours** (menu de l'intégration → **Reconfigurer**). Les totaux de puissance, d'énergie et de capacité incluent déjà tous les Powerwall ; seuls les packs de batterie, températures et ventilateurs des unités manquantes sont absents. Ce message disparaît de lui-même dès qu'elles apparaissent.\n\nValider masque cet avis pendant 90 jours. Si les Powerwall suiveuses apparaissent, ce masquage prend fin, et une absence plus tard est de nouveau signalée. Si elles restent absentes, l'avis revient au bout de 90 jours."
+          }
+        },
+        "abort": {
+          "entry_gone": "L'entrée de la Powerwall a été supprimée."
+        }
+      }
     },
     "powerwall_follower_wifi": {
       "title": "Un Powerwall 3 manque dans les mesures",
-      "description": "{count} Powerwall 3 de cette passerelle n'apparaissent pas dans les mesures, bien que le Wi-Fi de secours (`{wifi_host}`) soit configuré. Avec la connexion signée, les Powerwall suiveurs ne sont lus que par ce Wi-Fi : vérifiez que Home Assistant peut encore le joindre.\n\nLes totaux de puissance, d'énergie et de capacité incluent déjà tous les Powerwall ; seuls les packs de batterie, températures et ventilateurs des unités manquantes sont absents. Ce message disparaît de lui-même dès qu'elles apparaissent."
+      "description": "{count} Powerwall 3 de cette passerelle n'apparaissent pas dans les mesures, bien que le Wi-Fi de secours (`{wifi_host}`) soit configuré. Avec la connexion signée, les Powerwall suiveurs ne sont lus que par ce Wi-Fi : vérifiez que Home Assistant peut encore le joindre.\n\nLes totaux de puissance, d'énergie et de capacité incluent déjà tous les Powerwall ; seuls les packs de batterie, températures et ventilateurs des unités manquantes sont absents. Ce message disparaît de lui-même dès qu'elles apparaissent.",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Masquer pendant 90 jours",
+            "description": "{count} Powerwall 3 de cette passerelle n'apparaissent pas dans les mesures, bien que le Wi-Fi de secours (`{wifi_host}`) soit configuré. Avec la connexion signée, les Powerwall suiveurs ne sont lus que par ce Wi-Fi : vérifiez que Home Assistant peut encore le joindre.\n\nLes totaux de puissance, d'énergie et de capacité incluent déjà tous les Powerwall ; seuls les packs de batterie, températures et ventilateurs des unités manquantes sont absents. Ce message disparaît de lui-même dès qu'elles apparaissent.\n\nValider masque cet avis pendant 90 jours. Si les Powerwall suiveuses apparaissent, ce masquage prend fin, et une absence plus tard est de nouveau signalée. Si elles restent absentes, l'avis revient au bout de 90 jours."
+          }
+        },
+        "abort": {
+          "entry_gone": "L'entrée de la Powerwall a été supprimée."
+        }
+      }
     },
     "wifi_fallback_unreachable": {
       "title": "L'adresse Wi-Fi de secours est injoignable",
@@ -1672,11 +1694,33 @@
     },
     "powerwall_follower_hotspot": {
       "title": "Un Powerwall 3 manque dans les mesures",
-      "description": "{count} Powerwall 3 de cette passerelle n'apparaissent pas dans les mesures. La connexion signée utilise le Wi-Fi du Powerwall (`{wifi_host}`), et les Powerwall suiveurs sont lus par ce Wi-Fi : vérifiez que Home Assistant le joint de façon fiable.\n\nLes totaux de puissance, d'énergie et de capacité incluent déjà tous les Powerwall ; seuls les packs de batterie, températures et ventilateurs des unités manquantes sont absents. Ce message disparaît de lui-même dès qu'elles apparaissent."
+      "description": "{count} Powerwall 3 de cette passerelle n'apparaissent pas dans les mesures. La connexion signée utilise le Wi-Fi du Powerwall (`{wifi_host}`), et les Powerwall suiveurs sont lus par ce Wi-Fi : vérifiez que Home Assistant le joint de façon fiable.\n\nLes totaux de puissance, d'énergie et de capacité incluent déjà tous les Powerwall ; seuls les packs de batterie, températures et ventilateurs des unités manquantes sont absents. Ce message disparaît de lui-même dès qu'elles apparaissent.",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Masquer pendant 90 jours",
+            "description": "{count} Powerwall 3 de cette passerelle n'apparaissent pas dans les mesures. La connexion signée utilise le Wi-Fi du Powerwall (`{wifi_host}`), et les Powerwall suiveurs sont lus par ce Wi-Fi : vérifiez que Home Assistant le joint de façon fiable.\n\nLes totaux de puissance, d'énergie et de capacité incluent déjà tous les Powerwall ; seuls les packs de batterie, températures et ventilateurs des unités manquantes sont absents. Ce message disparaît de lui-même dès qu'elles apparaissent.\n\nValider masque cet avis pendant 90 jours. Si les Powerwall suiveuses apparaissent, ce masquage prend fin, et une absence plus tard est de nouveau signalée. Si elles restent absentes, l'avis revient au bout de 90 jours."
+          }
+        },
+        "abort": {
+          "entry_gone": "L'entrée de la Powerwall a été supprimée."
+        }
+      }
     },
     "powerwall_follower_missing": {
       "title": "Un Powerwall 3 manque dans les mesures",
-      "description": "{count} Powerwall 3 de la configuration de la passerelle n'apparaissent pas dans les mesures. Les totaux de puissance, d'énergie et de capacité incluent déjà tous les Powerwall ; seuls les packs de batterie, températures et ventilateurs des unités manquantes sont absents.\n\nCe message disparaît de lui-même dès qu'elles apparaissent. S'il persiste, téléchargez les diagnostics et ouvrez un ticket."
+      "description": "{count} Powerwall 3 de la configuration de la passerelle n'apparaissent pas dans les mesures. Les totaux de puissance, d'énergie et de capacité incluent déjà tous les Powerwall ; seuls les packs de batterie, températures et ventilateurs des unités manquantes sont absents.\n\nCe message disparaît de lui-même dès qu'elles apparaissent. S'il persiste, téléchargez les diagnostics et ouvrez un ticket.",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Masquer pendant 90 jours",
+            "description": "{count} Powerwall 3 de la configuration de la passerelle n'apparaissent pas dans les mesures. Les totaux de puissance, d'énergie et de capacité incluent déjà tous les Powerwall ; seuls les packs de batterie, températures et ventilateurs des unités manquantes sont absents.\n\nCe message disparaît de lui-même dès qu'elles apparaissent. S'il persiste, téléchargez les diagnostics et ouvrez un ticket.\n\nValider masque cet avis pendant 90 jours. Si les Powerwall suiveuses apparaissent, ce masquage prend fin, et une absence plus tard est de nouveau signalée. Si elles restent absentes, l'avis revient au bout de 90 jours."
+          }
+        },
+        "abort": {
+          "entry_gone": "L'entrée de la Powerwall a été supprimée."
+        }
+      }
     },
     "mqtt_unavailable": {
       "title": "La publication MQTT ne peut pas démarrer",

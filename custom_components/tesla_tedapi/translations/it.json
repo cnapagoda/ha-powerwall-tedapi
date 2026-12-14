@@ -1660,11 +1660,33 @@
     },
     "powerwall_follower_hidden": {
       "title": "Un Powerwall 3 manca dalle letture",
-      "description": "{count} Powerwall 3 di questo gateway non compaiono nelle letture. Con la connessione firmata i Powerwall follower non sono raggiungibili dalla rete di casa: vengono letti solo tramite il Wi-Fi del Powerwall.\n\nSe Home Assistant raggiunge quel Wi-Fi, imposta **Indirizzo Wi-Fi di riserva** su `192.168.91.1` (menu dell'integrazione → **Riconfigura**). I totali di potenza, energia e capacità includono già tutti i Powerwall; mancano solo pacchi batteria, temperature e ventole delle unità mancanti. Si risolve da solo quando compaiono."
+      "description": "{count} Powerwall 3 di questo gateway non compaiono nelle letture. Con la connessione firmata i Powerwall follower non sono raggiungibili dalla rete di casa: vengono letti solo tramite il Wi-Fi del Powerwall.\n\nSe Home Assistant raggiunge quel Wi-Fi, imposta **Indirizzo Wi-Fi di riserva** su `192.168.91.1` (menu dell'integrazione → **Riconfigura**). I totali di potenza, energia e capacità includono già tutti i Powerwall; mancano solo pacchi batteria, temperature e ventole delle unità mancanti. Si risolve da solo quando compaiono.",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Nascondi per 90 giorni",
+            "description": "{count} Powerwall 3 di questo gateway non compaiono nelle letture. Con la connessione firmata i Powerwall follower non sono raggiungibili dalla rete di casa: vengono letti solo tramite il Wi-Fi del Powerwall.\n\nSe Home Assistant raggiunge quel Wi-Fi, imposta **Indirizzo Wi-Fi di riserva** su `192.168.91.1` (menu dell'integrazione → **Riconfigura**). I totali di potenza, energia e capacità includono già tutti i Powerwall; mancano solo pacchi batteria, temperature e ventole delle unità mancanti. Si risolve da solo quando compaiono.\n\nInvia nasconde questo avviso per 90 giorni. Se le Powerwall secondarie compaiono, questa sospensione finisce, così un'assenza successiva viene segnalata di nuovo. Se restano assenti, l'avviso torna dopo 90 giorni."
+          }
+        },
+        "abort": {
+          "entry_gone": "La voce della Powerwall è stata rimossa."
+        }
+      }
     },
     "powerwall_follower_wifi": {
       "title": "Un Powerwall 3 manca dalle letture",
-      "description": "{count} Powerwall 3 di questo gateway non compaiono nelle letture, anche se il Wi-Fi di riserva (`{wifi_host}`) è impostato. Con la connessione firmata i Powerwall follower vengono letti solo tramite quel Wi-Fi: verifica che Home Assistant lo raggiunga ancora.\n\nI totali di potenza, energia e capacità includono già tutti i Powerwall; mancano solo pacchi batteria, temperature e ventole delle unità mancanti. Si risolve da solo quando compaiono."
+      "description": "{count} Powerwall 3 di questo gateway non compaiono nelle letture, anche se il Wi-Fi di riserva (`{wifi_host}`) è impostato. Con la connessione firmata i Powerwall follower vengono letti solo tramite quel Wi-Fi: verifica che Home Assistant lo raggiunga ancora.\n\nI totali di potenza, energia e capacità includono già tutti i Powerwall; mancano solo pacchi batteria, temperature e ventole delle unità mancanti. Si risolve da solo quando compaiono.",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Nascondi per 90 giorni",
+            "description": "{count} Powerwall 3 di questo gateway non compaiono nelle letture, anche se il Wi-Fi di riserva (`{wifi_host}`) è impostato. Con la connessione firmata i Powerwall follower vengono letti solo tramite quel Wi-Fi: verifica che Home Assistant lo raggiunga ancora.\n\nI totali di potenza, energia e capacità includono già tutti i Powerwall; mancano solo pacchi batteria, temperature e ventole delle unità mancanti. Si risolve da solo quando compaiono.\n\nInvia nasconde questo avviso per 90 giorni. Se le Powerwall secondarie compaiono, questa sospensione finisce, così un'assenza successiva viene segnalata di nuovo. Se restano assenti, l'avviso torna dopo 90 giorni."
+          }
+        },
+        "abort": {
+          "entry_gone": "La voce della Powerwall è stata rimossa."
+        }
+      }
     },
     "wifi_fallback_unreachable": {
       "title": "L'indirizzo Wi-Fi di riserva non è raggiungibile",
@@ -1672,11 +1694,33 @@
     },
     "powerwall_follower_hotspot": {
       "title": "Un Powerwall 3 manca dalle letture",
-      "description": "{count} Powerwall 3 di questo gateway non compaiono nelle letture. La connessione firmata usa il Wi-Fi del Powerwall (`{wifi_host}`) e i Powerwall follower vengono letti tramite quel Wi-Fi: verifica che Home Assistant lo raggiunga in modo affidabile.\n\nI totali di potenza, energia e capacità includono già tutti i Powerwall; mancano solo pacchi batteria, temperature e ventole delle unità mancanti. Si risolve da solo quando compaiono."
+      "description": "{count} Powerwall 3 di questo gateway non compaiono nelle letture. La connessione firmata usa il Wi-Fi del Powerwall (`{wifi_host}`) e i Powerwall follower vengono letti tramite quel Wi-Fi: verifica che Home Assistant lo raggiunga in modo affidabile.\n\nI totali di potenza, energia e capacità includono già tutti i Powerwall; mancano solo pacchi batteria, temperature e ventole delle unità mancanti. Si risolve da solo quando compaiono.",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Nascondi per 90 giorni",
+            "description": "{count} Powerwall 3 di questo gateway non compaiono nelle letture. La connessione firmata usa il Wi-Fi del Powerwall (`{wifi_host}`) e i Powerwall follower vengono letti tramite quel Wi-Fi: verifica che Home Assistant lo raggiunga in modo affidabile.\n\nI totali di potenza, energia e capacità includono già tutti i Powerwall; mancano solo pacchi batteria, temperature e ventole delle unità mancanti. Si risolve da solo quando compaiono.\n\nInvia nasconde questo avviso per 90 giorni. Se le Powerwall secondarie compaiono, questa sospensione finisce, così un'assenza successiva viene segnalata di nuovo. Se restano assenti, l'avviso torna dopo 90 giorni."
+          }
+        },
+        "abort": {
+          "entry_gone": "La voce della Powerwall è stata rimossa."
+        }
+      }
     },
     "powerwall_follower_missing": {
       "title": "Un Powerwall 3 manca dalle letture",
-      "description": "{count} Powerwall 3 della configurazione del gateway non compaiono nelle letture. I totali di potenza, energia e capacità includono già tutti i Powerwall; mancano solo pacchi batteria, temperature e ventole delle unità mancanti.\n\nSi risolve da solo quando compaiono. Se persiste, scarica la diagnostica e apri una segnalazione."
+      "description": "{count} Powerwall 3 della configurazione del gateway non compaiono nelle letture. I totali di potenza, energia e capacità includono già tutti i Powerwall; mancano solo pacchi batteria, temperature e ventole delle unità mancanti.\n\nSi risolve da solo quando compaiono. Se persiste, scarica la diagnostica e apri una segnalazione.",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Nascondi per 90 giorni",
+            "description": "{count} Powerwall 3 della configurazione del gateway non compaiono nelle letture. I totali di potenza, energia e capacità includono già tutti i Powerwall; mancano solo pacchi batteria, temperature e ventole delle unità mancanti.\n\nSi risolve da solo quando compaiono. Se persiste, scarica la diagnostica e apri una segnalazione.\n\nInvia nasconde questo avviso per 90 giorni. Se le Powerwall secondarie compaiono, questa sospensione finisce, così un'assenza successiva viene segnalata di nuovo. Se restano assenti, l'avviso torna dopo 90 giorni."
+          }
+        },
+        "abort": {
+          "entry_gone": "La voce della Powerwall è stata rimossa."
+        }
+      }
     },
     "mqtt_unavailable": {
       "title": "La pubblicazione MQTT non può partire",
