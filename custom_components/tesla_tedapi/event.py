@@ -59,5 +59,9 @@ class AlertEvent(TedapiEntity, EventEntity):
                 "description": change.description,
                 "sources": change.sources,
             })
+            # One state per change: _trigger_event only stores the event, so
+            # without a write here a reading that raises or clears several
+            # alerts would record the last one only (#55).
+            self.async_write_ha_state()
         # Also writes availability when there was nothing to report.
         super()._handle_coordinator_update()

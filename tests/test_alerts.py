@@ -4,7 +4,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 from unittest.mock import patch
 
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er, issue_registry as ir
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
@@ -147,6 +147,38 @@ async def test_alert_entities_and_repairs(hass: HomeAssistant, fake_powerwall, f
     assert hass.states.get(problem).state == "off"
     assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is None
     assert hass.states.get(event).attributes["event_type"] == "cleared"
+
+
+async def test_alert_event_records_every_change_of_one_reading(hass: HomeAssistant, fake_powerwall) -> None:
+    """#55: a reading that raises or clears several alerts writes one state
+    per change, so the entity's history and automations see them all."""
+    from homeassistant.const import EVENT_STATE_CHANGED
+
+    entry = MockConfigEntry(domain=DOMAIN, unique_id=DIN, data=V1R)
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    event = _eid(hass, "event", "alert_event")
+    seen: list[tuple[str, str]] = []
+
+    @callback
+    def _record(ev) -> None:
+        new = ev.data.get("new_state")
+        if ev.data["entity_id"] == event and new is not None and new.attributes.get("event_type"):
+            seen.append((new.attributes["event_type"], new.attributes["alert"]))
+
+    hass.bus.async_listen(EVENT_STATE_CHANGED, _record)
+    fake_powerwall.alert_list = ["SystemConnectedToGrid", "BatteryFault", "PVInverterComms"]
+    await entry.runtime_data.coordinator.async_refresh()
+    await hass.async_block_till_done()
+    assert sorted(seen) == [("raised", "BatteryFault"), ("raised", "PVInverterComms")]
+
+    seen.clear()
+    fake_powerwall.alert_list = ["SystemConnectedToGrid", "BMS_a023_SW_Assertion"]
+    await entry.runtime_data.coordinator.async_refresh()
+    await hass.async_block_till_done()
+    assert sorted(seen) == [("cleared", "BatteryFault"), ("cleared", "PVInverterComms"),
+                            ("raised", "BMS_a023_SW_Assertion")]
 
 
 def test_calibration_comms_and_power_limit_alerts() -> None:
