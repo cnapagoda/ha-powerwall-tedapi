@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.11.0 (unreleased)
+## 2.11.0
 
 - **aiopytedapi 0.4.3** (was 0.3.2): the Tesla cloud's history reads, their energy totals and the cloud relay it brings are what this release's cloud features use. Home Assistant installs it at the restart after the update.
 - **Energy from the cloud:** a cloud-only entry now has the lifetime and today energy sensors and the seven energy flows, from the energy history Tesla's cloud keeps for the site (read every 5 minutes through the cloud backup), under the same entity IDs as a local connection, so the Energy dashboard and the example cards work there too. A signed connection without the customer login gets the lifetime and today sensors the same way when it has a cloud backup (its flows stay the local attribution). New, made once Tesla has counted energy for them: **Grid services energy imported / exported** and **Generator energy produced**, lifetime and today. The MQTT `energy` message is published with them. Read from Tesla's servers for one site; not yet tried with Teslemetry ([Entities](docs/entities.md#energy-from-the-cloud)).
