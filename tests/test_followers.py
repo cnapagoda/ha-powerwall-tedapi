@@ -246,6 +246,7 @@ async def test_hidden_follower_raises_a_repair_then_clears(hass: HomeAssistant, 
     await _poll(hass, entry, 2)
     issue = _issue(hass, entry)
     assert issue is not None and issue.translation_key == "powerwall_follower_hidden"
+    assert issue.is_persistent is False
     assert issue.translation_placeholders["count"] == "1"
     diagnostics = await async_get_config_entry_diagnostics(hass, entry)
     assert diagnostics["data"]["missing_powerwalls"] == 1  # a count, not the serial
@@ -271,7 +272,10 @@ async def test_follower_repair_on_the_wifi_password_connection(hass: HomeAssista
     entry = await _setup(hass, WIFI)
     await _poll(hass, entry, FOLLOWER_MISSING_POLLS)
     assert _issue(hass, entry).translation_key == "powerwall_follower_missing"
+    # Unload leaves it, so an Ignore survives a reload. Removing the entry deletes it.
     await hass.config_entries.async_unload(entry.entry_id)
+    assert _issue(hass, entry) is not None
+    await hass.config_entries.async_remove(entry.entry_id)
     assert _issue(hass, entry) is None
 
 
@@ -309,6 +313,52 @@ async def test_failed_vitals_read_is_not_a_missing_follower(hass: HomeAssistant,
     with patch.object(FakePowerwall, "vitals", side_effect=ConnectionError("gateway hiccup")):
         await _poll(hass, entry, FOLLOWER_MISSING_POLLS + 1)
         assert entry.runtime_data.coordinator.data["missing_powerwalls"] is None
+    assert _issue(hass, entry) is None
+
+
+async def test_failed_vitals_read_leaves_an_ignored_repair(hass: HomeAssistant, fake_powerwall) -> None:
+    """None means this reading can't tell. Deleting the repair there used to
+    raise it again, with a new created time, so Ignore did not stick."""
+    FakePowerwall.battery_blocks = BLOCKS
+    entry = await _setup(hass, V1R)
+    # Setup's first read counts. One short of the repair, then a failed vitals
+    # read, which must not reset that count.
+    await _poll(hass, entry, FOLLOWER_MISSING_POLLS - 2)
+    assert _issue(hass, entry) is None
+    with patch.object(FakePowerwall, "vitals", side_effect=ConnectionError("gateway hiccup")):
+        await _refresh(hass, entry)
+    assert _issue(hass, entry) is None
+    await _refresh(hass, entry)
+    issue = _issue(hass, entry)
+    created = issue.created
+    ir.async_ignore_issue(hass, DOMAIN, issue.issue_id, True)
+    with patch.object(FakePowerwall, "vitals", side_effect=ConnectionError("gateway hiccup")):
+        await _refresh(hass, entry)
+    kept = _issue(hass, entry)
+    assert kept is not None and kept.created == created and kept.dismissed_version is not None
+    await _poll(hass, entry, 2)
+    again = _issue(hass, entry)
+    assert again is not None and again.created == created and again.dismissed_version is not None
+
+
+async def test_ignore_survives_a_reload_until_the_followers_are_back(hass: HomeAssistant,
+                                                                     fake_powerwall) -> None:
+    FakePowerwall.battery_blocks = BLOCKS
+    entry = await _setup(hass, V1R)
+    await _poll(hass, entry, FOLLOWER_MISSING_POLLS)
+    issue = _issue(hass, entry)
+    created = issue.created
+    ir.async_ignore_issue(hass, DOMAIN, issue.issue_id, True)
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    kept = _issue(hass, entry)
+    assert kept is not None and kept.created == created and kept.dismissed_version is not None
+    assert kept.is_persistent is False
+    await _poll(hass, entry, FOLLOWER_MISSING_POLLS)
+    again = _issue(hass, entry)
+    assert again is not None and again.created == created and again.dismissed_version is not None
+    FakePowerwall.extra_packs = FOLLOWER_VITALS
+    await _refresh(hass, entry)
     assert _issue(hass, entry) is None
 
 
