@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Don't warn when a follower Powerwall 3 is missing** (**Configure → Settings → Alerts**, off by default): stops the repair *A Powerwall 3 is missing from the readings*. Turning it on removes an existing repair straight away, including while the gateway can't be reached. A cloud-only entry never shows that repair, because it has no local reading that would clear it.
+
 ## 2.11.0
 
 - **aiopytedapi 0.4.3** (was 0.3.2): the Tesla cloud's history reads, their energy totals and the cloud relay it brings are what this release's cloud features use. Home Assistant installs it at the restart after the update.

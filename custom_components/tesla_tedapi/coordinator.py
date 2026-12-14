@@ -92,6 +92,7 @@ from .const import (
     CONF_FLEET_SITE_ID,
     CONF_FULL_PASSWORD_LOGIN,
     CONF_GW_PWD,
+    CONF_HIDE_FOLLOWER_ISSUE,
     CONF_HOST,
     CONF_OWNERS_AUTHPATH,
     CONF_OWNERS_EMAIL,
@@ -964,6 +965,8 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         options when they're used, and the Alert event entity reads its
         option on every reading."""
         self._apply_live_options(self.config_entry.options)
+        if self._suppress_follower_issue():
+            self._drop_follower_issue()
         self.update_interval = self._scan_interval(self.config_entry)
         # A longer polling interval needs a longer gap allowance, or the
         # energy flows stop counting.
@@ -2447,6 +2450,10 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._full_at = None
             self.connection_path = PATH_NONE
             self._sync_cloud_issue()
+            # The option is on, or this entry is cloud-only: don't leave the
+            # missing-follower repair up when this poll never read the gateway.
+            if self._suppress_follower_issue():
+                self._drop_follower_issue()
             raise UpdateFailed(f"Powerwall update failed: {scrub(err)}") from err
 
         self.connection_path = self._connection_path(data)
@@ -2468,6 +2475,10 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self.model = detect_model(self.din, data.get("packs"))
             if data.get("full_read", True):  # it counts polls: full reads only
                 self._sync_follower_issue(data.get("missing_powerwalls"))
+        elif self._suppress_follower_issue():
+            # Cloud-only, or the option is on while the gateway isn't read:
+            # nothing here will see the followers come back.
+            self._drop_follower_issue()
         self._schedule_fallback_check()
         due = [backend for backend in self.backends if self._cloud_check_due(backend)]
         if due:
@@ -2846,10 +2857,27 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     self._sync_firmware_issue(works)
         data["firmware"] = self.firmware.attributes()
 
+    def _follower_issue_id(self) -> str:
+        return f"powerwall_follower_hidden_{self.config_entry.entry_id}"
+
+    def _drop_follower_issue(self) -> None:
+        issue_id = self._follower_issue_id()
+        self._write_issues.discard(issue_id)
+        ir.async_delete_issue(self.hass, DOMAIN, issue_id)
+
+    def _suppress_follower_issue(self) -> bool:
+        """Don't show the missing-follower repair. The option is on, or the
+        entry is cloud-only: it never reads followers on the home network, so
+        the repair would have no reading that clears it."""
+        return bool(self.config_entry.options.get(CONF_HIDE_FOLLOWER_ISSUE, False)) or self.cloud_only
+
     def _sync_follower_issue(self, missing: list[str] | None) -> None:
         """A repair while a follower Powerwall 3 stays out of the readings for
         FOLLOWER_MISSING_POLLS polls (a Wi-Fi hiccup skips it once or twice)."""
-        issue_id = f"powerwall_follower_hidden_{self.config_entry.entry_id}"
+        if self._suppress_follower_issue():
+            self._drop_follower_issue()
+            return
+        issue_id = self._follower_issue_id()
         if not missing:
             self._follower_missing = 0
             if issue_id in self._write_issues:

@@ -318,11 +318,13 @@
             "name": "Alerts",
             "data": {
               "status_alert_events": "Alert events for status alerts too",
-              "problem_minutes": "Problem delay"
+              "problem_minutes": "Problem delay",
+              "hide_follower_issue": "Don't warn when a follower Powerwall 3 is missing"
             },
             "data_description": {
               "status_alert_events": "Status alerts such as \"Export limited\" describe normal operation and some come and go every few minutes; by default only notices, warnings and faults create Alert events.",
-              "problem_minutes": "How long a warning or fault must last before the Problem sensor turns on and a repair is raised."
+              "problem_minutes": "How long a warning or fault must last before the Problem sensor turns on and a repair is raised.",
+              "hide_follower_issue": "Stops the repair that a follower Powerwall 3 is missing from the readings. Turn this on when Home Assistant can't reach the Powerwall's own Wi-Fi, so that notice isn't raised. Off: the repair is shown as before. A cloud-only entry never shows it."
             }
           },
           "dispatch": {

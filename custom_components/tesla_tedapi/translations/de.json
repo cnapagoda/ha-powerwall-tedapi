@@ -318,11 +318,13 @@
             "name": "Alarme",
             "data": {
               "status_alert_events": "Alarm-Ereignisse auch für Statusmeldungen",
-              "problem_minutes": "Problem-Verzögerung"
+              "problem_minutes": "Problem-Verzögerung",
+              "hide_follower_issue": "Nicht warnen, wenn eine Folge-Powerwall 3 fehlt"
             },
             "data_description": {
               "status_alert_events": "Statusmeldungen wie \"Export limited\" beschreiben den normalen Betrieb, und manche kommen und gehen alle paar Minuten; standardmäßig erzeugen nur Hinweise, Warnungen und Fehler Alarm-Ereignisse.",
-              "problem_minutes": "Wie lange eine Warnung oder ein Fehler bestehen muss, bevor der Problem-Sensor einschaltet und eine Reparatur gemeldet wird."
+              "problem_minutes": "Wie lange eine Warnung oder ein Fehler bestehen muss, bevor der Problem-Sensor einschaltet und eine Reparatur gemeldet wird.",
+              "hide_follower_issue": "Unterdrückt die Reparatur, dass eine Folge-Powerwall 3 in den Messwerten fehlt. Einschalten, wenn Home Assistant das eigene WLAN der Powerwall nicht erreicht, damit der Hinweis nicht erscheint. Aus: die Reparatur wird wie bisher angezeigt. Ein nur über die Cloud eingerichteter Eintrag zeigt sie nie."
             }
           },
           "dispatch": {

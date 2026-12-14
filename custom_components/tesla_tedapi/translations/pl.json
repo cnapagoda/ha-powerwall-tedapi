@@ -318,11 +318,13 @@
             "name": "Alerty",
             "data": {
               "status_alert_events": "Zdarzenia alertów także dla alertów stanu",
-              "problem_minutes": "Opóźnienie problemu"
+              "problem_minutes": "Opóźnienie problemu",
+              "hide_follower_issue": "Nie ostrzegaj, gdy brakuje podrzędnej Powerwall 3"
             },
             "data_description": {
               "status_alert_events": "Alerty stanu, takie jak \"Export limited\", opisują normalną pracę, a niektóre pojawiają się i znikają co kilka minut; domyślnie zdarzenia alertów tworzą tylko powiadomienia, ostrzeżenia i usterki.",
-              "problem_minutes": "Jak długo ostrzeżenie lub usterka musi trwać, zanim czujnik Problem się włączy i zostanie zgłoszona naprawa."
+              "problem_minutes": "Jak długo ostrzeżenie lub usterka musi trwać, zanim czujnik Problem się włączy i zostanie zgłoszona naprawa.",
+              "hide_follower_issue": "Wyłącza naprawę o braku podrzędnej Powerwall 3 w odczytach. Włącz, gdy Home Assistant nie może połączyć się z własnym Wi-Fi Powerwalla, żeby to powiadomienie się nie pojawiało. Wyłączone: naprawa jest pokazywana jak dotychczas. Wpis tylko w chmurze nigdy jej nie pokazuje."
             }
           },
           "dispatch": {

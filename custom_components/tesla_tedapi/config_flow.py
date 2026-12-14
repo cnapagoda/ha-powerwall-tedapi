@@ -82,6 +82,7 @@ from .const import (
     CONF_FLEET_TOKEN,
     CONF_FULL_PASSWORD_LOGIN,
     CONF_GW_PWD,
+    CONF_HIDE_FOLLOWER_ISSUE,
     CONF_HOST,
     CONF_MACS,
     CONF_MQTT_BASE_TOPIC,
@@ -1584,6 +1585,7 @@ class TedapiOptionsFlow(TeslaLoginMixin, OptionsFlow):
                     vol.Required(CONF_PROBLEM_MINUTES, default=opts.get(
                         CONF_PROBLEM_MINUTES, DEFAULT_PROBLEM_MINUTES)): vol.All(
                             box(1, 240, 1, "min"), vol.Coerce(int)),
+                    vol.Required(CONF_HIDE_FOLLOWER_ISSUE, default=opts.get(CONF_HIDE_FOLLOWER_ISSUE, False)): bool,
                 }), {"collapsed": False}),
                 vol.Required("dispatch"): section(vol.Schema({
                     vol.Required(CONF_DISPATCH_FLOOR_RESERVE, default=opts.get(

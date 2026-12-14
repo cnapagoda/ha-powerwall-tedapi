@@ -318,11 +318,13 @@
             "name": "Avvisi",
             "data": {
               "status_alert_events": "Eventi di avviso anche per gli avvisi di stato",
-              "problem_minutes": "Ritardo del problema"
+              "problem_minutes": "Ritardo del problema",
+              "hide_follower_issue": "Non avvisare quando manca una Powerwall 3 secondaria"
             },
             "data_description": {
               "status_alert_events": "Gli avvisi di stato come \"Export limited\" descrivono il normale funzionamento e alcuni vanno e vengono ogni pochi minuti; per impostazione predefinita solo notifiche, avvertenze e guasti creano eventi di avviso.",
-              "problem_minutes": "Quanto deve durare un'avvertenza o un guasto prima che il sensore Problema si attivi e venga segnalata una riparazione."
+              "problem_minutes": "Quanto deve durare un'avvertenza o un guasto prima che il sensore Problema si attivi e venga segnalata una riparazione.",
+              "hide_follower_issue": "Interrompe la riparazione che segnala una Powerwall 3 secondaria assente nelle letture. Attivala quando Home Assistant non raggiunge il Wi-Fi della Powerwall, così l'avviso non viene più mostrato. Disattivata: la riparazione resta come prima. Una voce solo cloud non la mostra mai."
             }
           },
           "dispatch": {

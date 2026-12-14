@@ -318,11 +318,13 @@
             "name": "Alertes",
             "data": {
               "status_alert_events": "Événements d'alerte aussi pour les alertes d'état",
-              "problem_minutes": "Délai avant problème"
+              "problem_minutes": "Délai avant problème",
+              "hide_follower_issue": "Ne pas avertir quand une Powerwall 3 suiveuse manque"
             },
             "data_description": {
               "status_alert_events": "Les alertes d'état comme \"Export limited\" décrivent un fonctionnement normal et certaines vont et viennent toutes les quelques minutes ; par défaut, seuls les avis, avertissements et défauts créent des événements d'alerte.",
-              "problem_minutes": "Durée pendant laquelle un avertissement ou un défaut doit persister avant que le capteur Problème s'active et qu'une réparation soit signalée."
+              "problem_minutes": "Durée pendant laquelle un avertissement ou un défaut doit persister avant que le capteur Problème s'active et qu'une réparation soit signalée.",
+              "hide_follower_issue": "Arrête la réparation signalant qu'une Powerwall 3 suiveuse manque dans les mesures. Activez-le quand Home Assistant ne peut pas joindre le Wi-Fi propre de la Powerwall, pour que cet avis ne soit plus affiché. Désactivé : la réparation s'affiche comme avant. Une entrée uniquement cloud ne l'affiche jamais."
             }
           },
           "dispatch": {

@@ -318,11 +318,13 @@
             "name": "Alertas",
             "data": {
               "status_alert_events": "Eventos de alerta também para alertas de status",
-              "problem_minutes": "Atraso de problema"
+              "problem_minutes": "Atraso de problema",
+              "hide_follower_issue": "Não avisar quando uma Powerwall 3 secundária estiver ausente"
             },
             "data_description": {
               "status_alert_events": "Alertas de status como \"Export limited\" descrevem o funcionamento normal e alguns vão e vêm a cada poucos minutos; por padrão, só avisos, advertências e falhas criam eventos de alerta.",
-              "problem_minutes": "Quanto tempo uma advertência ou falha precisa durar antes que o sensor de problema ligue e um reparo seja aberto."
+              "problem_minutes": "Quanto tempo uma advertência ou falha precisa durar antes que o sensor de problema ligue e um reparo seja aberto.",
+              "hide_follower_issue": "Interrompe o reparo de que uma Powerwall 3 secundária está ausente nas leituras. Ative quando o Home Assistant não conseguir alcançar o Wi-Fi próprio da Powerwall, para que esse aviso não apareça. Desativado: o reparo continua sendo mostrado como antes. Uma entrada só na nuvem nunca o mostra."
             }
           },
           "dispatch": {

@@ -318,11 +318,13 @@
             "name": "Waarschuwingen",
             "data": {
               "status_alert_events": "Waarschuwingsgebeurtenissen ook voor statusmeldingen",
-              "problem_minutes": "Probleemvertraging"
+              "problem_minutes": "Probleemvertraging",
+              "hide_follower_issue": "Niet waarschuwen als een volger-Powerwall 3 ontbreekt"
             },
             "data_description": {
               "status_alert_events": "Statusmeldingen zoals \"Export limited\" beschrijven normale werking en sommige komen en gaan om de paar minuten; standaard maken alleen mededelingen, waarschuwingen en storingen waarschuwingsgebeurtenissen aan.",
-              "problem_minutes": "Hoe lang een waarschuwing of storing moet duren voordat de probleemsensor aangaat en een reparatie wordt gemeld."
+              "problem_minutes": "Hoe lang een waarschuwing of storing moet duren voordat de probleemsensor aangaat en een reparatie wordt gemeld.",
+              "hide_follower_issue": "Stopt de reparatie dat een volger-Powerwall 3 ontbreekt in de metingen. Zet dit aan als Home Assistant het eigen wifi-netwerk van de Powerwall niet kan bereiken, zodat die melding niet verschijnt. Uit: de reparatie wordt getoond zoals voorheen. Een alleen-cloud-item toont hem nooit."
             }
           },
           "dispatch": {

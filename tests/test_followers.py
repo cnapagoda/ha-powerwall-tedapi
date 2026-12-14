@@ -7,7 +7,7 @@ from unittest.mock import patch
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er, issue_registry as ir
 
-from custom_components.tesla_tedapi.const import DOMAIN
+from custom_components.tesla_tedapi.const import CONF_HIDE_FOLLOWER_ISSUE, DOMAIN
 from custom_components.tesla_tedapi.coordinator import (
     FOLLOWER_MISSING_POLLS,
     _battery_units,
@@ -309,6 +309,66 @@ async def test_failed_vitals_read_is_not_a_missing_follower(hass: HomeAssistant,
     with patch.object(FakePowerwall, "vitals", side_effect=ConnectionError("gateway hiccup")):
         await _poll(hass, entry, FOLLOWER_MISSING_POLLS + 1)
         assert entry.runtime_data.coordinator.data["missing_powerwalls"] is None
+    assert _issue(hass, entry) is None
+
+
+async def test_hide_follower_option_removes_the_repair(hass: HomeAssistant, fake_powerwall) -> None:
+    from homeassistant.data_entry_flow import FlowResultType  # noqa: PLC0415
+
+    FakePowerwall.battery_blocks = BLOCKS
+    entry = await _setup(hass, V1R)
+    await _poll(hass, entry, FOLLOWER_MISSING_POLLS)
+    assert _issue(hass, entry) is not None
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "settings"})
+    alerts = result["data_schema"].schema["alerts"].schema.schema
+    assert CONF_HIDE_FOLLOWER_ISSUE in {str(key) for key in alerts}
+    coordinator = entry.runtime_data.coordinator
+    with patch.object(hass.config_entries, "async_reload") as reload:
+        hass.config_entries.async_update_entry(
+            entry, options={**entry.options, CONF_HIDE_FOLLOWER_ISSUE: True})
+        await hass.async_block_till_done()
+        reload.assert_not_called()
+    assert entry.runtime_data.coordinator is coordinator
+    assert entry.options[CONF_HIDE_FOLLOWER_ISSUE] is True
+    assert _issue(hass, entry) is None
+    await _poll(hass, entry, FOLLOWER_MISSING_POLLS)
+    assert _issue(hass, entry) is None
+    # The settings form offers the switch, off unless chosen.
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {
+        "general": {}, "alerts": {CONF_HIDE_FOLLOWER_ISSUE: False}, "dispatch": {},
+        "advanced_no_cloud": {}})
+    await hass.async_block_till_done()
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert entry.options[CONF_HIDE_FOLLOWER_ISSUE] is False
+
+
+async def test_hide_follower_option_clears_an_unreachable_gateway(hass: HomeAssistant, fake_powerwall) -> None:
+    """A failed poll does not clear the repair. With the option on, it does,
+    so the notice is not stuck while the gateway can't be reached."""
+    FakePowerwall.battery_blocks = BLOCKS
+    entry = await _setup(hass, V1R)
+    await _poll(hass, entry, FOLLOWER_MISSING_POLLS)
+    assert _issue(hass, entry) is not None
+    fake_powerwall.fail_local = True
+    await _refresh(hass, entry)
+    assert _issue(hass, entry) is not None
+    fake_powerwall.fail_local = False
+    hass.config_entries.async_update_entry(entry, options={**entry.options, CONF_HIDE_FOLLOWER_ISSUE: True})
+    await hass.async_block_till_done()
+    assert _issue(hass, entry) is None
+    fake_powerwall.fail_local = True
+    await _refresh(hass, entry)
+    assert _issue(hass, entry) is None
+
+
+async def test_cloud_only_does_not_keep_the_follower_repair(hass: HomeAssistant, fake_powerwall) -> None:
+    FakePowerwall.battery_blocks = BLOCKS
+    entry = await _setup(hass, V1R)
+    await _poll(hass, entry, FOLLOWER_MISSING_POLLS)
+    assert _issue(hass, entry) is not None
+    entry.runtime_data.coordinator.cloud_only = True
+    await _refresh(hass, entry)
     assert _issue(hass, entry) is None
 
 
