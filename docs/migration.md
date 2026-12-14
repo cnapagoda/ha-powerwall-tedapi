@@ -16,7 +16,7 @@ Most people arrive here from another way of connecting a Powerwall to Home Assis
 |---|---|---|
 | **Tesla Fleet** / **Teslemetry** | **Yes, keep it.** | Its battery history can be [imported](actions.md#tesla_tedapiimport_battery_history), and it covers your Tesla vehicles. The same developer app or Teslemetry plan can give this integration its own [cloud backup](cloud-backup.md) sign-in. |
 | **Tesla Powerwall** (core, `powerwall`) | Optional. | If it still works for you, it can run alongside. If it stopped working (common on Powerwall 3, which doesn't offer the old local API on the home network), remove it after you've kept its history (below). |
-| **Tesla Custom** (`alandtse/tesla`) | Optional. | It's cloud only. Don't share a refresh token between it and this integration: [each needs its own](setup.md#refresh-token-easiest). |
+| **Tesla Custom** (`alandtse/tesla`) | Optional. | It's cloud only. Don't share a refresh token between it and this integration: [each needs its own](setup.md#refresh-token-easiest). With no way to the gateway, this integration's own [cloud only](setup.md#d-cloud-only-no-local-connection) covers the Powerwall readings, energy and settings through your Tesla account. |
 | **ha-pypowerwall** (custom, `pypowerwall`) and other custom integrations that install pypowerwall | Optional. | Since 2.10.0 this integration no longer uses pypowerwall, so the two don't get in each other's way. Two clients polling the same gateway is more load on it. |
 | **pypowerwall proxy / Powerwall-Dashboard** | Optional. | See [below](#from-a-pypowerwall-proxy-or-powerwall-dashboard). |
 
@@ -60,10 +60,13 @@ For **battery** history from Tesla Fleet or Teslemetry there's an alternative: [
 - That integration logs in to the gateway's local web API. This one uses TEDAPI with a signed key, which also works on a Powerwall 3 over the home network.
 - Use the same **gateway address**. The **gateway password** is the one on the QR sticker: enter it in full (some gateways need the full password; most also take just its last 5 characters). A Backup Gateway 1 usually takes the Legacy password set in the Tesla One app instead: see [Which password?](setup.md#which-password)
 - Its Energy dashboard sensors can stay on the dashboard for their history ([above](#keep-your-energy-dashboard-history)).
+- If Home Assistant has no way to reach the gateway any more, [cloud only](setup.md#d-cloud-only-no-local-connection) gives readings, energy (kWh) and the settings through your Tesla account instead.
 
 ## From Tesla Fleet or Teslemetry
 
 You probably want to keep these.
+
+No way to the gateway? [Cloud only](setup.md#d-cloud-only-no-local-connection) with the same Tesla Fleet app or Teslemetry token is the like-for-like replacement: readings every 1 to 5 minutes, energy (kWh) from Tesla's history and the settings, with nothing to open on your network. The steps below are for local control.
 
 1. Set this integration up with **Register a new key**, and sign in with **Tesla Fleet** (the same developer app) or **Teslemetry**. That sign-in is also the cloud backup.
 2. Move automations that change Powerwall settings to this integration's entities: they're local, so they're faster and keep working without the internet.

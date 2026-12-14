@@ -5,6 +5,7 @@ The [Quick start](quick-start.md) covers the recommended path. This page covers 
 _Screenshots come from a test Home Assistant with example data (no real Powerwall or account)._
 
 - [Which connection and which sign-in?](#which-connection-and-which-sign-in)
+  - [Which setup fits me?](#which-setup-fits-me)
 - [Installation](#installation)
 - [1. Find the gateway](#1-find-the-gateway)
   - [Which password?](#which-password)
@@ -41,6 +42,21 @@ The sign-in is needed **once**, to register the key. After that, local control n
 A gateway that refuses its customer login can still use the signed connection, without the login: see [Which password?](#which-password)
 
 The signed connection can also have a **Wi-Fi fallback address**: the Powerwall's own Wi-Fi, used only when its home-network address stops answering. That's still the signed connection, not the Wi-Fi password one.
+
+### Which setup fits me?
+
+The same choices, by situation:
+
+| Your situation | Use | Sign-in |
+|---|---|---|
+| The Powerwall is on your home network and you have the gateway password | **Signed**, [path A](#a-register-a-new-key-recommended). Most people | One sign-in, once; keep it as the cloud backup or remove it |
+| The gateway isn't on your network, but Home Assistant can join the Powerwall's own Wi-Fi | **Signed** with `192.168.91.1` as the address, or the [**Wi-Fi password**](#c-wi-fi-password-only) connection for readings without any Tesla sign-in | One sign-in, once, for the signed connection; none for the Wi-Fi password one |
+| No way to the Powerwall at all: another building or network, Home Assistant hosted elsewhere, or you don't have the gateway password | [**Cloud only**](#d-cloud-only-no-local-connection). No gateway address or password needed | A Tesla sign-in, which is kept |
+| You use Teslemetry and want kWh and the settings without touching the gateway | **Cloud only** with your Teslemetry token: readings every minute. Or **Signed** with the same token, for local control | Teslemetry |
+| You want to start today and connect locally later | **Cloud only** now. **⋮ → Reconfigure** adds the gateway later: Wi-Fi password connection, or a key file [already registered](#b-upload-a-key-that-is-already-registered). For the wizard's key registration, add a new entry | A Tesla sign-in |
+| Your signed entry's Powerwall has moved out of reach, for example after moving Home Assistant | **⋮ → Reconfigure → Use Tesla's cloud only** on the entry you have. Its address, password and key stay saved for later | The cloud backup it already has |
+| Nothing may reach Tesla's servers | **Signed** and then *Remove it: local only* at the end, or **Wi-Fi password**. See [Local only](configuration.md#local-only) | One sign-in, once, or none |
+| Several Powerwall sites in one Tesla account | One entry per site: locally, one per gateway; cloud only asks which site when you sign in | The same sign-in for each |
 
 ## Installation
 
@@ -247,10 +263,12 @@ The integration swaps the token for a fresh pair straight away and keeps refresh
 
 The wizard shows a sign-in link. Tesla's sign-in ends by sending the browser to a `tesla://auth/callback?code=…` address that browsers can't open, so you copy it by hand:
 
-1. On a computer, open the browser's developer tools (F12) on the **Network** tab.
+1. On a computer, open the browser's developer tools (F12) on the **Network** tab, and turn on **Persist Logs** (Firefox) or **Preserve log** (Chrome, Edge) so the list isn't cleared as the sign-in moves between pages.
 2. Open the link and sign in, including MFA. Tesla always shows its full sign-in form.
-3. In the Network list, find the request that starts with `callback?code=`, or the last redirect's `Location` header. Copy the full address.
+3. Find the address that starts with `tesla://auth/callback?code=`. Chrome lists it as the last request (its name starts with `callback?code=`); Firefox doesn't list `tesla://` addresses, so click the last request after the sign-in (a `302` redirect) and copy the `Location` value from its response headers. Copy the whole address, from `tesla://` to the end.
 4. Paste it into the wizard.
+
+Not it: requests whose address merely contains `redirect_uri=tesla://auth/callback` (Tesla's own sign-in pages). They have no `code=` and the wizard rejects them. Alternatively, paste a **refresh token** from a Tesla auth app instead of the address.
 
 Codes expire within minutes and work only once. If Tesla rejects a code, the wizard shows a new link: sign in with that one and copy the address straight away. A paste that isn't from the current link leaves the link unchanged, so a sign-in tab you still have open keeps working.
 

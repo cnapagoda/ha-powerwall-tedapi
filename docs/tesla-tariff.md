@@ -57,6 +57,9 @@ The response has `backend` and `tariff`, Tesla's raw tariff in its **read** form
 > [!IMPORTANT]
 > Writes use a **different format** from what `get_tariff` returns. `tou_settings` must be an object with only `tariff_content_v2`. A payload in the read format is refused with a message saying so, also when it's placed inside `tariff_content_v2` as it is: Tesla answers that with *Unable to read tou settings payload*.
 
+> [!NOTE]
+> The automation editor and **Developer tools → Actions** rewrite the YAML you paste: a period written on one line as `{fromDayOfWeek: 0, toDayOfWeek: 6, …}` comes back as one key per line, and `rates: {ALL: 0}` as an indented block. That is the same data in YAML's other notation; nothing is lost, and the action receives it unchanged (#54).
+
 ### The write format
 
 ```yaml

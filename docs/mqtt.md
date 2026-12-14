@@ -28,13 +28,13 @@ Turning it off, or changing the base topic, removes the retained messages under 
 | `<base>/status` | yes | every reading |
 | `<base>/event/<name>` | no | when it happens: `alert`, `dispatch_ended`, `off_grid_ended`, `grid_outage`, `firmware_updated` |
 
-**Cloud only:** `availability` stays `offline` (it follows the gateway), `battery` isn't published, `power` and `energy` carry `source: cloud` (the energy from [Tesla's history](entities.md#energy-from-the-cloud); `battery_net` stays empty), and no events are sent. On a signed connection without the customer login, the lifetime counters in `energy` are Tesla's when the entry has a cloud backup, else empty.
+**Cloud only:** `availability` stays `offline` (it follows the gateway), `battery` isn't published, `power` and `energy` carry `source: cloud` (the energy from [Tesla's history](entities.md#energy-from-the-cloud); `battery_net` stays empty), and no events are sent. When the entry reads the gateway through Tesla's cloud, `availability` is `online`, `battery` and the alert events are published, and `source` is `relay`. On a signed connection without the customer login, the lifetime counters in `energy` are Tesla's when the entry has a cloud backup, else empty.
 
 A retained message is only sent again when something in it changed.
 
 ## Payloads
 
-JSON. Every payload has `schema` (1), `ts` (when it was sent, UTC) and, except events, `source`: how the reading came (`signed`, `wifi_fallback`, `wifi_password` or `cloud`, as the **Connection path** sensor). Units and signs are the entities' own: W, kWh, % on the Tesla app's scale; grid `+` is importing, battery `+` is discharging. A value the gateway didn't give is `null`.
+JSON. Every payload has `schema` (1), `ts` (when it was sent, UTC) and, except events, `source`: how the reading came (`signed`, `wifi_fallback`, `wifi_password`, `relay` or `cloud`, as the **Connection path** sensor). Units and signs are the entities' own: W, kWh, % on the Tesla app's scale; grid `+` is importing, battery `+` is discharging. A value the gateway didn't give is `null`.
 
 **power**
 ```json

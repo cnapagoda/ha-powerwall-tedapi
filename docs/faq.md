@@ -21,7 +21,7 @@ No. Everything runs on your network (a cloud-only entry reads from Tesla instead
 Yes, with a **signed connection without the customer login**: tick the box on the gateway page and register or upload a key. You lose the gateway's energy counters, nothing else. See [Which password?](setup.md#which-password)
 
 **Home Assistant can't reach my Powerwall on the network. Can I still use it?**
-Yes, with [cloud only](setup.md#d-cloud-only-no-local-connection): power, battery level, grid status and the settings through a Tesla sign-in. A local connection can be added later.
+Yes, with [cloud only](setup.md#d-cloud-only-no-local-connection): power, battery level, grid status, energy (kWh) from Tesla's history and the settings through a Tesla sign-in; with a registered key, the gateway's own readings through Tesla's cloud too. A local connection can be added later.
 
 **Where's the gateway password?**
 On the QR sticker inside the Powerwall's cover. On a Powerwall 3 it's behind the front glass, lower left; that is the one to use also with a Backup Gateway 2, whose own password is refused. A Backup Gateway 1, or a gateway that no longer takes its default password, needs another one: see [Which password?](setup.md#which-password)

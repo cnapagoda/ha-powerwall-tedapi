@@ -2,6 +2,8 @@
 
 This is the recommended path: a **signed (v1r) connection** over your home network, with the key registered through a Tesla sign-in. For the other options, see [Which connection and which sign-in?](setup.md#which-connection-and-which-sign-in) It takes about 15 minutes, most of it waiting for the Powerwall.
 
+**No way for Home Assistant to reach the Powerwall?** Skip this page and set up [cloud only](setup.md#d-cloud-only-no-local-connection): a Tesla sign-in is all it needs, and a local connection can be added later. Not sure which fits? See [Which setup fits me?](setup.md#which-setup-fits-me)
+
 ## Before you start
 
 You need:

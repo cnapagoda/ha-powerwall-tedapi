@@ -38,7 +38,7 @@ The price blueprints work with any price sensor (Amber, Octopus, Nord Pool, Tibb
 
 ⚠️ These use battery dispatch: see [Safety](safety.md) about the warranty.
 
-The dispatch blueprints, **Grid outage alert**, **Problem alert**, **Connection alert**, **Calibration alert** and **Full battery before a storm** need a local connection: a [cloud-only](setup.md#d-cloud-only-no-local-connection) entry has no dispatch, alerts or outage events.
+The dispatch blueprints, **Grid outage alert**, **Problem alert**, **Connection alert**, **Calibration alert** and **Full battery before a storm** need a local connection: a [cloud-only](setup.md#d-cloud-only-no-local-connection) entry has no dispatch, and alerts and outage events only when it reads the gateway through Tesla's cloud.
 
 ### Blueprint inputs
 

@@ -1,6 +1,6 @@
 # Entities
 
-All entities belong to one device per gateway, **Powerwall TEDAPI**. Entity IDs below assume the default name with no area; see [conventions](README.md#conventions-in-these-pages) if yours differ.
+All entities belong to one device per gateway, **Powerwall TEDAPI**, unless **One device per Powerwall** is on (the default for entries set up with 2.11.0 or later): each Powerwall's pack, fan, solar input and inverter sensors then sit on its own device (see [Setup](setup.md#one-device-per-powerwall)). Entity IDs below assume the default name with no area; see [conventions](README.md#conventions-in-these-pages) if yours differ.
 
 **Which entities you get depends on your setup:**
 

@@ -5,11 +5,11 @@ Everything normally runs locally. A cloud backup is used **only** when the local
 - the gateway can't be reached, or
 - you use the Wi-Fi password connection, which can't change settings locally.
 
-It also provides the few things that only exist in Tesla's cloud: **Storm Watch**, **grid services**, the **off-grid vehicle charging reserve** and the **[Tesla tariff](tesla-tariff.md)**.
+It also provides the things that only exist in Tesla's cloud: **Storm Watch**, **grid services**, the **off-grid vehicle charging reserve**, the **[Tesla tariff](tesla-tariff.md)**, the **Wall Connector** sensors and, for an entry without the gateway's counters, the [energy history](entities.md#energy-from-the-cloud).
 
 A cloud backup is optional. Without one, everything that runs locally still works.
 
-A [cloud-only](setup.md#d-cloud-only-no-local-connection) entry is the exception: it has no local connection and runs on its cloud backup alone, for readings and settings.
+A [cloud-only](setup.md#d-cloud-only-no-local-connection) entry is the exception: it has no local connection and runs on its cloud backup alone, for readings and settings; with a registered key it can read the gateway itself through Tesla's cloud (an option, read-only).
 
 ## The two backups
 

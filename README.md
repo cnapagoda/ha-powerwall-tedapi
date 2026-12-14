@@ -81,13 +81,22 @@ The signed and Wi-Fi password connections use the gateway's local interface (TED
 | Readings | ✅ local | ✅ local | ☁️ power, battery level, grid status and energy (kWh), every 1 to 5 minutes |
 | Change mode, reserve, grid charging, export | ✅ local (cloud backup if set up) | ☁️ only through a cloud backup | ☁️ |
 | Battery dispatch, max backup, go off-grid | ✅ | ❌ | ❌ |
-| Energy counters, alerts, battery packs | ✅ | ✅ | ❌ |
+| Energy counters, alerts, battery packs | ✅ | ✅ | ☁️ energy from Tesla's history; alerts and packs only with a registered key, read through Tesla's cloud |
 | Reaches the Powerwall at | Its home-network address, or its Wi-Fi | Its Wi-Fi only (Home Assistant must join `TeslaPW_…`) | Tesla's cloud |
 | Needs | The gateway password, and a key the wizard registers once with **one** Tesla sign-in: your Tesla account, Teslemetry or Tesla Fleet | The gateway password. No Tesla sign-in | A Tesla sign-in, which is kept |
 
 A gateway that refuses its customer login can still use the signed connection, on the key alone and without the gateway's energy counters: see [Which password?](https://github.com/cnapagoda/ha-powerwall-tedapi/blob/main/docs/setup.md#which-password)
 
-Which sign-in to use: see [Setup](https://github.com/cnapagoda/ha-powerwall-tedapi/blob/main/docs/setup.md#which-connection-and-which-sign-in).
+By situation:
+
+| Your situation | Use |
+|---|---|
+| The Powerwall is on your home network and you have the gateway password | **Signed.** Most people |
+| No way to the Powerwall: another building or network, Home Assistant hosted elsewhere, or no gateway password | **Cloud only.** Add a local connection later with *Reconfigure* if that changes |
+| You use Teslemetry and want kWh and the settings without touching the gateway | **Cloud only** with your Teslemetry token (readings every minute), or **Signed** with the same token for local control |
+| Nothing may reach Tesla's servers | **Signed**, then remove the sign-in at the end (local only), or **Wi-Fi password** |
+
+The full table, with the sign-in to use for each: [Which setup fits me?](https://github.com/cnapagoda/ha-powerwall-tedapi/blob/main/docs/setup.md#which-setup-fits-me)
 
 ## Getting help
 
