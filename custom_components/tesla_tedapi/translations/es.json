@@ -331,13 +331,15 @@
               "dispatch_floor_reserve": "Las descargas se detienen en la reserva de respaldo",
               "dispatch_max_watts": "Potencia máxima de despacho",
               "dispatch_stale_minutes": "Antigüedad máxima del nivel de batería",
-              "dispatch_grid_charging": "Activar la carga desde la red para una carga"
+              "dispatch_grid_charging": "Activar la carga desde la red para una carga",
+              "dispatch_reserve_fallback": "Reserva de respaldo cuando el firmware rechaza el despacho"
             },
             "data_description": {
               "dispatch_floor_reserve": "Una descarga iniciada sin `min_soc` se detiene cuando la batería llega a la reserva de respaldo.",
               "dispatch_max_watts": "Las llamadas de dispatch por encima de esta potencia se rechazan (como máximo 30.000 W). Ajústala a lo que tu sistema puede entregar: una Powerwall 3 rechaza más de 10.000 W. Subirla es responsabilidad tuya: pon solo lo que permitan tu cableado, tus interruptores, el gateway y tu conexión a la red.",
               "dispatch_stale_minutes": "Una carga o descarga solo se inicia o renueva con un nivel de batería de como mucho esta antigüedad (1–5 minutos, 2 por defecto; nunca menos de 2½ intervalos de sondeo). Durante un despacho la Powerwall ignora su reserva de respaldo, y sus límites se comprueban con este nivel: cada minuto más deja que un despacho de 10 kW pase unos 0,17 kWh más allá de un límite. Súbelo solo si una conexión lenta pausa los despachos una y otra vez.",
-              "dispatch_grid_charging": "Un dispatch de carga (también `charge_to`) activa Carga desde la red si está desactivada, para poder cargar desde la red, y la vuelve a desactivar cuando el dispatch termina, salvo que se haya cambiado mientras tanto. Cargar desde la red puede costar dinero según tu tarifa."
+              "dispatch_grid_charging": "Un dispatch de carga (también `charge_to`) activa Carga desde la red si está desactivada, para poder cargar desde la red, y la vuelve a desactivar cuando el dispatch termina, salvo que se haya cambiado mientras tanto. Cargar desde la red puede costar dinero según tu tarifa.",
+              "dispatch_reserve_fallback": "Cuando el firmware del Powerwall rechaza las órdenes de batería de la clave de esta integración (firmware 27.2.0 del Powerwall 3), `charge_to` y la congelación «solo carga» se ejecutan mediante la reserva de respaldo: se fija en el nivel objetivo (100 % para una congelación) y se restablece al terminar el despacho, también tras un reinicio. La batería solo carga desde la red si la carga desde la red está activada (o la opción anterior la activa). `dispatch_battery_power`, `discharge_to` y la congelación «solo descarga» no tienen equivalente y siguen rechazados."
             }
           },
           "advanced": {
@@ -1152,6 +1154,12 @@
     "battery_commands_not_granted": {
       "message": "El firmware del Powerwall ({firmware}) no permite órdenes de batería con la clave de esta integración; la pasarela respondió «{reason}». Los cambios de ajustes siguen funcionando."
     },
+    "dispatch_fallback_no_reserve": {
+      "message": "El firmware rechaza las órdenes de batería y la reserva de respaldo aún no se ha leído, así que el despacho no puede ejecutarse mediante la reserva."
+    },
+    "dispatch_fallback_failed": {
+      "message": "El firmware rechaza las órdenes de batería y fijar la reserva de respaldo en su lugar ha fallado: {error}"
+    },
     "off_grid_needs_v1r": {
       "message": "Desconectar de la red necesita la conexión firmada (v1r). Registra una clave en la configuración de la integración, o usa la app de Tesla."
     },
@@ -1625,7 +1633,7 @@
     },
     "battery_commands_not_granted": {
       "title": "El firmware del Powerwall rechaza las órdenes de batería",
-      "description": "El firmware {firmware} rechaza el despacho de batería y la reanudación con la clave de esta integración («operation not granted»). El despacho de batería, los botones de congelar y la carga o descarga hasta un nivel no funcionan hasta que Tesla los vuelva a permitir; los cambios de ajustes no se ven afectados. Este aviso desaparece cuando se acepte de nuevo una orden de batería o cambie el firmware."
+      "description": "El firmware {firmware} rechaza el despacho de batería y la reanudación con la clave de esta integración («operation not granted»). El despacho de batería, los botones de congelar y la carga o descarga hasta un nivel no funcionan hasta que Tesla los vuelva a permitir; los cambios de ajustes no se ven afectados. Este aviso desaparece cuando se acepte de nuevo una orden de batería o cambie el firmware. Con **Reserva de respaldo cuando el firmware rechaza el despacho** activado (Configurar → Despacho de batería), `charge_to` y la congelación «solo carga» siguen funcionando mediante la reserva de respaldo."
     },
     "powerwall_follower_hidden": {
       "title": "Falta un Powerwall 3 en las lecturas",

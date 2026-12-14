@@ -331,13 +331,15 @@
               "dispatch_floor_reserve": "Le scariche si fermano alla riserva di backup",
               "dispatch_max_watts": "Potenza massima di dispatch",
               "dispatch_stale_minutes": "Età massima del livello della batteria",
-              "dispatch_grid_charging": "Attiva la carica dalla rete per una carica"
+              "dispatch_grid_charging": "Attiva la carica dalla rete per una carica",
+              "dispatch_reserve_fallback": "Riserva di backup quando il firmware rifiuta il dispatch"
             },
             "data_description": {
               "dispatch_floor_reserve": "Una scarica avviata senza `min_soc` si ferma quando la batteria raggiunge la riserva di backup.",
               "dispatch_max_watts": "Le chiamate di dispatch sopra questa potenza vengono rifiutate (al massimo 30.000 W). Impostala su ciò che il tuo sistema può erogare: una Powerwall 3 rifiuta più di 10.000 W. Aumentarla è una tua responsabilità: imposta solo ciò che consentono il cablaggio, gli interruttori, il gateway e la connessione alla rete.",
               "dispatch_stale_minutes": "Una carica o scarica viene avviata o rinnovata solo con un livello della batteria al massimo così vecchio (1–5 minuti, predefinito 2; mai meno di 2½ intervalli di lettura). Durante un controllo la Powerwall ignora la riserva di backup, e i suoi limiti sono verificati su questo livello: ogni minuto in più lascia che un controllo da 10 kW superi un limite di circa 0,17 kWh in più. Aumentalo solo se una connessione lenta mette continuamente in pausa i controlli.",
-              "dispatch_grid_charging": "Un dispatch di carica (anche `charge_to`) attiva Carica dalla rete se è disattivata, così può caricare dalla rete, e la disattiva di nuovo al termine del dispatch, a meno che nel frattempo non sia stata cambiata. Caricare dalla rete può costare denaro secondo la tua tariffa."
+              "dispatch_grid_charging": "Un dispatch di carica (anche `charge_to`) attiva Carica dalla rete se è disattivata, così può caricare dalla rete, e la disattiva di nuovo al termine del dispatch, a meno che nel frattempo non sia stata cambiata. Caricare dalla rete può costare denaro secondo la tua tariffa.",
+              "dispatch_reserve_fallback": "Quando il firmware del Powerwall rifiuta i comandi della batteria dalla chiave di questa integrazione (firmware 27.2.0 del Powerwall 3), `charge_to` e il blocco «solo carica» passano per la riserva di backup: viene impostata al livello obiettivo (100 % per un blocco) e ripristinata alla fine del dispatch, anche dopo un riavvio. La batteria carica dalla rete solo se la carica dalla rete è attiva (o l'opzione sopra la attiva). `dispatch_battery_power`, `discharge_to` e il blocco «solo scarica» non hanno equivalente e restano rifiutati."
             }
           },
           "advanced": {
@@ -1152,6 +1154,12 @@
     "battery_commands_not_granted": {
       "message": "Il firmware del Powerwall ({firmware}) non consente comandi della batteria con la chiave di questa integrazione; il gateway ha risposto \"{reason}\". Le modifiche alle impostazioni funzionano ancora."
     },
+    "dispatch_fallback_no_reserve": {
+      "message": "Il firmware rifiuta i comandi della batteria e la riserva di backup non è ancora stata letta, quindi il dispatch non può passare per la riserva."
+    },
+    "dispatch_fallback_failed": {
+      "message": "Il firmware rifiuta i comandi della batteria e l'impostazione della riserva di backup al suo posto non è riuscita: {error}"
+    },
     "off_grid_needs_v1r": {
       "message": "Scollegarsi dalla rete richiede la connessione firmata (v1r). Registra una chiave nella configurazione dell'integrazione, oppure usa l'app Tesla."
     },
@@ -1625,7 +1633,7 @@
     },
     "battery_commands_not_granted": {
       "title": "Il firmware del Powerwall rifiuta i comandi della batteria",
-      "description": "Il firmware {firmware} rifiuta il dispatch della batteria e la ripresa con la chiave di questa integrazione (\"operation not granted\"). Il dispatch della batteria, i pulsanti di blocco e la carica o scarica fino a un livello non funzionano finché Tesla non li consente di nuovo; le modifiche alle impostazioni non sono interessate. L'avviso scompare quando un comando della batteria viene di nuovo accettato o il firmware cambia."
+      "description": "Il firmware {firmware} rifiuta il dispatch della batteria e la ripresa con la chiave di questa integrazione (\"operation not granted\"). Il dispatch della batteria, i pulsanti di blocco e la carica o scarica fino a un livello non funzionano finché Tesla non li consente di nuovo; le modifiche alle impostazioni non sono interessate. L'avviso scompare quando un comando della batteria viene di nuovo accettato o il firmware cambia. Con **Riserva di backup quando il firmware rifiuta il dispatch** attivo (Configura → Dispatch batteria), `charge_to` e il blocco «solo carica» funzionano ancora, tramite la riserva di backup."
     },
     "powerwall_follower_hidden": {
       "title": "Un Powerwall 3 manca dalle letture",

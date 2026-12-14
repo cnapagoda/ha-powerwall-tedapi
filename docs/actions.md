@@ -25,7 +25,7 @@ The integration adds these actions (formerly called *services*). Try them in **D
 
 ## Battery dispatch: start here
 
-Charging or discharging on command is done with actions, not with a switch or a setting:
+Charging or discharging on command is done with actions, not with a switch or a setting. Powerwall 3 firmware 27.2.0 refuses battery dispatch and resume from a registered key (*operation not granted*); settings, max backup and going off-grid still work, and a repair says so while it lasts (see [Troubleshooting](troubleshooting.md)):
 
 ```yaml
 action: tesla_tedapi.dispatch_battery_power
@@ -101,6 +101,7 @@ It runs as a dispatch (above): the same 2-minute steps, **Dispatch active** and 
 - The power follows each reading, so when the home's use changes suddenly, the difference comes from or goes to the grid until the next reading (one polling interval).
 - At `min_soc` or `max_soc`, or without a fresh local reading, the battery is held (0 W) and the freeze goes on; it doesn't end there.
 - It never turns **Grid charging** on.
+- When the firmware refuses battery commands (27.2.0) and the option **Backup reserve when the firmware refuses dispatch** is on, `charge_only` runs through the backup reserve instead: set to `max_soc` (or 100 %) for the duration, then put back. The Powerwall then charges from the grid too if **Grid charging** is on. `discharge_only` has no equivalent and stays refused.
 
 The **Freeze battery (charge only)** and **Freeze battery (discharge only)** [buttons](entities.md#buttons) start one with the defaults, for up to 24 hours.
 
@@ -144,6 +145,8 @@ data:
 ```
 
 `charge_to` charges from solar and, if **Grid charging** is on (or the option **Turn on grid charging for a charge**), from the grid. `discharge_to` overrides the export setting, so the battery may export.
+
+**When the firmware refuses battery commands** (Powerwall 3 firmware 27.2.0, *operation not granted*): with the option **Backup reserve when the firmware refuses dispatch** on, `charge_to` still works, through the backup reserve. The reserve is set to `target_soc` and put back to its earlier value when the target is reached, `max_minutes` pass, `resume_battery_operation` is called or Home Assistant restarts; the Powerwall charges at its own rate, not at `power_watts`, from the grid only if **Grid charging** is on (or the option turns it on). **Dispatch active** shows `fallback: reserve`. If someone changes the reserve meanwhile (the Tesla app, say), the dispatch ends with reason `settings_changed` and the reserve stays as they set it. `discharge_to` has no equivalent and stays refused: to export at a set time, use the [Tesla tariff](tesla-tariff.md) and Time-Based Control.
 
 ---
 

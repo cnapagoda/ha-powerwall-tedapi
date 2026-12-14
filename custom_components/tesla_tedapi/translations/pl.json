@@ -331,13 +331,15 @@
               "dispatch_floor_reserve": "Rozładowanie zatrzymuje się na rezerwie awaryjnej",
               "dispatch_max_watts": "Największa moc sterowania",
               "dispatch_stale_minutes": "Maksymalny wiek poziomu baterii",
-              "dispatch_grid_charging": "Włącz ładowanie z sieci na czas ładowania"
+              "dispatch_grid_charging": "Włącz ładowanie z sieci na czas ładowania",
+              "dispatch_reserve_fallback": "Rezerwa awaryjna, gdy oprogramowanie odrzuca dispatch"
             },
             "data_description": {
               "dispatch_floor_reserve": "Rozładowanie uruchomione bez `min_soc` zatrzymuje się, gdy bateria osiągnie rezerwę awaryjną.",
               "dispatch_max_watts": "Wywołania dispatch powyżej tej mocy są odrzucane (najwyżej 30 000 W). Ustaw to, co może dostarczyć Twój system: jeden Powerwall 3 odrzuca więcej niż 10 000 W. Podniesienie tej wartości to Twoja odpowiedzialność: ustaw tylko tyle, ile pozwalają okablowanie, wyłączniki, bramka i przyłącze sieciowe.",
               "dispatch_stale_minutes": "Ładowanie lub rozładowanie jest uruchamiane lub przedłużane tylko na poziomie baterii nie starszym niż ten (1–5 minut, domyślnie 2; nigdy mniej niż 2½ interwału odpytywania). Podczas sterowania Powerwall ignoruje swoją rezerwę zapasową, a jego limity są sprawdzane względem tego poziomu: każda minuta więcej pozwala sterowaniu 10 kW przekroczyć limit o około 0,17 kWh więcej. Zwiększ tylko, jeśli wolne połączenie ciągle wstrzymuje sterowanie.",
-              "dispatch_grid_charging": "Sterowanie ładowaniem (także `charge_to`) włącza Ładowanie z sieci, jeśli jest wyłączone, aby móc ładować z sieci, i wyłącza je ponownie po zakończeniu sterowania, chyba że w międzyczasie zostało zmienione. Ładowanie z sieci może kosztować zależnie od taryfy."
+              "dispatch_grid_charging": "Sterowanie ładowaniem (także `charge_to`) włącza Ładowanie z sieci, jeśli jest wyłączone, aby móc ładować z sieci, i wyłącza je ponownie po zakończeniu sterowania, chyba że w międzyczasie zostało zmienione. Ładowanie z sieci może kosztować zależnie od taryfy.",
+              "dispatch_reserve_fallback": "Gdy oprogramowanie Powerwalla odrzuca polecenia baterii od klucza tej integracji (Powerwall 3, oprogramowanie 27.2.0), `charge_to` i zamrożenie „tylko ładowanie” działają przez rezerwę awaryjną: jest ustawiana na poziom docelowy (100 % przy zamrożeniu) i przywracana po zakończeniu dispatchu, także po restarcie. Bateria ładuje się wtedy z sieci tylko, gdy ładowanie z sieci jest włączone (lub włącza je powyższa opcja). `dispatch_battery_power`, `discharge_to` i zamrożenie „tylko rozładowanie” nie mają odpowiednika i pozostają odrzucane."
             }
           },
           "advanced": {
@@ -1152,6 +1154,12 @@
     "battery_commands_not_granted": {
       "message": "Oprogramowanie Powerwall ({firmware}) nie pozwala na polecenia baterii z kluczem tej integracji; bramka odpowiedziała „{reason}”. Zmiany ustawień nadal działają."
     },
+    "dispatch_fallback_no_reserve": {
+      "message": "Oprogramowanie odrzuca polecenia baterii, a rezerwa awaryjna nie została jeszcze odczytana, więc dispatch nie może działać przez rezerwę."
+    },
+    "dispatch_fallback_failed": {
+      "message": "Oprogramowanie odrzuca polecenia baterii, a ustawienie rezerwy awaryjnej zamiast tego nie powiodło się: {error}"
+    },
     "off_grid_needs_v1r": {
       "message": "Odłączenie od sieci wymaga połączenia podpisanego (v1r). Zarejestruj klucz w konfiguracji integracji albo użyj aplikacji Tesla."
     },
@@ -1625,7 +1633,7 @@
     },
     "battery_commands_not_granted": {
       "title": "Oprogramowanie Powerwall odrzuca polecenia baterii",
-      "description": "Oprogramowanie {firmware} odrzuca sterowanie baterią i wznowienie z kluczem tej integracji („operation not granted”). Sterowanie baterią, przyciski zamrożenia oraz ładowanie lub rozładowanie do poziomu nie działają, dopóki Tesla znów na to nie pozwoli; zmiany ustawień działają normalnie. To powiadomienie zniknie, gdy polecenie baterii zostanie znów przyjęte lub zmieni się oprogramowanie."
+      "description": "Oprogramowanie {firmware} odrzuca sterowanie baterią i wznowienie z kluczem tej integracji („operation not granted”). Sterowanie baterią, przyciski zamrożenia oraz ładowanie lub rozładowanie do poziomu nie działają, dopóki Tesla znów na to nie pozwoli; zmiany ustawień działają normalnie. To powiadomienie zniknie, gdy polecenie baterii zostanie znów przyjęte lub zmieni się oprogramowanie. Z włączoną opcją **Rezerwa awaryjna, gdy oprogramowanie odrzuca dispatch** (Konfiguruj → Dispatch baterii) `charge_to` i zamrożenie „tylko ładowanie” nadal działają, przez rezerwę awaryjną."
     },
     "powerwall_follower_hidden": {
       "title": "Brak jednego Powerwall 3 w odczytach",

@@ -331,13 +331,15 @@
               "dispatch_floor_reserve": "Entladungen stoppen bei der Backup-Reserve",
               "dispatch_max_watts": "Größte Dispatch-Leistung",
               "dispatch_stale_minutes": "So alt darf der Batteriestand sein",
-              "dispatch_grid_charging": "Laden aus dem Netz für eine Ladung einschalten"
+              "dispatch_grid_charging": "Laden aus dem Netz für eine Ladung einschalten",
+              "dispatch_reserve_fallback": "Notstromreserve, wenn die Firmware Dispatch ablehnt"
             },
             "data_description": {
               "dispatch_floor_reserve": "Eine ohne `min_soc` gestartete Entladung stoppt, wenn die Batterie die Backup-Reserve erreicht.",
               "dispatch_max_watts": "Dispatch-Aufrufe über dieser Leistung werden abgelehnt (höchstens 30.000 W). Stelle ein, was dein System liefern kann: eine Powerwall 3 lehnt mehr als 10.000 W ab. Eine Erhöhung liegt in deiner Verantwortung: stelle nur ein, was deine Verkabelung, Sicherungen, dein Gateway und dein Netzanschluss zulassen.",
               "dispatch_stale_minutes": "Ein Laden oder Entladen wird nur mit einem höchstens so alten Batteriestand gestartet oder verlängert (1–5 Minuten, Standard 2; nie weniger als 2½ Abfrageintervalle). Während einer Steuerung ignoriert die Powerwall ihre Notstromreserve, und ihre Grenzen werden gegen diesen Stand geprüft: jede Minute mehr lässt eine 10-kW-Steuerung etwa 0,17 kWh weiter über eine Grenze laufen. Nur erhöhen, wenn eine langsame Verbindung Steuerungen immer wieder pausiert.",
-              "dispatch_grid_charging": "Eine Lade-Steuerung (auch `charge_to`) schaltet Laden aus dem Netz ein, wenn es aus ist, damit sie aus dem Netz laden kann, und schaltet es am Ende der Steuerung wieder aus, sofern es zwischendurch nicht geändert wurde. Laden aus dem Netz kann je nach Tarif Geld kosten."
+              "dispatch_grid_charging": "Eine Lade-Steuerung (auch `charge_to`) schaltet Laden aus dem Netz ein, wenn es aus ist, damit sie aus dem Netz laden kann, und schaltet es am Ende der Steuerung wieder aus, sofern es zwischendurch nicht geändert wurde. Laden aus dem Netz kann je nach Tarif Geld kosten.",
+              "dispatch_reserve_fallback": "Lehnt die Firmware der Powerwall Batteriebefehle vom Schlüssel dieser Integration ab (Powerwall 3 Firmware 27.2.0), laufen `charge_to` und das Einfrieren „nur laden“ stattdessen über die Notstromreserve: Sie wird auf den Zielstand gesetzt (100 % beim Einfrieren) und am Ende des Dispatch zurückgesetzt, auch nach einem Neustart. Aus dem Netz lädt die Batterie dann nur, wenn Netzladen eingeschaltet ist (oder die Option oben es einschaltet). `dispatch_battery_power`, `discharge_to` und das Einfrieren „nur entladen“ haben kein Gegenstück und bleiben abgelehnt."
             }
           },
           "advanced": {
@@ -1152,6 +1154,12 @@
     "battery_commands_not_granted": {
       "message": "Die Firmware der Powerwall ({firmware}) erlaubt keine Batteriebefehle mit dem Schlüssel dieser Integration; das Gateway antwortete „{reason}“. Einstellungen lassen sich weiterhin ändern."
     },
+    "dispatch_fallback_no_reserve": {
+      "message": "Die Firmware lehnt Batteriebefehle ab, und die Notstromreserve wurde noch nicht gelesen, daher kann der Dispatch nicht über die Reserve laufen."
+    },
+    "dispatch_fallback_failed": {
+      "message": "Die Firmware lehnt Batteriebefehle ab, und das Setzen der Notstromreserve stattdessen ist fehlgeschlagen: {error}"
+    },
     "off_grid_needs_v1r": {
       "message": "Das Trennen vom Netz braucht die signierte Verbindung (v1r). Registriere einen Schlüssel in der Einrichtung der Integration oder nutze die Tesla-App."
     },
@@ -1625,7 +1633,7 @@
     },
     "battery_commands_not_granted": {
       "title": "Powerwall-Firmware lehnt Batteriebefehle ab",
-      "description": "Die Firmware {firmware} lehnt Batterie-Dispatch und Fortsetzen mit dem Schlüssel dieser Integration ab („operation not granted“). Batterie-Dispatch, die Einfrieren-Tasten und das Laden oder Entladen auf einen Stand funktionieren nicht, bis Tesla sie wieder erlaubt; Einstellungsänderungen sind nicht betroffen. Diese Meldung verschwindet, sobald ein Batteriebefehl wieder angenommen wird oder sich die Firmware ändert."
+      "description": "Die Firmware {firmware} lehnt Batterie-Dispatch und Fortsetzen mit dem Schlüssel dieser Integration ab („operation not granted“). Batterie-Dispatch, die Einfrieren-Tasten und das Laden oder Entladen auf einen Stand funktionieren nicht, bis Tesla sie wieder erlaubt; Einstellungsänderungen sind nicht betroffen. Diese Meldung verschwindet, sobald ein Batteriebefehl wieder angenommen wird oder sich die Firmware ändert. Mit **Notstromreserve, wenn die Firmware Dispatch ablehnt** (Konfigurieren → Batterie-Dispatch) laufen `charge_to` und das Einfrieren „nur laden“ weiter, über die Notstromreserve."
     },
     "powerwall_follower_hidden": {
       "title": "Eine Powerwall 3 fehlt in den Messwerten",

@@ -331,13 +331,15 @@
               "dispatch_floor_reserve": "Discharges stop at the backup reserve",
               "dispatch_max_watts": "Largest dispatch power",
               "dispatch_stale_minutes": "Battery level may be this old",
-              "dispatch_grid_charging": "Turn on grid charging for a charge"
+              "dispatch_grid_charging": "Turn on grid charging for a charge",
+              "dispatch_reserve_fallback": "Backup reserve when the firmware refuses dispatch"
             },
             "data_description": {
               "dispatch_floor_reserve": "A discharge started without `min_soc` stops when the battery reaches the backup reserve.",
               "dispatch_max_watts": "Dispatch calls above this power are refused (at most 30,000 W). Set it to what your system can deliver: one Powerwall 3 refuses more than 10,000 W. Raising it is your responsibility: only set what your wiring, breakers, gateway and grid connection allow.",
               "dispatch_stale_minutes": "A charge or discharge is only started or renewed on a battery level at most this old (1–5 minutes, default 2; never less than 2½ polling intervals). During a dispatch the Powerwall ignores its backup reserve, and its limits are checked against this level: each extra minute lets a 10 kW dispatch run about 0.17 kWh further past a limit. Raise it only if a slow connection keeps pausing dispatches.",
-              "dispatch_grid_charging": "A charge dispatch (also `charge_to`) turns on Grid charging if it's off, so it can draw from the grid, and turns it off again when the dispatch ends, unless it was changed in the meantime. Charging from the grid may cost money on your tariff."
+              "dispatch_grid_charging": "A charge dispatch (also `charge_to`) turns on Grid charging if it's off, so it can draw from the grid, and turns it off again when the dispatch ends, unless it was changed in the meantime. Charging from the grid may cost money on your tariff.",
+              "dispatch_reserve_fallback": "When the Powerwall's firmware refuses battery commands from this integration's key (Powerwall 3 firmware 27.2.0), `charge_to` and the charge-only freeze run through the backup reserve instead: it's set to the target level (100 % for a freeze) and put back when the dispatch ends, also after a restart. A charge then draws from the grid only if Grid charging is on (or the option above turns it on). `dispatch_battery_power`, `discharge_to` and the discharge-only freeze have no equivalent and stay refused."
             }
           },
           "advanced": {
@@ -1152,6 +1154,12 @@
     "battery_commands_not_granted": {
       "message": "The Powerwall's firmware ({firmware}) doesn't allow battery commands from this integration's key; the gateway answered \"{reason}\". Settings changes still work."
     },
+    "dispatch_fallback_no_reserve": {
+      "message": "The firmware refuses battery commands, and the backup reserve hasn't been read yet, so the dispatch can't run through the reserve."
+    },
+    "dispatch_fallback_failed": {
+      "message": "The firmware refuses battery commands, and setting the backup reserve instead failed: {error}"
+    },
     "off_grid_needs_v1r": {
       "message": "Going off-grid needs the signed (v1r) connection. Register a key in the integration's setup, or use the Tesla app."
     },
@@ -1625,7 +1633,7 @@
     },
     "battery_commands_not_granted": {
       "title": "Powerwall firmware refuses battery commands",
-      "description": "Firmware {firmware} refuses battery dispatch and resume from this integration's key (\"operation not granted\"). Battery dispatch, the freeze buttons and charging or discharging to a level don't work until Tesla allows them again; settings changes aren't affected. This clears when a battery command is accepted again or the firmware changes."
+      "description": "Firmware {firmware} refuses battery dispatch and resume from this integration's key (\"operation not granted\"). Battery dispatch, the freeze buttons and charging or discharging to a level don't work until Tesla allows them again; settings changes aren't affected. This clears when a battery command is accepted again or the firmware changes. With **Backup reserve when the firmware refuses dispatch** on (Configure → Battery dispatch), `charge_to` and the charge-only freeze still run, through the backup reserve."
     },
     "powerwall_follower_hidden": {
       "title": "A Powerwall 3 is missing from the readings",

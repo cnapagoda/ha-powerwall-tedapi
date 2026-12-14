@@ -800,6 +800,10 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # dispatch ends, also after a restart. Cleared when anyone else
         # changes the setting.
         self.grid_charging_by_dispatch = False
+        # The backup reserve to put back after a dispatch session that ran
+        # through the reserve (option, 2.11.0), also after a restart; None
+        # when there is nothing to put back.
+        self.reserve_by_dispatch: int | None = None
         # The last Grid charging value written from Home Assistant, and when
         # (monotonic): a reading can lag a write by a few seconds.
         self._grid_charging_written: tuple[bool, float] | None = None
@@ -954,7 +958,7 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         for name in CLOUD_CHOICES.get(cloud_choice(data, entry.options), ()):
             if name == BACKEND_OWNER and self._owners_email:
                 backends.append(CloudBackend(name, self._init_cloud, server=lambda: tesla_cloud.OWNER_API,
-                                             extras_seconds=OWNER_EXTRAS_SECONDS))
+                                             extras_seconds=OWNER_EXTRAS_SECONDS, hass=hass))
             elif name == BACKEND_FLEET:
                 api = entry_api(hass, entry)
                 if api is None:
@@ -970,7 +974,7 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     name, lambda fleet=fleet: fleet, writable=lambda fleet=fleet: fleet.can_write,
                     server=lambda api=api: api.server,
                     extras_seconds=OWNER_EXTRAS_SECONDS, live_seconds=live_seconds,
-                    display=provider_label(provider)))
+                    display=provider_label(provider), hass=hass))
         return backends
 
     def backend(self, name: str) -> CloudBackend | None:
@@ -2056,9 +2060,22 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         await self.hass.async_add_executor_job(self._set_mode, mode)
         await self.async_request_refresh()
 
-    async def async_set_reserve(self, reserve: float) -> None:
+    async def async_set_reserve(self, reserve: float, *, by_dispatch: bool = False) -> None:
+        """by_dispatch: a dispatch session's fallback through the reserve
+        (2.11.0) writes it; any other write makes it the user's setting, so
+        the session no longer puts the earlier value back."""
+        if not by_dispatch and self.reserve_by_dispatch is not None:
+            self.set_reserve_by_dispatch(None)
         await self.hass.async_add_executor_job(self._set_reserve, reserve)
         await self.async_request_refresh()
+
+    @callback
+    def set_reserve_by_dispatch(self, before: int | None) -> None:
+        """The backup reserve a dispatch session's fallback is to put back
+        (None: nothing to put back). Saved: a restart puts it back too."""
+        if self.reserve_by_dispatch != before:
+            self.reserve_by_dispatch = before
+            self._store.async_delay_save(self._state_to_save, 1)
 
     async def async_set_grid_charging(self, enabled: bool, *, by_dispatch: bool = False) -> None:
         if not by_dispatch and self.grid_charging_by_dispatch:
@@ -2097,6 +2114,9 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.wanted["grid_export"] = stored.get("export_wanted")
         self.wanted["grid_charging"] = stored.get("grid_charging_wanted")
         self.grid_charging_by_dispatch = stored.get("grid_charging_by_dispatch") is True
+        before = stored.get("reserve_by_dispatch")
+        self.reserve_by_dispatch = (int(before) if isinstance(before, (int, float)) and not isinstance(before, bool)
+                                    else None)
         self.alerts.restore(stored.get("alerts") or {})
         self.calibration.restore(stored.get("calibration") or {})
         self.outages.restore(stored.get("outages") or {})
@@ -2133,6 +2153,7 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return {"export_wanted": self.wanted["grid_export"],
                 "grid_charging_wanted": self.wanted["grid_charging"],
                 "grid_charging_by_dispatch": self.grid_charging_by_dispatch,
+                "reserve_by_dispatch": self.reserve_by_dispatch,
                 "alerts": self.alerts.as_dict(),
                 "calibration": self.calibration.as_dict(),
                 "outages": self.outages.as_dict(),

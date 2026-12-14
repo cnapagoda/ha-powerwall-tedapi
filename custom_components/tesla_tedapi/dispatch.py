@@ -10,7 +10,12 @@ With the option on, a charge turns Grid charging on for its duration.
 
 A freeze runs the battery one way only, at the power the readings call for:
 charge_only charges from the solar the home doesn't use, discharge_only covers
-what the home uses beyond solar. Without a fresh reading it holds (0 W)."""
+what the home uses beyond solar. Without a fresh reading it holds (0 W).
+
+Firmware that refuses battery commands from the key (#52) can still charge to
+a level or hold the battery: with the option on, charge_to and the charge-only
+freeze set the backup reserve instead and put it back at the end (a fallback
+session; nothing is sent or renewed, the Powerwall does the work)."""
 from __future__ import annotations
 
 import asyncio
@@ -28,12 +33,14 @@ from homeassistant.helpers.event import async_track_point_in_utc_time, async_tra
 from homeassistant.util import dt as dt_util
 
 from .const import (
+    CONF_DISPATCH_FALLBACK,
     CONF_DISPATCH_FLOOR_RESERVE,
     CONF_DISPATCH_GRID_CHARGING,
     CONF_DISPATCH_MAX_WATTS,
     CONF_DISPATCH_STALE_MINUTES,
     DISPATCH_CHUNK_SECONDS,
     DISPATCH_DEFAULT_WATTS,
+    DISPATCH_FALLBACK_SETTLE_SECONDS,
     DISPATCH_FRESH_READ_SECONDS,
     DISPATCH_GRID_RETRY_SECONDS,
     DISPATCH_MAX_FAILURES,
@@ -86,6 +93,10 @@ class DispatchState:
     # sent, which follows the readings up to cap.
     freeze: str | None = None
     cap: float = 0.0
+    # "reserve": the firmware refused the command, so this session runs
+    # through the backup reserve (option); fallback_at is when it was written.
+    fallback: str | None = None
+    fallback_at: float = 0.0
 
 
 class DispatchSession:
@@ -111,6 +122,12 @@ class DispatchSession:
         # time, retried at most every DISPATCH_GRID_RETRY_SECONDS.
         self._grid_lock = asyncio.Lock()
         self._grid_retry_at = 0.0
+        # Putting the backup reserve back after a fallback session: likewise.
+        self._reserve_lock = asyncio.Lock()
+        self._reserve_retry_at = 0.0
+        # A fallback session is writing the reserve (its state isn't installed
+        # yet): the readings that write causes mustn't put the reserve back.
+        self._fallback_starting = False
         # A freeze's new power after a reading is being sent.
         self._freeze_pending = False
 
@@ -180,6 +197,9 @@ class DispatchSession:
             "target_soc": (s.max_soc if s.power_watts < 0 else s.min_soc) if s.target else None,
             "freeze": s.freeze,
             "max_power_watts": s.cap if s.freeze else None,
+            # "reserve" while the firmware refuses battery commands and the
+            # session runs through the backup reserve instead (option).
+            "fallback": s.fallback,
         }
 
     # ---- control ----
@@ -242,7 +262,14 @@ class DispatchSession:
 
         async with self._send_lock:
             ends = self._ends
-            result = await self.coordinator.async_send_dispatch(state.power_watts, self._chunk(state))
+            try:
+                result = await self.coordinator.async_send_dispatch(state.power_watts, self._chunk(state))
+            except HomeAssistantError as err:
+                if err.translation_key != NOT_GRANTED_KEY or not self._fallback_allowed(state):
+                    raise
+                # Firmware that refuses battery commands from the key (#52):
+                # this one can run through the backup reserve instead.
+                result = {"dispatch": False, "not_granted": True, "fallback": "reserve"}
             if self._ends != ends:
                 # Stopped while the command was on its way; the stop's resume
                 # is queued behind this lock and hands the battery back.
@@ -255,10 +282,16 @@ class DispatchSession:
         previous = self.state
         repeat = (previous is not None and previous.freeze == freeze
                   and (freeze is not None or _direction(previous.power_watts) == _direction(power_watts)))
+        if result.get("fallback"):
+            await self._async_fallback_reserve(state, previous)
         self._cancel_timers()
         self.state = state
         self._failures = 0
         self._stale_logged = False
+        if previous is not None and previous.fallback and not state.fallback:
+            # Commands are accepted again: the reserve goes back now (after
+            # the new session is in place, as the task may start at once).
+            self.hass.async_create_task(self._async_restore_reserve())
         self._unsubs = [
             async_track_time_interval(self.hass, self._async_tick,
                                       timedelta(seconds=DISPATCH_RENEW_SECONDS)),
@@ -267,7 +300,13 @@ class DispatchSession:
             # so a target stops on the reading that reaches it.
             self.coordinator.async_add_listener(self._on_reading),
         ]
-        if repeat and (freeze is not None or previous.power_watts == power_watts):
+        if state.fallback:
+            before = self.coordinator.reserve_by_dispatch
+            _LOGGER.warning("Battery dispatch runs through the backup reserve: the firmware refuses battery "
+                            "commands from this key, so %s sets the reserve to %d%% (was %s%%) until %s and "
+                            "puts it back when it ends", "the charge-only freeze" if freeze else "charge_to",
+                            self._fallback_target(state), before, state.ends)
+        elif repeat and (freeze is not None or previous.power_watts == power_watts):
             _LOGGER.debug("Battery dispatch extended: %s until %s", freeze or f"{power_watts} W", state.ends)
         elif repeat:
             _LOGGER.info("Battery dispatch changed: %s W until %s", power_watts, state.ends)
@@ -290,17 +329,22 @@ class DispatchSession:
         """Hand the battery back to the Powerwall (also when no session is known,
         e.g. one started before a restart)."""
         had_session = self.state is not None
+        fallback = had_session and self.state.fallback is not None
         self._end(reason)
-        async with self._send_lock:
-            try:
-                result = await self.coordinator.async_send_resume()
-            except HomeAssistantError as err:
-                if had_session or err.translation_key != NOT_GRANTED_KEY:
-                    raise
-                # Firmware that refuses the resume refuses every dispatch too
-                # (#52): nothing of ours runs, so there's nothing to hand back.
-                _LOGGER.info("Battery resume refused by the firmware; no dispatch of ours is running")
-                result = {"resume_battery_operation": False, "not_granted": True}
+        if fallback:
+            # Nothing was sent to resume from: the reserve goes back (_end).
+            result: dict[str, Any] = {"resume_battery_operation": False, "fallback": "reserve"}
+        else:
+            async with self._send_lock:
+                try:
+                    result = await self.coordinator.async_send_resume()
+                except HomeAssistantError as err:
+                    if had_session or err.translation_key != NOT_GRANTED_KEY:
+                        raise
+                    # Firmware that refuses the resume refuses every dispatch too
+                    # (#52): nothing of ours runs, so there's nothing to hand back.
+                    _LOGGER.info("Battery resume refused by the firmware; no dispatch of ours is running")
+                    result = {"resume_battery_operation": False, "not_granted": True}
         if had_session:
             _LOGGER.info("Battery dispatch ended (%s)", reason)
         self.hass.async_create_task(self.coordinator.async_request_refresh())
@@ -311,12 +355,17 @@ class DispatchSession:
         if self.state is None:
             self._cancel_timers()
             return
+        fallback = self.state.fallback is not None
         self._end("unloaded", release=False)
-        try:
-            async with self._send_lock:
-                await self.coordinator.async_send_resume()
-        except HomeAssistantError as err:
-            _LOGGER.warning("Could not resume the battery while unloading: %s", scrub(err))
+        if fallback:
+            # If this fails, it's saved and done after the next start.
+            await self._async_restore_reserve()
+        else:
+            try:
+                async with self._send_lock:
+                    await self.coordinator.async_send_resume()
+            except HomeAssistantError as err:
+                _LOGGER.warning("Could not resume the battery while unloading: %s", scrub(err))
         # If this fails, it's saved and done after the next start.
         await self._async_release_grid_charging()
 
@@ -352,6 +401,8 @@ class DispatchSession:
             return
         if release and self.coordinator.grid_charging_by_dispatch:
             self.hass.async_create_task(self._async_release_grid_charging())
+        if release and state.fallback and self.coordinator.reserve_by_dispatch is not None:
+            self.hass.async_create_task(self._async_restore_reserve())
         self.last_end_reason = reason
         self.hass.bus.async_fire(EVENT_DISPATCH_ENDED, {
             "config_entry_id": self.coordinator.config_entry.entry_id,
@@ -363,14 +414,101 @@ class DispatchSession:
         self._notify()
 
     async def _async_resume_quietly(self, reason: str) -> None:
+        fallback = self.state is not None and self.state.fallback is not None
         self._end(reason)
-        try:
-            async with self._send_lock:
-                await self.coordinator.async_send_resume()
-        except HomeAssistantError as err:
-            # The last command expires on its own within DISPATCH_CHUNK_SECONDS.
-            _LOGGER.warning("Resume after %s failed: %s", reason, scrub(err))
+        if not fallback:  # a fallback session sent nothing: _end puts the reserve back
+            try:
+                async with self._send_lock:
+                    await self.coordinator.async_send_resume()
+            except HomeAssistantError as err:
+                # The last command expires on its own within DISPATCH_CHUNK_SECONDS.
+                _LOGGER.warning("Resume after %s failed: %s", reason, scrub(err))
         await self.coordinator.async_request_refresh()
+
+    # ---- the backup reserve instead of a refused command (option) ----
+
+    def _fallback_allowed(self, state: DispatchState) -> bool:
+        """Whether a command the firmware refused can run through the backup
+        reserve: the option is on, and it's charge_to or the charge-only freeze
+        (a set reserve charges to a level and holds it; nothing discharges)."""
+        if not self.coordinator.config_entry.options.get(CONF_DISPATCH_FALLBACK, False):
+            return False
+        return state.freeze == "charge_only" or (state.target and state.power_watts < 0)
+
+    @staticmethod
+    def _fallback_target(state: DispatchState) -> int:
+        return int(state.max_soc) if state.max_soc is not None else 100
+
+    async def _async_fallback_reserve(self, state: DispatchState, previous: DispatchState | None) -> None:
+        """Set the backup reserve to the session's target (and remember the
+        value to put back), or raise when that can't be done."""
+        coordinator = self.coordinator
+        target = self._fallback_target(state)
+        reserve = (coordinator.data or {}).get("reserve")
+        if previous is not None and previous.fallback and coordinator.reserve_by_dispatch is not None:
+            before = coordinator.reserve_by_dispatch  # a repeat: the reserve is ours already
+        elif isinstance(reserve, (int, float)) and not isinstance(reserve, bool):
+            before = int(reserve)
+        else:
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="dispatch_fallback_no_reserve")
+        state.fallback = "reserve"
+        state.fallback_at = time.monotonic()
+        if state.freeze is not None:
+            state.power_watts = 0.0  # nothing is sent; the Powerwall holds the level itself
+        if reserve == target:
+            # Already there: a repeat (ours), or the user's own setting (then
+            # there is nothing to put back).
+            if previous is None or not previous.fallback:
+                coordinator.set_reserve_by_dispatch(None)
+            return
+        coordinator.set_reserve_by_dispatch(before)
+        self._fallback_starting = True
+        try:
+            await coordinator.async_set_reserve(target, by_dispatch=True)
+        except HomeAssistantError as err:
+            if previous is None or not previous.fallback:
+                coordinator.set_reserve_by_dispatch(None)  # nothing of ours was written
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="dispatch_fallback_failed",
+                                     translation_placeholders={"error": str(err)}) from err
+        finally:
+            self._fallback_starting = False
+
+    @callback
+    def _fallback_kept(self, state: DispatchState) -> bool:
+        """Whether the reserve still holds the session's target. Someone else
+        changing it (the Tesla app, a user) ends the session, and the value
+        isn't put back: the setting is theirs from now on."""
+        reserve = (self.coordinator.data or {}).get("reserve")
+        if (not isinstance(reserve, (int, float)) or isinstance(reserve, bool)
+                or time.monotonic() - state.fallback_at < DISPATCH_FALLBACK_SETTLE_SECONDS
+                or int(reserve) == self._fallback_target(state)):
+            return True
+        _LOGGER.warning("Battery dispatch ended: the backup reserve was changed to %s%% elsewhere, so it "
+                        "isn't put back", reserve)
+        self.coordinator.set_reserve_by_dispatch(None)
+        self._end("settings_changed")
+        return False
+
+    async def _async_restore_reserve(self) -> None:
+        """Put the backup reserve back after a fallback session, unless one
+        is running again or someone changed the reserve (then it's theirs)."""
+        coordinator = self.coordinator
+        async with self._reserve_lock:
+            before = coordinator.reserve_by_dispatch
+            if before is None:
+                return
+            if (self.state is not None and self.state.fallback) or self._fallback_starting:
+                return  # a new fallback session needs it
+            self._reserve_retry_at = time.monotonic() + DISPATCH_GRID_RETRY_SECONDS
+            try:
+                await coordinator.async_set_reserve(before, by_dispatch=True)
+            except HomeAssistantError as err:
+                _LOGGER.warning("Could not put the backup reserve back to %d%% after the battery dispatch "
+                                "(%s); trying again in %d minutes", before, scrub(err),
+                                DISPATCH_GRID_RETRY_SECONDS // 60)
+                return
+            coordinator.set_reserve_by_dispatch(None)
+            _LOGGER.info("Backup reserve put back to %d%% after the battery dispatch", before)
 
     async def _async_at_end(self, _now: datetime) -> None:
         if self.state is not None:
@@ -435,6 +573,11 @@ class DispatchSession:
         if (not self._charging() and self.coordinator.grid_charging_by_dispatch
                 and not self._grid_lock.locked() and time.monotonic() >= self._grid_retry_at):
             self.hass.async_create_task(self._async_release_grid_charging())
+        if ((self.state is None or not self.state.fallback) and not self._fallback_starting
+                and self.coordinator.reserve_by_dispatch is not None
+                and not self._reserve_lock.locked() and time.monotonic() >= self._reserve_retry_at):
+            # Also after a restart: the saved value is put back on the first reading.
+            self.hass.async_create_task(self._async_restore_reserve())
 
     def _level_age(self) -> float | None:
         """Seconds since the gateway last gave a battery level, or None if it
@@ -484,7 +627,10 @@ class DispatchSession:
     @callback
     def _on_reading(self) -> None:
         state = self.state
-        if state is not None and state.freeze is not None:
+        if state is not None and state.fallback:
+            if self._fallback_kept(state) and self._limit_hit(state):
+                self.hass.async_create_task(self._async_stop_at_limit(state))
+        elif state is not None and state.freeze is not None:
             # Follow the reading at once if it moves the power enough, unless
             # a command is on its way (the next reading or renewal catches up).
             power = self._freeze_power(state)
@@ -569,6 +715,12 @@ class DispatchSession:
     async def _async_tick(self, _now: datetime) -> None:
         state = self.state
         if state is None:
+            return
+        if state.fallback:
+            # Nothing to renew: the Powerwall charges to the reserve and holds
+            # it. Only the target and the reserve itself are checked.
+            if self._fallback_kept(state):
+                await self._async_stop_at_limit(state)
             return
         if await self._async_stop_at_limit(state):
             return

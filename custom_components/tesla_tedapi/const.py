@@ -51,6 +51,14 @@ CONF_DISPATCH_STALE_MINUTES = "dispatch_stale_minutes"
 CONF_DISPATCH_GRID_CHARGING = "dispatch_grid_charging"
 # Turning it off again after a dispatch is retried this often if it fails.
 DISPATCH_GRID_RETRY_SECONDS = 300
+# Firmware that refuses battery commands from the key (#52, Powerwall 3
+# 27.2.0): with this on, charge_to and the charge-only freeze run through the
+# backup reserve instead (2.11.0; off by default: it changes a setting the
+# Tesla app shows, and puts it back when the dispatch ends).
+CONF_DISPATCH_FALLBACK = "dispatch_reserve_fallback"
+# How long after writing the reserve a different reading means someone else
+# changed it (the gateway may not show the write at once).
+DISPATCH_FALLBACK_SETTLE_SECONDS = 60
 DISPATCH_STALE_MINUTES_MIN = 1
 DISPATCH_STALE_MINUTES_MAX = 5
 # Which cloud backup to use and in what order (one of CLOUD_CHOICES).
@@ -78,7 +86,7 @@ def valid_base_topic(topic: str) -> bool:
 LIVE_OPTIONS = frozenset({
     CONF_SCAN_INTERVAL, CONF_RESTORE_EXPORT, CONF_STATUS_EVENTS, CONF_PROBLEM_MINUTES,
     CONF_DISPATCH_FLOOR_RESERVE, CONF_DISPATCH_MAX_WATTS, CONF_DIAGNOSTICS_GATEWAY, CONF_CLOUD_READINGS,
-    CONF_DISPATCH_STALE_MINUTES, CONF_DISPATCH_GRID_CHARGING,
+    CONF_DISPATCH_STALE_MINUTES, CONF_DISPATCH_GRID_CHARGING, CONF_DISPATCH_FALLBACK,
 })
 
 # The gateway's network MAC addresses (lower case, no separators), learnt

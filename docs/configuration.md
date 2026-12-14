@@ -34,7 +34,7 @@ Select **Configure** on the integration. The menu offers:
 
 ### Settings
 
-The form is in four sections: **General** (polling, fast polling, restore, one device per Powerwall), **Alerts**, **Battery dispatch** and **Advanced** (Tesla tariff, cloud readings, diagnostics; collapsed).
+The form is in four sections: **General** (polling, fast polling, restore, one device per Powerwall), **Alerts**, **Battery dispatch** and **Advanced** (Tesla tariff, cloud readings, reading the gateway through Tesla's cloud, diagnostics; collapsed).
 
 | Option | Default | Range | What it does |
 |---|---|---|---|
@@ -48,13 +48,14 @@ The form is in four sections: **General** (polling, fast polling, restore, one d
 | **Largest dispatch power** | 10,000 W | 100–30,000 W | Dispatch calls above this power are refused. Raise it only to what your installation can safely carry: number of Powerwalls, wiring and breakers, gateway and backup switch ratings, and your grid connection and export limit. See [Safety](safety.md#battery-dispatch). Within it the Powerwall decides: one Powerwall 3 refuses more than 10,000 W. |
 | **Battery level may be this old** | 2 min | 1–5 min | A charge or discharge is only started or renewed on a battery level at most this old (never less than 2½ polling intervals). During a dispatch the Powerwall ignores its backup reserve: each extra minute lets a 10 kW dispatch run about 0.17 kWh further past a limit. Raise it only if a slow connection keeps pausing dispatches. Applies without a reload. |
 | **Turn on grid charging for a charge** | Off | | A charge dispatch (also `charge_to`) turns on **Grid charging** if it's off, so it can draw from the grid, and turns it off again when the dispatch ends (after a restart, if Home Assistant stopped first), unless it was changed meanwhile. Charging from the grid may cost money on your tariff. |
+| **Backup reserve when the firmware refuses dispatch** | Off | | When the firmware refuses battery commands from the key (Powerwall 3 firmware 27.2.0), `charge_to` and the charge-only freeze run through the backup reserve instead: set to the target (100 % for a freeze), put back when the dispatch ends, also after a restart. The Powerwall charges at its own rate, from the grid only if **Grid charging** is on. `dispatch_battery_power`, `discharge_to` and the discharge-only freeze stay refused. See [Actions](actions.md#tesla_tedapicharge_to--tesla_tedapidischarge_to). |
 | **Tesla tariff (cloud)** | Off | | Adds the **Tesla tariff** sensor, the **Tariff buy price** / **Tariff sell price** sensors, the **Buy tariff** / **Sell tariff** calendars and the `get_tariff` / `set_tariff` actions. In the **Advanced** section (collapsed), and only there once a cloud backup is set up: first **Link a Tesla account** or **Sign in to Tesla Fleet or Teslemetry** from the **Configure** menu. See [Tesla tariff](tesla-tariff.md). |
 | **Read the gateway through Tesla's cloud** | Off | | Cloud-only entries with a registered key. The gateway itself is read through Tesla's cloud every 5 minutes, read-only, so the entry has the gateway's own entities (alerts, battery packs, firmware, phases…). On a Tesla Fleet app each read is several billed requests. See [Cloud only](setup.md#d-cloud-only-no-local-connection). In the **Advanced** section. *Reloads the integration.* |
 | **Cloud readings while the gateway is unreachable** | Off | | While the gateway can't be reached, power, battery level, **Battery energy remaining**, and **Battery full capacity** use the cloud backup (attribute `source: cloud` and sample time `last_updated`, typically up to 1–5 minutes ago). **Grid status** and **Grid connected** can also use a recent cloud reading. See [Cloud backup](cloud-backup.md#how-it-behaves). Energy counters stay *unavailable*. Through Teslemetry the cloud is then read every minute, through the Owner API or your own Tesla Fleet app every 5 minutes: those calls count on your Teslemetry plan or Tesla developer account. In the **Advanced** section, once a cloud backup is set up. |
 | **Gateway configuration in diagnostics** | Off | | Adds the gateway's own configuration to diagnostics downloads, with serial numbers, MAC addresses, location (the country, grid code and time zone stay), names, the tariff's plan and retailer, and credentials removed. Useful for bug reports. |
 
 > [!NOTE]
-> The settings above apply straight away, except **Fast polling interval for power**, **One device per Powerwall** and **Tesla tariff (cloud)**. Changing any of those, the **MQTT** options, the cloud backup, a linked account or the connection (**Reconfigure**) reloads the integration: **a battery dispatch that is running ends** (reason `unloaded`) and the battery goes back to normal. An off-grid run continues: it's saved and picked up again.
+> The settings above apply straight away, except **Fast polling interval for power**, **One device per Powerwall**, **Tesla tariff (cloud)** and **Read the gateway through Tesla's cloud**. Changing any of those, the **MQTT** options, the cloud backup, a linked account or the connection (**Reconfigure**) reloads the integration: **a battery dispatch that is running ends** (reason `unloaded`) and the battery goes back to normal. An off-grid run continues: it's saved and picked up again.
 
 ## Local only
 
@@ -93,7 +94,7 @@ The gateway must still be the same Powerwall (same DIN); to add a different one,
 
 On a cloud-only entry the same form adds the local connection (there is no cloud-only box to untick): enter the gateway address and password. A signed connection needs the file of a key that is already registered ([path B](setup.md#b-upload-a-key-that-is-already-registered)); the wizard's key registration isn't offered here. The sign-in stays as the cloud backup.
 
-For a cloud-only entry, only the **Polling interval** and **Tesla tariff (cloud)** settings matter: readings always come from the cloud, and the other options act on the local connection.
+For a cloud-only entry, the **Polling interval**, **Tesla tariff (cloud)** and, with a registered key, **Read the gateway through Tesla's cloud** settings matter. Without that last one, readings always come from the cloud and the other options act on a local connection the entry doesn't have; with it, the entry has the gateway's own readings, so **One device per Powerwall**, the **Alerts** options and **Gateway configuration in diagnostics** apply too.
 
 ## When the Powerwall stops accepting Home Assistant
 

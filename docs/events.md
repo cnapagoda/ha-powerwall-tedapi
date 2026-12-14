@@ -10,7 +10,7 @@ The integration fires these events on Home Assistant's event bus. Use them as au
 | [`tesla_tedapi_firmware_updated`](#tesla_tedapi_firmware_updated) | The gateway reports a new firmware version. |
 | [Alert event entity](#alert-event-entity) | The Powerwall raises or clears an alert. |
 
-They all come from the local connection: a [cloud-only](setup.md#d-cloud-only-no-local-connection) entry fires none of them and has no alert event entity.
+They all come from the gateway's own readings: a [cloud-only](setup.md#d-cloud-only-no-local-connection) entry fires none of them and has no alert event entity, unless it reads the gateway through Tesla's cloud (then it has the alert, outage and firmware events; dispatch events need a local connection).
 
 To see events as they happen: **Developer tools → Events → Listen to events**, and enter the event type.
 
@@ -60,6 +60,7 @@ The **[Grid outage alert](automations.md#blueprints)** blueprint does this for y
 | `completed` | The duration ran out. |
 | `target_reached` | `charge_to` / `discharge_to` reached the target level. |
 | `min_soc` | A discharge reached `min_soc` (or the backup reserve). |
+| `settings_changed` | A dispatch running through the backup reserve (the firmware refuses battery commands; option) ended because the reserve was changed elsewhere. It isn't put back. |
 | `max_soc` | A charge reached `max_soc`. |
 | `stopped` | `resume_battery_operation` was called, or **Stop battery dispatch** was pressed. (A new dispatch that replaces a running one doesn't fire this event.) |
 | `connection_lost` | Three renewals in a row failed. The Powerwall returns to normal by itself within 2 minutes. |

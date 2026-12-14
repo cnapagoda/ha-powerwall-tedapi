@@ -331,13 +331,15 @@
               "dispatch_floor_reserve": "Les décharges s'arrêtent à la réserve de secours",
               "dispatch_max_watts": "Puissance de dispatch maximale",
               "dispatch_stale_minutes": "Âge maximal du niveau de batterie",
-              "dispatch_grid_charging": "Activer la charge depuis le réseau pour une charge"
+              "dispatch_grid_charging": "Activer la charge depuis le réseau pour une charge",
+              "dispatch_reserve_fallback": "Réserve de secours quand le micrologiciel refuse le dispatch"
             },
             "data_description": {
               "dispatch_floor_reserve": "Une décharge lancée sans `min_soc` s'arrête quand la batterie atteint la réserve de secours.",
               "dispatch_max_watts": "Les appels de dispatch au-delà de cette puissance sont refusés (30 000 W au plus). Réglez-la selon ce que votre système peut fournir : une Powerwall 3 refuse plus de 10 000 W. L'augmenter relève de votre responsabilité : ne réglez que ce que votre câblage, vos disjoncteurs, la passerelle et votre raccordement au réseau permettent.",
               "dispatch_stale_minutes": "Une charge ou décharge n'est lancée ou renouvelée que sur un niveau de batterie d'au plus cet âge (1–5 minutes, 2 par défaut ; jamais moins de 2½ intervalles d'interrogation). Pendant un pilotage, la Powerwall ignore sa réserve de secours, et ses limites sont vérifiées sur ce niveau : chaque minute de plus laisse un pilotage de 10 kW dépasser une limite d'environ 0,17 kWh de plus. Ne l'augmentez que si une connexion lente met sans cesse les pilotages en pause.",
-              "dispatch_grid_charging": "Un pilotage de charge (aussi `charge_to`) active Charge depuis le réseau si elle est désactivée, pour pouvoir charger depuis le réseau, et la désactive de nouveau à la fin du pilotage, sauf si elle a été modifiée entre-temps. Charger depuis le réseau peut coûter de l'argent selon votre tarif."
+              "dispatch_grid_charging": "Un pilotage de charge (aussi `charge_to`) active Charge depuis le réseau si elle est désactivée, pour pouvoir charger depuis le réseau, et la désactive de nouveau à la fin du pilotage, sauf si elle a été modifiée entre-temps. Charger depuis le réseau peut coûter de l'argent selon votre tarif.",
+              "dispatch_reserve_fallback": "Quand le micrologiciel du Powerwall refuse les commandes de batterie de la clé de cette intégration (Powerwall 3, micrologiciel 27.2.0), `charge_to` et le gel « charge seule » passent par la réserve de secours : elle est réglée sur le niveau cible (100 % pour un gel) et remise en place à la fin du dispatch, aussi après un redémarrage. La batterie ne charge alors depuis le réseau que si la charge depuis le réseau est activée (ou si l'option ci-dessus l'active). `dispatch_battery_power`, `discharge_to` et le gel « décharge seule » n'ont pas d'équivalent et restent refusés."
             }
           },
           "advanced": {
@@ -1152,6 +1154,12 @@
     "battery_commands_not_granted": {
       "message": "Le firmware du Powerwall ({firmware}) n'autorise pas les commandes de batterie avec la clé de cette intégration ; la passerelle a répondu « {reason} ». Les changements de réglages fonctionnent toujours."
     },
+    "dispatch_fallback_no_reserve": {
+      "message": "Le micrologiciel refuse les commandes de batterie et la réserve de secours n'a pas encore été lue : le dispatch ne peut pas passer par la réserve."
+    },
+    "dispatch_fallback_failed": {
+      "message": "Le micrologiciel refuse les commandes de batterie et le réglage de la réserve de secours à la place a échoué : {error}"
+    },
     "off_grid_needs_v1r": {
       "message": "Passer hors réseau nécessite la connexion signée (v1r). Enregistrez une clé dans la configuration de l'intégration, ou utilisez l'application Tesla."
     },
@@ -1625,7 +1633,7 @@
     },
     "battery_commands_not_granted": {
       "title": "Le firmware du Powerwall refuse les commandes de batterie",
-      "description": "Le firmware {firmware} refuse le pilotage de la batterie et la reprise avec la clé de cette intégration (« operation not granted »). Le pilotage de la batterie, les boutons de gel et la charge ou décharge jusqu'à un niveau ne fonctionnent pas tant que Tesla ne les autorise pas de nouveau ; les changements de réglages ne sont pas concernés. Cet avis disparaît quand une commande de batterie est de nouveau acceptée ou que le firmware change."
+      "description": "Le firmware {firmware} refuse le pilotage de la batterie et la reprise avec la clé de cette intégration (« operation not granted »). Le pilotage de la batterie, les boutons de gel et la charge ou décharge jusqu'à un niveau ne fonctionnent pas tant que Tesla ne les autorise pas de nouveau ; les changements de réglages ne sont pas concernés. Cet avis disparaît quand une commande de batterie est de nouveau acceptée ou que le firmware change. Avec **Réserve de secours quand le micrologiciel refuse le dispatch** activé (Configurer → Dispatch de batterie), `charge_to` et le gel « charge seule » fonctionnent encore, par la réserve de secours."
     },
     "powerwall_follower_hidden": {
       "title": "Un Powerwall 3 manque dans les mesures",

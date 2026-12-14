@@ -70,6 +70,7 @@ from .const import (
     CONF_CUSTOMER_LOGIN,
     CONF_CUSTOMER_PASSWORD,
     CONF_DIAGNOSTICS_GATEWAY,
+    CONF_DISPATCH_FALLBACK,
     CONF_DISPATCH_FLOOR_RESERVE,
     CONF_DISPATCH_GRID_CHARGING,
     CONF_DISPATCH_MAX_WATTS,
@@ -1591,6 +1592,7 @@ class TedapiOptionsFlow(TeslaLoginMixin, OptionsFlow):
                             box(DISPATCH_STALE_MINUTES_MIN, DISPATCH_STALE_MINUTES_MAX, 1, "min"), vol.Coerce(int)),
                     vol.Required(CONF_DISPATCH_GRID_CHARGING, default=opts.get(
                         CONF_DISPATCH_GRID_CHARGING, False)): bool,
+                    vol.Required(CONF_DISPATCH_FALLBACK, default=opts.get(CONF_DISPATCH_FALLBACK, False)): bool,
                 }), {"collapsed": False}),
                 vol.Required("advanced" if cloud else "advanced_no_cloud"): section(
                     vol.Schema(advanced), {"collapsed": True}),
