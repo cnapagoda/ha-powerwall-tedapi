@@ -332,14 +332,16 @@
               "dispatch_max_watts": "Puissance de dispatch maximale",
               "dispatch_stale_minutes": "Âge maximal du niveau de batterie",
               "dispatch_grid_charging": "Activer la charge depuis le réseau pour une charge",
-              "dispatch_reserve_fallback": "Réserve de secours quand le micrologiciel refuse le dispatch"
+              "dispatch_reserve_fallback": "Réserve de secours quand le micrologiciel refuse le dispatch",
+              "dispatch_cloud_relay": "Commandes de batterie via le cloud Tesla quand le firmware les refuse"
             },
             "data_description": {
               "dispatch_floor_reserve": "Une décharge lancée sans `min_soc` s'arrête quand la batterie atteint la réserve de secours.",
               "dispatch_max_watts": "Les appels de dispatch au-delà de cette puissance sont refusés (30 000 W au plus). Réglez-la selon ce que votre système peut fournir : une Powerwall 3 refuse plus de 10 000 W. L'augmenter relève de votre responsabilité : ne réglez que ce que votre câblage, vos disjoncteurs, la passerelle et votre raccordement au réseau permettent.",
               "dispatch_stale_minutes": "Une charge ou décharge n'est lancée ou renouvelée que sur un niveau de batterie d'au plus cet âge (1–5 minutes, 2 par défaut ; jamais moins de 2½ intervalles d'interrogation). Pendant un pilotage, la Powerwall ignore sa réserve de secours, et ses limites sont vérifiées sur ce niveau : chaque minute de plus laisse un pilotage de 10 kW dépasser une limite d'environ 0,17 kWh de plus. Ne l'augmentez que si une connexion lente met sans cesse les pilotages en pause.",
               "dispatch_grid_charging": "Un pilotage de charge (aussi `charge_to`) active Charge depuis le réseau si elle est désactivée, pour pouvoir charger depuis le réseau, et la désactive de nouveau à la fin du pilotage, sauf si elle a été modifiée entre-temps. Charger depuis le réseau peut coûter de l'argent selon votre tarif.",
-              "dispatch_reserve_fallback": "Quand le micrologiciel du Powerwall refuse les commandes de batterie de la clé de cette intégration (Powerwall 3, micrologiciel 27.2.0), `charge_to` et le gel « charge seule » passent par la réserve de secours : elle est réglée sur le niveau cible (100 % pour un gel) et remise en place à la fin du dispatch, aussi après un redémarrage. La batterie ne charge alors depuis le réseau que si la charge depuis le réseau est activée (ou si l'option ci-dessus l'active). `dispatch_battery_power`, `discharge_to` et le gel « décharge seule » n'ont pas d'équivalent et restent refusés."
+              "dispatch_reserve_fallback": "Quand le micrologiciel du Powerwall refuse les commandes de batterie de la clé de cette intégration (Powerwall 3, micrologiciel 27.2.0), `charge_to` et le gel « charge seule » passent par la réserve de secours : elle est réglée sur le niveau cible (100 % pour un gel) et remise en place à la fin du dispatch, aussi après un redémarrage. La batterie ne charge alors depuis le réseau que si la charge depuis le réseau est activée (ou si l'option ci-dessus l'active). `dispatch_battery_power`, `discharge_to` et le gel « décharge seule » n'ont pas d'équivalent et restent refusés.",
+              "dispatch_cloud_relay": "Quand le firmware du Powerwall refuse le dispatch ou la reprise de la batterie depuis la clé de cette intégration (firmware 27.2.0 du Powerwall 3), la même commande est renvoyée via le cloud Tesla avec cette clé (un relais non documenté), que la passerelle accepte tant que l'**Accès au service à distance** est activé dans l'application Tesla (Réglages → Gérer l'accès ; il reste actif 30 jours). Les commandes couvrent alors 5 minutes et sont renouvelées toutes les 2½ minutes : environ 24 requêtes cloud par heure, facturées sur une application Tesla Fleet, gratuites via votre compte Tesla. Un gel ne suit les mesures qu'à ces renouvellements."
             }
           },
           "advanced": {
@@ -461,6 +463,14 @@
       },
       "dispatch_active": {
         "name": "Dispatch actif"
+      },
+      "remote_service_access": {
+        "name": "Accès au service à distance",
+        "state_attributes": {
+          "expires": {
+            "name": "Expire"
+          }
+        }
       },
       "alert_problem": {
         "name": "Problème"
@@ -1160,6 +1170,15 @@
     "dispatch_fallback_failed": {
       "message": "Le micrologiciel refuse les commandes de batterie et le réglage de la réserve de secours à la place a échoué : {error}"
     },
+    "dispatch_cloud_remote_service": {
+      "message": "Le firmware refuse les commandes de batterie depuis la clé de cette intégration et le cloud Tesla ne peut pas les transmettre : activez l'Accès au service à distance dans l'application Tesla (Réglages → Gérer l'accès). La passerelle a répondu « {reason} »."
+    },
+    "dispatch_cloud_failed": {
+      "message": "Le firmware refuse les commandes de batterie depuis la clé de cette intégration et l'envoi via le cloud Tesla a échoué : {reason}"
+    },
+    "dispatch_cloud_no_backup": {
+      "message": "Le firmware refuse les commandes de batterie depuis la clé de cette intégration et aucune sauvegarde cloud ne fonctionne pour les envoyer via le cloud Tesla."
+    },
     "off_grid_needs_v1r": {
       "message": "Passer hors réseau nécessite la connexion signée (v1r). Enregistrez une clé dans la configuration de l'intégration, ou utilisez l'application Tesla."
     },
@@ -1633,7 +1652,11 @@
     },
     "battery_commands_not_granted": {
       "title": "Le firmware du Powerwall refuse les commandes de batterie",
-      "description": "Le firmware {firmware} refuse le pilotage de la batterie et la reprise avec la clé de cette intégration (« operation not granted »). Le pilotage de la batterie, les boutons de gel et la charge ou décharge jusqu'à un niveau ne fonctionnent pas tant que Tesla ne les autorise pas de nouveau ; les changements de réglages ne sont pas concernés. Cet avis disparaît quand une commande de batterie est de nouveau acceptée ou que le firmware change. Avec **Réserve de secours quand le micrologiciel refuse le dispatch** activé (Configurer → Dispatch de batterie), `charge_to` et le gel « charge seule » fonctionnent encore, par la réserve de secours."
+      "description": "Le firmware {firmware} refuse le pilotage de la batterie et la reprise avec la clé de cette intégration (« operation not granted »). Le pilotage de la batterie, les boutons de gel et la charge ou décharge jusqu'à un niveau ne fonctionnent pas tant que Tesla ne les autorise pas de nouveau ; les changements de réglages ne sont pas concernés. Cet avis disparaît quand une commande de batterie est de nouveau acceptée ou que le firmware change. Avec **Réserve de secours quand le micrologiciel refuse le dispatch** activé (Configurer → Dispatch de batterie), `charge_to` et le gel « charge seule » fonctionnent encore, par la réserve de secours. Avec **Commandes de batterie via le cloud Tesla quand le firmware les refuse** activé, toutes les commandes de batterie fonctionnent encore, via le cloud Tesla, tant que l'Accès au service à distance est activé dans l'application Tesla."
+    },
+    "remote_service_needed": {
+      "title": "L'Accès au service à distance est désactivé",
+      "description": "Le firmware du Powerwall refuse les commandes de batterie depuis la clé de cette intégration, et le cloud Tesla ne peut pas les transmettre car l'Accès au service à distance est désactivé. Activez-le dans l'application Tesla : **Réglages → Gérer l'accès → Accès au service à distance** (il reste actif 30 jours). Ceci disparaît dès qu'une commande passe ou que la passerelle le signale activé."
     },
     "powerwall_follower_hidden": {
       "title": "Un Powerwall 3 manque dans les mesures",

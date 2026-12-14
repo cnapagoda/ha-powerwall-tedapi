@@ -50,6 +50,21 @@ def load_key(path: str) -> RsaKey:
         return RsaKey.from_pem(file.read())
 
 
+def remote_service(status: Any) -> dict[str, Any] | None:
+    """Remote Service Access (Tesla app → Settings → Manage Access), as the
+    gateway reports it in its status (system.supportMode.remoteService):
+    whether Tesla's cloud may send it commands, and until when. None when the
+    gateway doesn't report it."""
+    system = status.get("system") if isinstance(status, dict) else None
+    support = system.get("supportMode") if isinstance(system, dict) else None
+    grant = support.get("remoteService") if isinstance(support, dict) else None
+    if not isinstance(grant, dict):
+        return None
+    enabled, expires = grant.get("isEnabled"), grant.get("expiryTime")
+    return {"enabled": enabled if isinstance(enabled, bool) else None,
+            "expires": expires if isinstance(expires, str) and expires else None}
+
+
 def network_values(status: Any) -> dict[str, Any]:
     """The network status as the entities read it: the interface carrying
     the default route, and per interface its state and signal."""

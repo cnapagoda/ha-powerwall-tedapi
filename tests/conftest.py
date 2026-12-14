@@ -68,6 +68,8 @@ class FakePowerwall:
     lan_failed = False
     soe = 52.5  # raw gateway scale -> 50.0 on the app scale
     tedapi_mode = "v1r"
+    # Remote Service Access as the gateway reports it (None: not reported).
+    remote_service: dict | None = {"isEnabled": False, "expiryTime": "2026-05-31T05:57:05Z", "sessionId": "1"}
     alert_list = ["SystemConnectedToGrid"]
     # The export rule in the gateway's own config (None = not set).
     export_rule: str | None = "pv_only"
@@ -251,6 +253,10 @@ class FakePowerwall:
 
     def status(self):
         return {"start_time": "2026-10-22 07:26:37 +1030"}
+
+    def get_device_controller(self):
+        grant = FakePowerwall.remote_service
+        return {"system": {"supportMode": {"remoteService": dict(grant)}} if grant is not None else {}}
 
     def alerts(self):
         return list(FakePowerwall.alert_list)
@@ -530,6 +536,7 @@ def fake_powerwall():
     FakePowerwall.lan_failed = False
     FakePowerwall.soe = 52.5
     FakePowerwall.alert_list = ["SystemConnectedToGrid"]
+    FakePowerwall.remote_service = {"isEnabled": False, "expiryTime": "2026-05-31T05:57:05Z", "sessionId": "1"}
     FakePowerwall.export_rule = "pv_only"
     FakePowerwall.grid_charging_disallow = True
     FakePowerwall.cloud_reads_fail = False
@@ -549,10 +556,10 @@ def fake_powerwall():
     FakePowerwall.tariff_applied = None
     FakePowerwall.tariff_writes_ok = True
     FakeHttp.closed = 0
-    def relay_powerwall(api, site_id, key, *, din, cache_seconds=5.0):
+    def relay_powerwall(api, site_id, key, *, din, cache_seconds=5.0, allow_commands=False):
         """The gateway through the cloud relay: a local fake that knows it."""
         return FakeLibraryPowerwall(None, "cloud", key=key, din=din, customer_login=False,
-                                    relay=(api, site_id), cache_seconds=cache_seconds)
+                                    relay=(api, site_id), cache_seconds=cache_seconds, allow_commands=allow_commands)
 
     with patch("custom_components.tesla_tedapi.client.Powerwall", FakeLibraryPowerwall), \
             patch("custom_components.tesla_tedapi.client.relay_powerwall", relay_powerwall), \
@@ -651,6 +658,14 @@ def local(fake) -> FakePowerwall:
 
 def cloud(fake) -> FakePowerwall | None:
     found = [p for p in fake.instances if p.mode == "cloud"]
+    return found[-1] if found else None
+
+
+def relay(fake, *, commands: bool | None = None) -> FakePowerwall | None:
+    """The gateway through the cloud relay (a local-mode fake built with
+    relay=); commands=True picks the one that may send battery commands."""
+    found = [p for p in fake.instances if p.kwargs.get("relay")
+             and (commands is None or bool(p.kwargs.get("allow_commands")) == commands)]
     return found[-1] if found else None
 
 

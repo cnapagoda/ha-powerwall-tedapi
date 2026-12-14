@@ -59,6 +59,14 @@ CONF_DISPATCH_FALLBACK = "dispatch_reserve_fallback"
 # How long after writing the reserve a different reading means someone else
 # changed it (the gateway may not show the write at once).
 DISPATCH_FALLBACK_SETTLE_SECONDS = 60
+# Firmware that refuses battery commands from the key (#52): with this on, a
+# refused dispatch or resume is sent again through Tesla's cloud (the
+# device_command relay of aiopytedapi, with the same key), which the gateway
+# takes while Remote Service Access is on in the Tesla app (2.11.0; off by
+# default: every command is then a cloud request, billed on a Tesla Fleet app).
+CONF_DISPATCH_CLOUD = "dispatch_cloud_relay"
+# How often the gateway's Remote Service Access state is read (s).
+REMOTE_SERVICE_SECONDS = 300
 DISPATCH_STALE_MINUTES_MIN = 1
 DISPATCH_STALE_MINUTES_MAX = 5
 # Which cloud backup to use and in what order (one of CLOUD_CHOICES).
@@ -86,7 +94,7 @@ def valid_base_topic(topic: str) -> bool:
 LIVE_OPTIONS = frozenset({
     CONF_SCAN_INTERVAL, CONF_RESTORE_EXPORT, CONF_STATUS_EVENTS, CONF_PROBLEM_MINUTES,
     CONF_DISPATCH_FLOOR_RESERVE, CONF_DISPATCH_MAX_WATTS, CONF_DIAGNOSTICS_GATEWAY, CONF_CLOUD_READINGS,
-    CONF_DISPATCH_STALE_MINUTES, CONF_DISPATCH_GRID_CHARGING, CONF_DISPATCH_FALLBACK,
+    CONF_DISPATCH_STALE_MINUTES, CONF_DISPATCH_GRID_CHARGING, CONF_DISPATCH_FALLBACK, CONF_DISPATCH_CLOUD,
 })
 
 # The gateway's network MAC addresses (lower case, no separators), learnt
@@ -304,10 +312,18 @@ DISPATCH_MAX_SECONDS = 86400
 DISPATCH_CHUNK_SECONDS = 120
 DISPATCH_RENEW_SECONDS = 30
 DISPATCH_MAX_FAILURES = 3
+# Through Tesla's cloud (CONF_DISPATCH_CLOUD) each command is longer and
+# renewed less often: about 24 cloud requests an hour instead of 120. The
+# session still ticks every DISPATCH_RENEW_SECONDS for its limit checks.
+DISPATCH_CLOUD_CHUNK_SECONDS = 300
+DISPATCH_CLOUD_RENEW_SECONDS = 150
 # The gateway's status code for a command its firmware doesn't let this key
 # send (permission denied): battery dispatch and resume on Powerwall 3
 # firmware 27.2.0 (#52).
 GATEWAY_NOT_GRANTED = 7
+# The gateway's status code for a command through Tesla's cloud while Remote
+# Service Access is off in the Tesla app (Settings → Manage Access).
+GATEWAY_REMOTE_ACCESS_DISABLED = 21
 # A dispatch is only renewed while the battery level is fresher than this (s),
 # or than 2.5 polling intervals if that's longer: its limits are checked
 # against it. Once the last command has run out (DISPATCH_CHUNK_SECONDS

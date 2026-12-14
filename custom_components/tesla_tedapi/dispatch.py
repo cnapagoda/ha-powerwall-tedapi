@@ -39,6 +39,8 @@ from .const import (
     CONF_DISPATCH_MAX_WATTS,
     CONF_DISPATCH_STALE_MINUTES,
     DISPATCH_CHUNK_SECONDS,
+    DISPATCH_CLOUD_CHUNK_SECONDS,
+    DISPATCH_CLOUD_RENEW_SECONDS,
     DISPATCH_DEFAULT_WATTS,
     DISPATCH_FALLBACK_SETTLE_SECONDS,
     DISPATCH_FRESH_READ_SECONDS,
@@ -53,12 +55,16 @@ from .const import (
     EVENT_DISPATCH_ENDED,
     FREEZE_STEP_WATTS,
 )
-from .coordinator import NOT_GRANTED_KEY, TedapiCoordinator
+from .coordinator import NOT_GRANTED_KEY, REMOTE_SERVICE_KEY, TedapiCoordinator
 from .privacy import scrub
 
 _LOGGER = logging.getLogger(__name__)
 # aiopytedapi logs a warning for every accepted dispatch command.
 LIBRARY_DISPATCH_LOGGER = "aiopytedapi.client"
+# The refusals a charge may answer through the backup reserve instead (option):
+# the firmware's, and Tesla's cloud not carrying the command either.
+FALLBACK_KEYS = frozenset({NOT_GRANTED_KEY, REMOTE_SERVICE_KEY, "dispatch_cloud_failed",
+                           "dispatch_cloud_no_backup"})
 
 
 class RepeatDispatchFilter(logging.Filter):
@@ -108,6 +114,10 @@ class DispatchSession:
         self.state: DispatchState | None = None
         self.last_end_reason: str | None = None
         self._unsubs: list[CALLBACK_TYPE] = []
+        # When the last command was sent and how long it covers: through
+        # Tesla's cloud a session renews less often than it ticks.
+        self._sent_at: float | None = None
+        self._sent_chunk: int = DISPATCH_CHUNK_SECONDS
         self._failures = 0
         # Whether a missing battery level has been logged for this stretch.
         self._stale_logged = False
@@ -179,9 +189,25 @@ class DispatchSession:
             return "max_soc"
         return None
 
+    def _chunk_seconds(self) -> int:
+        """How long one command covers: longer through Tesla's cloud, where
+        each renewal is a cloud request."""
+        return DISPATCH_CLOUD_CHUNK_SECONDS if self.coordinator.dispatch_via_cloud else DISPATCH_CHUNK_SECONDS
+
     def _chunk(self, state: DispatchState) -> int:
         left = (state.ends - dt_util.utcnow()).total_seconds()
-        return max(1, min(DISPATCH_CHUNK_SECONDS, math.ceil(left)))
+        return max(1, min(self._chunk_seconds(), math.ceil(left)))
+
+    def _mark_sent(self, chunk: int) -> None:
+        self._sent_at, self._sent_chunk = time.monotonic(), chunk
+
+    def _renewal_due(self) -> bool:
+        """Locally a command is renewed at every tick. Through Tesla's cloud
+        only every DISPATCH_CLOUD_RENEW_SECONDS, or half the command's length
+        if that's shorter, so a failed renewal still has ticks to retry."""
+        if not self.coordinator.dispatch_via_cloud or self._sent_at is None:
+            return True
+        return time.monotonic() - self._sent_at >= min(DISPATCH_CLOUD_RENEW_SECONDS, self._sent_chunk / 2)
 
     def as_dict(self) -> dict[str, Any]:
         s = self.state
@@ -200,6 +226,9 @@ class DispatchSession:
             # "reserve" while the firmware refuses battery commands and the
             # session runs through the backup reserve instead (option).
             "fallback": s.fallback,
+            # The commands go through Tesla's cloud while the firmware refuses
+            # them locally (option).
+            "via_cloud": self.coordinator.dispatch_via_cloud,
         }
 
     # ---- control ----
@@ -263,9 +292,11 @@ class DispatchSession:
         async with self._send_lock:
             ends = self._ends
             try:
-                result = await self.coordinator.async_send_dispatch(state.power_watts, self._chunk(state))
+                chunk = self._chunk(state)
+                result = await self.coordinator.async_send_dispatch(state.power_watts, chunk)
+                self._mark_sent(chunk)
             except HomeAssistantError as err:
-                if err.translation_key != NOT_GRANTED_KEY or not self._fallback_allowed(state):
+                if err.translation_key not in FALLBACK_KEYS or not self._fallback_allowed(state):
                     raise
                 # Firmware that refuses battery commands from the key (#52):
                 # this one can run through the backup reserve instead.
@@ -397,6 +428,7 @@ class DispatchSession:
         self._cancel_timers()
         self._ends += 1
         state, self.state = self.state, None
+        self._sent_at = None
         if state is None:
             return
         if release and self.coordinator.grid_charging_by_dispatch:
@@ -676,6 +708,8 @@ class DispatchSession:
     async def _async_send_freeze(self, state: DispatchState) -> None:
         """Send a freeze's power now (a renewal, or a reading that moved it)."""
         power = self._freeze_power(state)
+        if not self._renewal_due():
+            return  # through the cloud the power follows the readings at renewals only
         age = self._level_age()
         if age is None or age > self._stale_limit():
             if not self._stale_logged:
@@ -688,7 +722,11 @@ class DispatchSession:
             async with self._send_lock:
                 if self.state is not state:
                     return  # ended while waiting for the lock
-                await self.coordinator.async_send_dispatch(power, self._chunk(state))
+                if not self._renewal_due():
+                    return  # a renewal got in first (a reading and the tick together)
+                chunk = self._chunk(state)
+                await self.coordinator.async_send_dispatch(power, chunk)
+                self._mark_sent(chunk)
             self._failures = 0
         except HomeAssistantError as err:
             self._failures += 1
@@ -741,7 +779,7 @@ class DispatchSession:
         stale = self._stale_for(state)
         if stale is not None:
             # One extra read first: a late poll shouldn't end the session.
-            window = self._stale_limit() + DISPATCH_CHUNK_SECONDS - stale
+            window = self._stale_limit() + self._chunk_seconds() - stale
             if window > 0 and await self._async_fresh_level(window):
                 if self.state is not state or await self._async_stop_at_limit(state):
                     return
@@ -751,7 +789,7 @@ class DispatchSession:
             # the Powerwall ignores its backup reserve during a dispatch: don't
             # renew. The last command runs out on its own; end the session
             # once it has.
-            if stale >= self._stale_limit() + DISPATCH_CHUNK_SECONDS:
+            if stale >= self._stale_limit() + self._chunk_seconds():
                 _LOGGER.warning("Battery dispatch ended: no battery level from the gateway for %d s",
                                 stale)
                 await self._async_resume_quietly("battery_level_unknown")
@@ -760,17 +798,23 @@ class DispatchSession:
                 self._stale_logged = True
                 _LOGGER.warning("Battery dispatch not renewed: no fresh battery level from the gateway "
                                 "(%d s); it ends if none arrives within %d s", stale,
-                                self._stale_limit() + DISPATCH_CHUNK_SECONDS - stale)
+                                self._stale_limit() + self._chunk_seconds() - stale)
             return
         age = self._level_age()
         if age is not None:
             self.coordinator.read_times.level_age(time.monotonic(), age)
         self.coordinator.sample_loop_lag()
+        if not self._renewal_due():
+            return
         try:
             async with self._send_lock:
                 if self.state is not state:
                     return  # ended while waiting for the lock: don't restart it
-                await self.coordinator.async_send_dispatch(state.power_watts, self._chunk(state))
+                if not self._renewal_due():
+                    return  # a renewal got in first (a reading and the tick together)
+                chunk = self._chunk(state)
+                await self.coordinator.async_send_dispatch(state.power_watts, chunk)
+                self._mark_sent(chunk)
             self._failures = 0
         except HomeAssistantError as err:
             self._failures += 1

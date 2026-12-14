@@ -93,7 +93,7 @@ CALLS = frozenset({
     "get_time_remaining", "get_config", "get_mode", "get_reserve", "get_grid_charging", "get_grid_export",
     "set_mode", "set_reserve", "set_grid_charging", "set_grid_export", "write_config",
     "get_backup_events", "schedule_max_backup", "cancel_max_backup", "go_off_grid", "reconnect_grid",
-    "dispatch_battery_power", "resume_battery_operation",
+    "dispatch_battery_power", "resume_battery_operation", "get_device_controller",
 })
 
 
@@ -141,27 +141,32 @@ class LocalPowerwall:
         return functools.partial(self._call, name)
 
 
-def relay_powerwall(api: Any, site_id: int, key: Any, *, din: str, cache_seconds: float = 5.0) -> Powerwall:
+def relay_powerwall(api: Any, site_id: int, key: Any, *, din: str, cache_seconds: float = 5.0,
+                    allow_commands: bool = False) -> Powerwall:
     """aiopytedapi's Powerwall over Tesla's cloud relay: the signed
     connection's requests go to Tesla (device_command), which passes them to
-    the gateway. Read-only (the relay refuses commands), no customer login
-    (no classic API, so no energy counters), the gateway's DIN given."""
-    return Powerwall.from_transport(CloudRelayTransport(api, site_id, key), din=din, cache_seconds=cache_seconds,
-                                    tedapi_mode=MODE_V1R)
+    the gateway. Read-only unless allow_commands (the relay then carries
+    battery commands too), no customer login (no classic API, so no energy
+    counters), the gateway's DIN given."""
+    return Powerwall.from_transport(CloudRelayTransport(api, site_id, key, allow_commands=allow_commands), din=din,
+                                    cache_seconds=cache_seconds, tedapi_mode=MODE_V1R)
 
 
 class RelayPowerwall(LocalPowerwall):
-    """The gateway through Tesla's cloud relay, for a cloud-only entry with a
-    registered key: api is the cloud backup's aiopytedapi client (an
-    OwnerApi, or the Fleet API client's adapter)."""
+    """The gateway through Tesla's cloud relay: for a cloud-only entry with a
+    registered key (read-only), or with allow_commands for the battery
+    commands a signed entry's firmware refuses locally. api is the cloud
+    backup's aiopytedapi client (an OwnerApi, or the Fleet API client's
+    adapter)."""
 
     def __init__(self, hass: HomeAssistant, *, api: Any, site_id: int, rsa_key_path: str, din: str,
-                 cache_seconds: float = 5.0) -> None:
+                 cache_seconds: float = 5.0, allow_commands: bool = False) -> None:
         self._hass = hass
         key = load_key(rsa_key_path)
 
         async def build() -> Powerwall:
-            return relay_powerwall(api, site_id, key, din=din, cache_seconds=cache_seconds)
+            return relay_powerwall(api, site_id, key, din=din, cache_seconds=cache_seconds,
+                                   allow_commands=allow_commands)
 
         self._pw = wait_for(hass, build(), RUN_TIMEOUT)
         self.key_refused = False

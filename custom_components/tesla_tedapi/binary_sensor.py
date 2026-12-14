@@ -48,6 +48,19 @@ async def async_setup_entry(
 
     add_interfaces()
     entry.async_on_unload(coordinator.async_add_listener(add_interfaces))
+    remote_added = False
+
+    @callback
+    def add_remote_service() -> None:
+        """Remote Service Access, once the gateway reports it (the signed
+        connection; a gateway that doesn't report it never gets the entity)."""
+        nonlocal remote_added
+        if not remote_added and isinstance((coordinator.data or {}).get("remote_service"), dict):
+            remote_added = True
+            async_add_entities([RemoteServiceSensor(coordinator)])
+
+    add_remote_service()
+    entry.async_on_unload(coordinator.async_add_listener(add_remote_service))
     if coordinator.cloud_enabled:
         add_when_reported(entry, coordinator, async_add_entities, [
             ("storm_watch_capable", lambda: CloudStateSensor(coordinator, "storm_watch_active", "storm_active")),
@@ -225,6 +238,36 @@ class CloudStateSensor(TedapiCloudEntity, BinarySensorEntity):
     def is_on(self) -> bool | None:
         value = self.extras.get(self._value_key)
         return bool(value) if value is not None else None
+
+
+class RemoteServiceSensor(TedapiEntity, BinarySensorEntity):
+    """On while Remote Service Access is on in the Tesla app (Settings →
+    Manage Access): Tesla's cloud may then send the gateway commands, which
+    is what battery commands through the cloud need (option). From the
+    gateway's own status, read every 5 minutes; `expires` says until when."""
+
+    _attr_translation_key = "remote_service_access"
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(self, coordinator: TedapiCoordinator) -> None:
+        super().__init__(coordinator, "remote_service_access")
+
+    @property
+    def _grant(self) -> dict[str, Any]:
+        grant = self.data.get("remote_service")
+        return grant if isinstance(grant, dict) else {}
+
+    @property
+    def available(self) -> bool:
+        return super().available and self._grant.get("enabled") is not None
+
+    @property
+    def is_on(self) -> bool:
+        return bool(self._grant.get("enabled"))
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return {"expires": self._grant.get("expires")}
 
 
 class InternetSensor(TedapiEntity, BinarySensorEntity):

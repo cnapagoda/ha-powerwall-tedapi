@@ -70,6 +70,7 @@ from .const import (
     CONF_CUSTOMER_LOGIN,
     CONF_CUSTOMER_PASSWORD,
     CONF_DIAGNOSTICS_GATEWAY,
+    CONF_DISPATCH_CLOUD,
     CONF_DISPATCH_FALLBACK,
     CONF_DISPATCH_FLOOR_RESERVE,
     CONF_DISPATCH_GRID_CHARGING,
@@ -1557,6 +1558,9 @@ class TedapiOptionsFlow(TeslaLoginMixin, OptionsFlow):
         # The cloud relay: a cloud-only entry that has a registered key.
         relay = (cloud and self.config_entry.data.get(CONF_CONNECTION_MODE) == MODE_CLOUD
                  and bool(self.config_entry.data.get(CONF_RSA_KEY_PATH)))
+        # Battery commands through Tesla's cloud: a signed entry with a cloud backup.
+        dispatch_cloud = (cloud and self.config_entry.data.get(CONF_CONNECTION_MODE) == MODE_V1R
+                          and bool(self.config_entry.data.get(CONF_RSA_KEY_PATH)))
         advanced: dict[Any, Any] = {
             **({vol.Required(CONF_TESLA_TARIFF, default=opts.get(CONF_TESLA_TARIFF, False)): bool,
                 vol.Required(CONF_CLOUD_READINGS, default=opts.get(CONF_CLOUD_READINGS, False)): bool}
@@ -1593,6 +1597,8 @@ class TedapiOptionsFlow(TeslaLoginMixin, OptionsFlow):
                     vol.Required(CONF_DISPATCH_GRID_CHARGING, default=opts.get(
                         CONF_DISPATCH_GRID_CHARGING, False)): bool,
                     vol.Required(CONF_DISPATCH_FALLBACK, default=opts.get(CONF_DISPATCH_FALLBACK, False)): bool,
+                    **({vol.Required(CONF_DISPATCH_CLOUD, default=opts.get(CONF_DISPATCH_CLOUD, False)): bool}
+                       if dispatch_cloud else {}),
                 }), {"collapsed": False}),
                 vol.Required("advanced" if cloud else "advanced_no_cloud"): section(
                     vol.Schema(advanced), {"collapsed": True}),

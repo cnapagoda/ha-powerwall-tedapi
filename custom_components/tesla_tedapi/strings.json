@@ -332,14 +332,16 @@
               "dispatch_max_watts": "Largest dispatch power",
               "dispatch_stale_minutes": "Battery level may be this old",
               "dispatch_grid_charging": "Turn on grid charging for a charge",
-              "dispatch_reserve_fallback": "Backup reserve when the firmware refuses dispatch"
+              "dispatch_reserve_fallback": "Backup reserve when the firmware refuses dispatch",
+              "dispatch_cloud_relay": "Battery commands through Tesla's cloud when the firmware refuses them"
             },
             "data_description": {
               "dispatch_floor_reserve": "A discharge started without `min_soc` stops when the battery reaches the backup reserve.",
               "dispatch_max_watts": "Dispatch calls above this power are refused (at most 30,000 W). Set it to what your system can deliver: one Powerwall 3 refuses more than 10,000 W. Raising it is your responsibility: only set what your wiring, breakers, gateway and grid connection allow.",
               "dispatch_stale_minutes": "A charge or discharge is only started or renewed on a battery level at most this old (1–5 minutes, default 2; never less than 2½ polling intervals). During a dispatch the Powerwall ignores its backup reserve, and its limits are checked against this level: each extra minute lets a 10 kW dispatch run about 0.17 kWh further past a limit. Raise it only if a slow connection keeps pausing dispatches.",
               "dispatch_grid_charging": "A charge dispatch (also `charge_to`) turns on Grid charging if it's off, so it can draw from the grid, and turns it off again when the dispatch ends, unless it was changed in the meantime. Charging from the grid may cost money on your tariff.",
-              "dispatch_reserve_fallback": "When the Powerwall's firmware refuses battery commands from this integration's key (Powerwall 3 firmware 27.2.0), `charge_to` and the charge-only freeze run through the backup reserve instead: it's set to the target level (100 % for a freeze) and put back when the dispatch ends, also after a restart. A charge then draws from the grid only if Grid charging is on (or the option above turns it on). `dispatch_battery_power`, `discharge_to` and the discharge-only freeze have no equivalent and stay refused."
+              "dispatch_reserve_fallback": "When the Powerwall's firmware refuses battery commands from this integration's key (Powerwall 3 firmware 27.2.0), `charge_to` and the charge-only freeze run through the backup reserve instead: it's set to the target level (100 % for a freeze) and put back when the dispatch ends, also after a restart. A charge then draws from the grid only if Grid charging is on (or the option above turns it on). `dispatch_battery_power`, `discharge_to` and the discharge-only freeze have no equivalent and stay refused.",
+              "dispatch_cloud_relay": "When the Powerwall's firmware refuses battery dispatch or resume from this integration's key (Powerwall 3 firmware 27.2.0), the same command is sent again through Tesla's cloud with that key (an undocumented relay), which the gateway takes while **Remote Service Access** is on in the Tesla app (Settings → Manage Access; it stays on for 30 days). Commands then cover 5 minutes and are renewed every 2½ minutes: about 24 cloud requests an hour, billed on a Tesla Fleet app, free through your Tesla account. A freeze follows the readings at those renewals only."
             }
           },
           "advanced": {
@@ -461,6 +463,14 @@
       },
       "dispatch_active": {
         "name": "Dispatch active"
+      },
+      "remote_service_access": {
+        "name": "Remote service access",
+        "state_attributes": {
+          "expires": {
+            "name": "Expires"
+          }
+        }
       },
       "alert_problem": {
         "name": "Problem"
@@ -1160,6 +1170,15 @@
     "dispatch_fallback_failed": {
       "message": "The firmware refuses battery commands, and setting the backup reserve instead failed: {error}"
     },
+    "dispatch_cloud_remote_service": {
+      "message": "The firmware refuses battery commands from this integration's key, and Tesla's cloud can't pass them on: turn on Remote Service Access in the Tesla app (Settings → Manage Access). The gateway answered \"{reason}\"."
+    },
+    "dispatch_cloud_failed": {
+      "message": "The firmware refuses battery commands from this integration's key, and sending the command through Tesla's cloud failed: {reason}"
+    },
+    "dispatch_cloud_no_backup": {
+      "message": "The firmware refuses battery commands from this integration's key, and no cloud backup is working to send them through Tesla's cloud."
+    },
     "off_grid_needs_v1r": {
       "message": "Going off-grid needs the signed (v1r) connection. Register a key in the integration's setup, or use the Tesla app."
     },
@@ -1633,7 +1652,11 @@
     },
     "battery_commands_not_granted": {
       "title": "Powerwall firmware refuses battery commands",
-      "description": "Firmware {firmware} refuses battery dispatch and resume from this integration's key (\"operation not granted\"). Battery dispatch, the freeze buttons and charging or discharging to a level don't work until Tesla allows them again; settings changes aren't affected. This clears when a battery command is accepted again or the firmware changes. With **Backup reserve when the firmware refuses dispatch** on (Configure → Battery dispatch), `charge_to` and the charge-only freeze still run, through the backup reserve."
+      "description": "Firmware {firmware} refuses battery dispatch and resume from this integration's key (\"operation not granted\"). Battery dispatch, the freeze buttons and charging or discharging to a level don't work until Tesla allows them again; settings changes aren't affected. This clears when a battery command is accepted again or the firmware changes. With **Backup reserve when the firmware refuses dispatch** on (Configure → Battery dispatch), `charge_to` and the charge-only freeze still run, through the backup reserve. With **Battery commands through Tesla's cloud when the firmware refuses them** on, every battery command still runs, through Tesla's cloud, while Remote Service Access is on in the Tesla app."
+    },
+    "remote_service_needed": {
+      "title": "Remote Service Access is off",
+      "description": "The Powerwall's firmware refuses battery commands from this integration's key, and Tesla's cloud can't pass them on because Remote Service Access is off. Turn it on in the Tesla app: **Settings → Manage Access → Remote Service Access** (it stays on for 30 days). This clears once a command goes through, or the gateway reports it on."
     },
     "powerwall_follower_hidden": {
       "title": "A Powerwall 3 is missing from the readings",

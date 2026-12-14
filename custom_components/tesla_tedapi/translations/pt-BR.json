@@ -332,14 +332,16 @@
               "dispatch_max_watts": "Maior potência de despacho",
               "dispatch_stale_minutes": "Idade máxima do nível da bateria",
               "dispatch_grid_charging": "Ligar a carga pela rede para uma carga",
-              "dispatch_reserve_fallback": "Reserva de backup quando o firmware recusa o despacho"
+              "dispatch_reserve_fallback": "Reserva de backup quando o firmware recusa o despacho",
+              "dispatch_cloud_relay": "Comandos da bateria pela nuvem da Tesla quando o firmware os recusa"
             },
             "data_description": {
               "dispatch_floor_reserve": "Uma descarga iniciada sem `min_soc` para quando a bateria chega à reserva de backup.",
               "dispatch_max_watts": "Chamadas de dispatch acima desta potência são recusadas (no máximo 30.000 W). Ajuste para o que seu sistema pode fornecer: uma Powerwall 3 recusa mais de 10.000 W. Aumentá-la é sua responsabilidade: defina apenas o que sua fiação, disjuntores, gateway e conexão à rede permitem.",
               "dispatch_stale_minutes": "Uma carga ou descarga só é iniciada ou renovada com um nível de bateria de no máximo esta idade (1–5 minutos, padrão 2; nunca menos que 2½ intervalos de leitura). Durante um despacho o Powerwall ignora a reserva de backup, e os limites são conferidos com este nível: cada minuto a mais deixa um despacho de 10 kW passar cerca de 0,17 kWh além de um limite. Aumente só se uma conexão lenta ficar pausando os despachos.",
               "dispatch_grid_charging": "Um dispatch de carga (também `charge_to`) liga Carga pela rede se estiver desligada, para poder carregar pela rede, e a desliga de novo quando o dispatch termina, a menos que tenha sido alterada nesse meio-tempo. Carregar pela rede pode custar dinheiro conforme sua tarifa.",
-              "dispatch_reserve_fallback": "Quando o firmware do Powerwall recusa comandos de bateria da chave desta integração (firmware 27.2.0 do Powerwall 3), `charge_to` e o congelamento «só carga» passam pela reserva de backup: ela é definida no nível alvo (100 % para um congelamento) e restaurada ao fim do despacho, também após uma reinicialização. A bateria só carrega da rede se a carga da rede estiver ligada (ou se a opção acima a ligar). `dispatch_battery_power`, `discharge_to` e o congelamento «só descarga» não têm equivalente e continuam recusados."
+              "dispatch_reserve_fallback": "Quando o firmware do Powerwall recusa comandos de bateria da chave desta integração (firmware 27.2.0 do Powerwall 3), `charge_to` e o congelamento «só carga» passam pela reserva de backup: ela é definida no nível alvo (100 % para um congelamento) e restaurada ao fim do despacho, também após uma reinicialização. A bateria só carrega da rede se a carga da rede estiver ligada (ou se a opção acima a ligar). `dispatch_battery_power`, `discharge_to` e o congelamento «só descarga» não têm equivalente e continuam recusados.",
+              "dispatch_cloud_relay": "Quando o firmware do Powerwall recusa o despacho ou a retomada da bateria pela chave desta integração (firmware 27.2.0 do Powerwall 3), o mesmo comando é enviado de novo pela nuvem da Tesla com essa chave (um relé não documentado), que o gateway aceita enquanto o **Acesso de serviço remoto** estiver ativado no app da Tesla (Configurações → Gerenciar acesso; fica ativado por 30 dias). Os comandos passam a cobrir 5 minutos e são renovados a cada 2½ minutos: cerca de 24 solicitações à nuvem por hora, cobradas em um app Tesla Fleet, gratuitas pela sua conta Tesla. Um congelamento segue as leituras só nessas renovações."
             }
           },
           "advanced": {
@@ -461,6 +463,14 @@
       },
       "dispatch_active": {
         "name": "Despacho ativo"
+      },
+      "remote_service_access": {
+        "name": "Acesso de serviço remoto",
+        "state_attributes": {
+          "expires": {
+            "name": "Expira"
+          }
+        }
       },
       "alert_problem": {
         "name": "Problema"
@@ -1160,6 +1170,15 @@
     "dispatch_fallback_failed": {
       "message": "O firmware recusa comandos de bateria e definir a reserva de backup no lugar falhou: {error}"
     },
+    "dispatch_cloud_remote_service": {
+      "message": "O firmware recusa comandos da bateria pela chave desta integração e a nuvem da Tesla não consegue repassá-los: ative o Acesso de serviço remoto no app da Tesla (Configurações → Gerenciar acesso). O gateway respondeu \"{reason}\"."
+    },
+    "dispatch_cloud_failed": {
+      "message": "O firmware recusa comandos da bateria pela chave desta integração e o envio pela nuvem da Tesla falhou: {reason}"
+    },
+    "dispatch_cloud_no_backup": {
+      "message": "O firmware recusa comandos da bateria pela chave desta integração e nenhum backup na nuvem está funcionando para enviá-los pela nuvem da Tesla."
+    },
     "off_grid_needs_v1r": {
       "message": "Desconectar da rede precisa da conexão assinada (v1r). Registre uma chave na configuração da integração ou use o app da Tesla."
     },
@@ -1633,7 +1652,11 @@
     },
     "battery_commands_not_granted": {
       "title": "O firmware do Powerwall recusa comandos de bateria",
-      "description": "O firmware {firmware} recusa o despacho da bateria e a retomada com a chave desta integração (\"operation not granted\"). O despacho da bateria, os botões de congelar e a carga ou descarga até um nível não funcionam até a Tesla permiti-los novamente; as alterações de configuração não são afetadas. Este aviso some quando um comando de bateria for aceito novamente ou o firmware mudar. Com **Reserva de backup quando o firmware recusa o despacho** ligada (Configurar → Despacho de bateria), `charge_to` e o congelamento «só carga» continuam funcionando, pela reserva de backup."
+      "description": "O firmware {firmware} recusa o despacho da bateria e a retomada com a chave desta integração (\"operation not granted\"). O despacho da bateria, os botões de congelar e a carga ou descarga até um nível não funcionam até a Tesla permiti-los novamente; as alterações de configuração não são afetadas. Este aviso some quando um comando de bateria for aceito novamente ou o firmware mudar. Com **Reserva de backup quando o firmware recusa o despacho** ligada (Configurar → Despacho de bateria), `charge_to` e o congelamento «só carga» continuam funcionando, pela reserva de backup. Com **Comandos da bateria pela nuvem da Tesla quando o firmware os recusa** ativado, todos os comandos da bateria continuam funcionando, pela nuvem da Tesla, enquanto o Acesso de serviço remoto estiver ativado no app da Tesla."
+    },
+    "remote_service_needed": {
+      "title": "O Acesso de serviço remoto está desativado",
+      "description": "O firmware do Powerwall recusa comandos da bateria pela chave desta integração, e a nuvem da Tesla não consegue repassá-los porque o Acesso de serviço remoto está desativado. Ative-o no app da Tesla: **Configurações → Gerenciar acesso → Acesso de serviço remoto** (fica ativado por 30 dias). Isto some quando um comando passa ou o gateway o informa ativado."
     },
     "powerwall_follower_hidden": {
       "title": "Um Powerwall 3 está faltando nas leituras",

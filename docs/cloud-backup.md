@@ -58,4 +58,4 @@ Without a cloud backup, the entities that need one (Storm Watch, the off-grid re
 
 ## What never goes through the cloud
 
-Battery dispatch, `charge_to` / `discharge_to`, max backup, going off-grid and reconnecting are **local only** (signed connection). They have no cloud fallback.
+Battery dispatch, `charge_to` / `discharge_to`, max backup, going off-grid and reconnecting are **local only** (signed connection). One exception, off by default: when the firmware refuses battery dispatch from the key (Powerwall 3 firmware 27.2.0), the option **Battery commands through Tesla's cloud when the firmware refuses them** sends that command through Tesla's cloud with the same key, through your Tesla account when it's signed in, else the Fleet API ([Actions](actions.md#tesla_tedapicharge_to--tesla_tedapidischarge_to)). Max backup, going off-grid and reconnecting have no cloud fallback.

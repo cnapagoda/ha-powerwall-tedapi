@@ -332,14 +332,16 @@
               "dispatch_max_watts": "Grootste dispatch-vermogen",
               "dispatch_stale_minutes": "Zo oud mag het batterijniveau zijn",
               "dispatch_grid_charging": "Laden van het net inschakelen voor een laadbeurt",
-              "dispatch_reserve_fallback": "Back-upreserve wanneer de firmware dispatch weigert"
+              "dispatch_reserve_fallback": "Back-upreserve wanneer de firmware dispatch weigert",
+              "dispatch_cloud_relay": "Batterijopdrachten via de Tesla-cloud als de firmware ze weigert"
             },
             "data_description": {
               "dispatch_floor_reserve": "Een ontlading die zonder `min_soc` is gestart, stopt als de batterij de back-upreserve bereikt.",
               "dispatch_max_watts": "Dispatch-aanroepen boven dit vermogen worden geweigerd (hoogstens 30.000 W). Stel in wat je systeem kan leveren: één Powerwall 3 weigert meer dan 10.000 W. Verhogen is jouw verantwoordelijkheid: stel alleen in wat je bedrading, groepen, gateway en netaansluiting toelaten.",
               "dispatch_stale_minutes": "Laden of ontladen wordt alleen gestart of verlengd op een batterijniveau van hoogstens deze leeftijd (1–5 minuten, standaard 2; nooit minder dan 2½ pollintervallen). Tijdens een sturing negeert de Powerwall zijn back-upreserve, en de grenzen worden tegen dit niveau gecontroleerd: elke minuut extra laat een sturing van 10 kW ongeveer 0,17 kWh verder voorbij een grens gaan. Verhoog het alleen als een trage verbinding sturingen steeds pauzeert.",
               "dispatch_grid_charging": "Een laad-dispatch (ook `charge_to`) schakelt Laden van het net in als het uit staat, zodat er van het net geladen kan worden, en schakelt het weer uit als de dispatch eindigt, tenzij het intussen is gewijzigd. Laden van het net kan geld kosten volgens je tarief.",
-              "dispatch_reserve_fallback": "Wanneer de firmware van de Powerwall batterijopdrachten van de sleutel van deze integratie weigert (Powerwall 3-firmware 27.2.0), lopen `charge_to` en het bevriezen „alleen laden” via de back-upreserve: die wordt op het doelniveau gezet (100 % bij bevriezen) en aan het einde van de dispatch teruggezet, ook na een herstart. De batterij laadt dan alleen van het net als laden van het net aanstaat (of de optie hierboven het aanzet). `dispatch_battery_power`, `discharge_to` en het bevriezen „alleen ontladen” hebben geen tegenhanger en blijven geweigerd."
+              "dispatch_reserve_fallback": "Wanneer de firmware van de Powerwall batterijopdrachten van de sleutel van deze integratie weigert (Powerwall 3-firmware 27.2.0), lopen `charge_to` en het bevriezen „alleen laden” via de back-upreserve: die wordt op het doelniveau gezet (100 % bij bevriezen) en aan het einde van de dispatch teruggezet, ook na een herstart. De batterij laadt dan alleen van het net als laden van het net aanstaat (of de optie hierboven het aanzet). `dispatch_battery_power`, `discharge_to` en het bevriezen „alleen ontladen” hebben geen tegenhanger en blijven geweigerd.",
+              "dispatch_cloud_relay": "Als de firmware van de Powerwall batterij-dispatch of hervatten van de sleutel van deze integratie weigert (Powerwall 3 firmware 27.2.0), wordt dezelfde opdracht met die sleutel opnieuw via de Tesla-cloud verstuurd (een ongedocumenteerd relais). De gateway neemt hem aan zolang **Toegang voor service op afstand** (Remote Service Access) aanstaat in de Tesla-app (Instellingen → Toegang beheren; blijft 30 dagen aan). Opdrachten gelden dan 5 minuten en worden elke 2½ minuut vernieuwd: ongeveer 24 cloudverzoeken per uur, in rekening gebracht bij een Tesla Fleet-app, gratis via je Tesla-account. Een bevriezing volgt de metingen alleen bij die vernieuwingen."
             }
           },
           "advanced": {
@@ -461,6 +463,14 @@
       },
       "dispatch_active": {
         "name": "Dispatch actief"
+      },
+      "remote_service_access": {
+        "name": "Toegang voor service op afstand",
+        "state_attributes": {
+          "expires": {
+            "name": "Verloopt"
+          }
+        }
       },
       "alert_problem": {
         "name": "Probleem"
@@ -1160,6 +1170,15 @@
     "dispatch_fallback_failed": {
       "message": "De firmware weigert batterijopdrachten en het instellen van de back-upreserve in plaats daarvan is mislukt: {error}"
     },
+    "dispatch_cloud_remote_service": {
+      "message": "De firmware weigert batterijopdrachten van de sleutel van deze integratie en de Tesla-cloud kan ze niet doorgeven: zet Toegang voor service op afstand aan in de Tesla-app (Instellingen → Toegang beheren). De gateway antwoordde \"{reason}\"."
+    },
+    "dispatch_cloud_failed": {
+      "message": "De firmware weigert batterijopdrachten van de sleutel van deze integratie en versturen via de Tesla-cloud is mislukt: {reason}"
+    },
+    "dispatch_cloud_no_backup": {
+      "message": "De firmware weigert batterijopdrachten van de sleutel van deze integratie en er werkt geen cloudback-up om ze via de Tesla-cloud te versturen."
+    },
     "off_grid_needs_v1r": {
       "message": "Off-grid gaan heeft de ondertekende verbinding (v1r) nodig. Registreer een sleutel in de installatie van de integratie, of gebruik de Tesla-app."
     },
@@ -1633,7 +1652,11 @@
     },
     "battery_commands_not_granted": {
       "title": "Powerwall-firmware weigert batterijopdrachten",
-      "description": "Firmware {firmware} weigert batterijsturing en hervatten met de sleutel van deze integratie (\"operation not granted\"). Batterijsturing, de bevriesknoppen en laden of ontladen tot een niveau werken niet tot Tesla ze weer toestaat; instellingen wijzigen werkt gewoon. Deze melding verdwijnt zodra een batterijopdracht weer wordt geaccepteerd of de firmware verandert. Met **Back-upreserve wanneer de firmware dispatch weigert** aan (Configureren → Batterijdispatch) werken `charge_to` en het bevriezen „alleen laden” nog, via de back-upreserve."
+      "description": "Firmware {firmware} weigert batterijsturing en hervatten met de sleutel van deze integratie (\"operation not granted\"). Batterijsturing, de bevriesknoppen en laden of ontladen tot een niveau werken niet tot Tesla ze weer toestaat; instellingen wijzigen werkt gewoon. Deze melding verdwijnt zodra een batterijopdracht weer wordt geaccepteerd of de firmware verandert. Met **Back-upreserve wanneer de firmware dispatch weigert** aan (Configureren → Batterijdispatch) werken `charge_to` en het bevriezen „alleen laden” nog, via de back-upreserve. Met **Batterijopdrachten via de Tesla-cloud als de firmware ze weigert** aan blijven alle batterijopdrachten werken, via de Tesla-cloud, zolang Toegang voor service op afstand aanstaat in de Tesla-app."
+    },
+    "remote_service_needed": {
+      "title": "Toegang voor service op afstand staat uit",
+      "description": "De firmware van de Powerwall weigert batterijopdrachten van de sleutel van deze integratie, en de Tesla-cloud kan ze niet doorgeven omdat Toegang voor service op afstand uitstaat. Zet het aan in de Tesla-app: **Instellingen → Toegang beheren → Toegang voor service op afstand** (blijft 30 dagen aan). Dit verdwijnt zodra een opdracht doorkomt of de gateway meldt dat het aanstaat."
     },
     "powerwall_follower_hidden": {
       "title": "Er ontbreekt een Powerwall 3 in de metingen",
