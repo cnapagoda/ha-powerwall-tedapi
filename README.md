@@ -111,6 +111,7 @@ The full table, with the sign-in to use for each: [Which setup fits me?](https:/
 - [aiopytedapi](https://github.com/cnapagoda/aiopytedapi): the async TEDAPI and Tesla Owner API client this integration uses.
 - [Tesla-API](https://github.com/Matthew1471/Tesla-API) research by Matthew1471 into the gateway's battery dispatch fields.
 - [BJReplay](https://github.com/BJReplay) for testing on a Powerwall 2 with a Backup Gateway 1: setup, readings, settings, battery dispatch, max backup and going off-grid over the signed connection, and for the calibration alert blueprint idea.
+- [Teslemetry](https://github.com/Teslemetry) for finding that Powerwall 3 firmware 27.2.0 still takes battery dispatch through Tesla's cloud while Remote Service Access is on, and [Ed Hull](https://github.com/edhull) for bringing it to [#52](https://github.com/cnapagoda/ha-powerwall-tedapi/issues/52): the cloud path for refused battery commands follows from that.
 
 ## Contributing
 
