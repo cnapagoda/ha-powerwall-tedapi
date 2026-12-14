@@ -83,10 +83,10 @@ class CloudBackend:
     # needed (Wall Connectors, cloud readings) and at most every
     # CLOUD_LIVE_SECONDS_*.
     live: tuple[float, dict[str, Any]] | None = None
-    # The site's energy history (period -> time_series): (monotonic time,
-    # series), read only without the gateway's counters and at most every
-    # CLOUD_HISTORY_SECONDS.
-    history: tuple[float, dict[str, list[dict[str, Any]]]] | None = None
+    # The site's energy history (period -> aiopytedapi SiteHistory): (monotonic
+    # time, histories), read only without the gateway's counters and at most
+    # every CLOUD_HISTORY_SECONDS.
+    history: tuple[float, dict[str, Any]] | None = None
     # When that live status was read (UTC).
     live_at: datetime | None = None
     # That live status had no usable grid state (see CLOUD_GRID_RETRY_SECONDS).
@@ -179,7 +179,7 @@ def site_extras(info: dict[str, Any], user_settings: dict[str, Any], components:
         "backup_capable_reported": isinstance(live.get("backup_capable"), bool),
         "permission_to_operate": (pto := _permission(info, components)),
         "permission_to_operate_reported": pto is not None,
-        "site_limits": (SiteLimits.from_config({"site_info": info}).to_dict()
+        "site_limits": (SiteLimits.from_site_info(info).to_dict()
                         if any(key in info for key in (IMPORT_LIMIT_KEY, EXPORT_LIMIT_KEY)) else None),
     }
 
@@ -246,33 +246,14 @@ def wall_connectors(live: dict[str, Any]) -> dict[str, dict[str, Any]]:
     return found
 
 
-# The energy history Tesla's cloud keeps (calendar_history, kind energy): our
-# energy keys -> the Tesla fields (Wh) that add up to them. The six lifetime
-# counters and the seven flows carry the local sensors' keys, so an entry
-# without the gateway's counters (cloud only, or a signed connection without
-# the customer login) gets the same entities from the cloud. Grid services
-# and a generator are the cloud's alone.
-HISTORY_FIELDS: dict[str, tuple[str, ...]] = {
-    "grid_energy_imported": ("grid_energy_imported",),
-    "grid_energy_exported": ("grid_energy_exported_from_solar", "grid_energy_exported_from_battery",
-                             "grid_energy_exported_from_generator"),
-    "battery_energy_charged": ("battery_energy_imported_from_grid", "battery_energy_imported_from_solar",
-                               "battery_energy_imported_from_generator"),
-    "battery_energy_discharged": ("battery_energy_exported",),
-    "solar_energy_produced": ("solar_energy_exported",),
-    "home_energy_consumed": ("consumer_energy_imported_from_grid", "consumer_energy_imported_from_solar",
-                             "consumer_energy_imported_from_battery", "consumer_energy_imported_from_generator"),
-    "solar_to_home": ("consumer_energy_imported_from_solar",),
-    "solar_to_battery": ("battery_energy_imported_from_solar",),
-    "solar_to_grid": ("grid_energy_exported_from_solar",),
-    "battery_to_home": ("consumer_energy_imported_from_battery",),
-    "battery_to_grid": ("grid_energy_exported_from_battery",),
-    "grid_to_home": ("consumer_energy_imported_from_grid",),
-    "grid_to_battery": ("battery_energy_imported_from_grid",),
-    "grid_services_energy_imported": ("grid_services_energy_imported",),
-    "grid_services_energy_exported": ("grid_services_energy_exported",),
-    "generator_energy_produced": ("generator_energy_exported",),
-}
+# The energy history Tesla's cloud keeps (calendar_history, kind energy),
+# summed by aiopytedapi (SiteHistory.energy_totals, ENERGY_TOTAL_FIELDS). The
+# six lifetime counters and the seven flows carry the local sensors' keys, so
+# an entry without the gateway's counters (cloud only, or a signed connection
+# without the customer login) gets the same entities from the cloud. Grid
+# services and a generator are the cloud's alone; the generator's total is
+# renamed to the sensor's key.
+HISTORY_RENAMES = {"generator_energy_exported": "generator_energy_produced"}
 # The energy keys the cloud alone has (no gateway counter).
 CLOUD_ENERGY_EXTRAS = ("grid_services_energy_imported", "grid_services_energy_exported", "generator_energy_produced")
 # The periods read: today's totals, and the lifetime's (Tesla answers one
@@ -280,32 +261,17 @@ CLOUD_ENERGY_EXTRAS = ("grid_services_energy_imported", "grid_services_energy_ex
 HISTORY_PERIODS = ("day", "lifetime")
 
 
-def history_totals(series: Any) -> dict[str, float]:
-    """The energy keys summed over one history answer's time_series (kWh,
-    3 decimals); every key, 0.0 when no entry has its fields."""
-    totals: dict[str, float] = {}
-    entries = [e for e in series if isinstance(e, dict)] if isinstance(series, list) else []
-    for key, fields in HISTORY_FIELDS.items():
-        total = 0.0
-        for entry in entries:
-            for field in fields:
-                value = entry.get(field)
-                if _number(value):
-                    total += float(value)
-        totals[key] = round(total / 1000, 3)
-    return totals
+def history_totals(history: Any) -> dict[str, float]:
+    """The energy keys of one history answer (kWh, 3 decimals); every key,
+    0.0 without an energy history or when no entry has its fields."""
+    totals = (history.energy_totals() if isinstance(history, tesla.SiteHistory) and history.kind == "energy"
+              else {})
+    return {HISTORY_RENAMES.get(key, key): round(totals.get(key, 0.0), 3) for key in tesla.ENERGY_TOTAL_FIELDS}
 
 
-def history_day(series: Any) -> date | None:
-    """The day a day history is for: the date of its first entry's timestamp."""
-    entries = [e for e in series if isinstance(e, dict)] if isinstance(series, list) else []
-    stamp = entries[0].get("timestamp") if entries else None
-    if not isinstance(stamp, str):
-        return None
-    try:
-        return datetime.fromisoformat(stamp.replace("Z", "+00:00")).date()
-    except ValueError:
-        return None
+def history_day(history: Any) -> date | None:
+    """The day a day history is for (its first entry's), None without one."""
+    return history.day if isinstance(history, tesla.SiteHistory) else None
 
 
 # The six lifetime counters the gateway has too, and the seven flows.
@@ -552,10 +518,10 @@ class OwnerBackup:
         tariff = self._run(self._site.get_tariff(force=True))
         return tariff if isinstance(tariff, dict) and tariff else None
 
-    def get_energy_history(self, period: str) -> list[dict[str, Any]]:
-        """Tesla's energy history for one period (its time_series entries, Wh)."""
-        history = self._run(self._site.get_history("energy", period, force=True))
-        return [dict(entry) for entry in history.series if isinstance(entry, dict)]
+    def get_energy_history(self, period: str) -> tesla.SiteHistory:
+        """Tesla's energy history for one period (read fresh: the coordinator
+        keeps its own cache)."""
+        return self._run(self._site.get_history("energy", period, force=True))
 
     def relay_api(self) -> tuple[Any, int]:
         """The Owner API client and the site, for the cloud relay."""

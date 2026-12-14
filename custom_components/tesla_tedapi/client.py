@@ -12,7 +12,7 @@ import functools
 import threading
 from typing import Any
 
-from aiopytedapi import KeyNotAuthorizedError, Powerwall, TedapiClient
+from aiopytedapi import KeyNotAuthorizedError, Powerwall
 from aiopytedapi.cloud import CloudRelayTransport
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
@@ -145,14 +145,9 @@ def relay_powerwall(api: Any, site_id: int, key: Any, *, din: str, cache_seconds
     """aiopytedapi's Powerwall over Tesla's cloud relay: the signed
     connection's requests go to Tesla (device_command), which passes them to
     the gateway. Read-only (the relay refuses commands), no customer login
-    (no classic API, so no energy counters), the gateway's DIN given. Built
-    the way Powerwall.replay() builds one, as the library has no public
-    constructor from a transport yet."""
-    pw = Powerwall.__new__(Powerwall)
-    pw._setup("cloud", cache_seconds, False)  # noqa: SLF001
-    pw.tedapi_mode = MODE_V1R
-    pw.client = TedapiClient(CloudRelayTransport(api, site_id, key), din=din)
-    return pw
+    (no classic API, so no energy counters), the gateway's DIN given."""
+    return Powerwall.from_transport(CloudRelayTransport(api, site_id, key), din=din, cache_seconds=cache_seconds,
+                                    tedapi_mode=MODE_V1R)
 
 
 class RelayPowerwall(LocalPowerwall):

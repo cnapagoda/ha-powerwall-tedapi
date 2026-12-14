@@ -247,14 +247,22 @@ async def test_energy_keeps_the_last_totals_while_the_cloud_has_none(hass: HomeA
 
 
 def test_history_totals_and_day() -> None:
-    from custom_components.tesla_tedapi.cloud import energy_history, history_day
+    from aiopytedapi.cloud import SiteHistory
 
-    assert history_day([]) is None and history_day("x") is None
-    assert history_day([{"timestamp": 5}]) is None and history_day([{"timestamp": "not a date"}]) is None
-    assert history_day([{"timestamp": "2026-12-14T00:00:00Z"}]).isoformat() == "2026-12-14"
-    totals = energy_history({"lifetime": [YEAR, "junk", {"grid_energy_imported": "x", "solar_energy_exported": True}],
+    from custom_components.tesla_tedapi.cloud import energy_history, history_day, history_totals
+
+    def history(kind, *entries):
+        return SiteHistory(kind, "day", "UTC", tuple(entries), {"time_series": list(entries)})
+
+    assert history_day(None) is None and history_day(history("energy")) is None
+    assert history_day(history("energy", {"timestamp": "2026-12-14T00:00:00Z"})).isoformat() == "2026-12-14"
+    assert history_totals(None)["grid_energy_imported"] == 0.0
+    assert history_totals(history("power", YEAR))["grid_energy_imported"] == 0.0  # not an energy history
+    totals = energy_history({"lifetime": history("energy", YEAR, {"grid_energy_imported": "x",
+                                                                  "generator_energy_exported": 1234.4}),
                              "day": None})
     assert totals["energy"]["grid_energy_imported"] == 2000.0 and totals["energy"]["solar_energy_produced"] == 5000.0
+    assert totals["energy"]["generator_energy_produced"] == 1.234  # the cloud's name, the sensor's key, 3 decimals
     assert totals["energy_today"]["grid_energy_imported"] == 0.0 and totals["energy_day"] is None
     assert totals["flows"]["battery_to_grid"] == 500.0
 
@@ -407,6 +415,25 @@ async def test_cloud_relay_reads_the_gateway_through_tesla(hass: HomeAssistant, 
     assert health.attributes["checks"] == {"gateway_reachable": True, "cloud_backup": True}
     diagnostics = await async_get_config_entry_diagnostics(hass, entry)
     assert diagnostics["cloud_relay"] is True and diagnostics["connection_path"] == "relay"
+
+
+def test_relay_powerwall_is_the_library_facade_over_the_relay() -> None:
+    """The real constructor (the fixture patches it and the library's
+    Powerwall, so client.py is loaded afresh): aiopytedapi's
+    Powerwall.from_transport over its cloud relay, read-only, our DIN."""
+    import importlib.util
+
+    from aiopytedapi import Powerwall, RsaKey
+    from aiopytedapi.cloud import CloudRelayTransport
+
+    from custom_components.tesla_tedapi import client as patched
+
+    spec = importlib.util.spec_from_file_location("custom_components.tesla_tedapi.client_unpatched", patched.__file__)
+    client = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(client)
+    pw = client.relay_powerwall(object(), 42, RsaKey.generate(2048), din=DIN, cache_seconds=7)
+    assert isinstance(pw, Powerwall) and pw.tedapi_mode == "v1r"
+    assert isinstance(pw.client.transport, CloudRelayTransport) and pw.client.transport.host == "cloud"
 
 
 async def test_cloud_relay_falls_back_to_the_cloud(hass: HomeAssistant, fake_powerwall) -> None:

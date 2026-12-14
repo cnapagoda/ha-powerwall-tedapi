@@ -21,7 +21,7 @@ from typing import Any
 from urllib.parse import urlencode
 
 import aiohttp
-from aiopytedapi.cloud import check_key_state
+from aiopytedapi.cloud import SiteHistory, check_key_state
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
@@ -199,15 +199,16 @@ class FleetApi:
         live = resp.get("response") if isinstance(resp, dict) else None
         return live if isinstance(live, dict) else {}
 
-    async def energy_history(self, site_id: int, period: str, time_zone: str) -> list[dict[str, Any]]:
+    async def energy_history(self, site_id: int, period: str, time_zone: str) -> SiteHistory:
         """The site's energy history for one period (calendar_history, kind
-        energy): its time_series entries, Wh. The period is around now, in
-        the site's time zone."""
+        energy) as aiopytedapi's SiteHistory, its time_series entries in Wh.
+        The period is around now, in the site's time zone."""
         query = urlencode({"kind": "energy", "period": period, "time_zone": time_zone})
         resp = await self.request("GET", f"api/1/energy_sites/{site_id}/calendar_history?{query}")
         answer = resp.get("response") if isinstance(resp, dict) else None
         series = answer.get("time_series") if isinstance(answer, dict) else None
-        return [entry for entry in series if isinstance(entry, dict)] if isinstance(series, list) else []
+        entries = tuple(entry for entry in series if isinstance(entry, dict)) if isinstance(series, list) else ()
+        return SiteHistory("energy", period, time_zone, entries, answer if isinstance(answer, dict) else {})
 
     async def post(self, site_id: int, endpoint: str, body: dict[str, Any]) -> Any:
         return await self.request("POST", f"api/1/energy_sites/{site_id}/{endpoint}", body)
@@ -406,9 +407,9 @@ class FleetBackup:
         tariff = info.get("tariff_content") or info.get("tariff_content_v2")
         return tariff if isinstance(tariff, dict) and tariff else None
 
-    def get_energy_history(self, period: str) -> list[dict[str, Any]]:
-        """Tesla's energy history for one period (its time_series entries,
-        Wh), in the site's own time zone (site_info), else UTC."""
+    def get_energy_history(self, period: str) -> SiteHistory:
+        """Tesla's energy history for one period, in the site's own time
+        zone (site_info), else UTC."""
         zone = self._site_info().get("installation_time_zone")
         zone = zone if isinstance(zone, str) and zone else "UTC"
         return self._run(lambda api: api.energy_history(self._site_id, period, zone))

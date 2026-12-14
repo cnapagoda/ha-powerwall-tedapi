@@ -1208,8 +1208,7 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             # Experimental: a site_info flag the gateway keeps only while it is on.
             "solar_curtailment": bool(site_info.get(SOLAR_CURTAILMENT_KEY)) if site_info is not None else None,
             # Import and export limits, from the same config read.
-            "site_limits": SiteLimits.from_config({"site_info": site_info}).to_dict() if site_info is not None
-            else None,
+            "site_limits": SiteLimits.from_site_info(site_info).to_dict() if site_info is not None else None,
         }
 
     @staticmethod
@@ -2546,7 +2545,7 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 except Exception as err:  # noqa: BLE001
                     _LOGGER.debug("%s energy history read failed: %s", backend.label, err)
                 backend.history = (now, series)
-            if any(series.get(period) for period in HISTORY_PERIODS):
+            if any(getattr(series.get(period), "series", None) for period in HISTORY_PERIODS):
                 return {**series, "backend": backend.name, "read_at": dt_util.utcnow().isoformat()}
         return None
 
