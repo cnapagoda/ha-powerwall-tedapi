@@ -294,7 +294,7 @@ class MqttBridge:
             return
         payload = {**event_payload(dict(event.data)), "schema": SCHEMA, "ts": dt_util.utcnow().isoformat()}
         self.hass.async_create_task(
-            self._async_send(f"event/{EVENTS[event.event_type]}", _json(payload), retain=False), eager_start=True)
+            self._async_send(f"event/{EVENTS[str(event.event_type)]}", _json(payload), retain=False), eager_start=True)
 
     # ---- commands ----
 

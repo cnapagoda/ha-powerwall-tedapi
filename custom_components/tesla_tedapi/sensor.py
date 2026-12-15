@@ -4,6 +4,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
+import functools
 import logging
 from typing import Any
 
@@ -58,6 +59,12 @@ class TedapiSensorEntityDescription(SensorEntityDescription):
     attrs_fn: Callable[[dict[str, Any]], dict[str, Any] | None] | None = None
     last_reset_fn: Callable[[dict[str, Any]], datetime | None] | None = None
     always_available: bool = False
+
+
+def _bind[T](fn: Callable[..., T], **bound: Any) -> Callable[[dict[str, Any]], T]:
+    """fn with a loop's values bound to its keyword arguments: the default
+    argument trick for lambdas made in a loop, in a form mypy can check."""
+    return functools.partial(fn, **bound)
 
 
 def _outages(d: dict[str, Any]) -> dict[str, Any]:
@@ -151,7 +158,7 @@ def _power(key: str) -> TedapiSensorEntityDescription:
         native_unit_of_measurement=UnitOfPower.WATT,
         device_class=SensorDeviceClass.POWER,
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda d, k=key: d.get(k),
+        value_fn=_bind(lambda d, k: d.get(k), k=key),
     )
 
 
@@ -164,7 +171,7 @@ def _split_power(key: str, source: str, sign: int) -> TedapiSensorEntityDescript
         native_unit_of_measurement=UnitOfPower.WATT,
         device_class=SensorDeviceClass.POWER,
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda d, s=source: round(max(sign * d[s], 0.0), 1) if d.get(s) is not None else None,
+        value_fn=_bind(lambda d, s: round(max(sign * d[s], 0.0), 1) if d.get(s) is not None else None, s=source),
     )
 
 
@@ -176,7 +183,7 @@ def _energy(key: str) -> TedapiSensorEntityDescription:
         device_class=SensorDeviceClass.ENERGY,
         state_class=SensorStateClass.TOTAL_INCREASING,
         suggested_display_precision=1,
-        value_fn=lambda d, k=key: (d.get("energy") or {}).get(k),
+        value_fn=_bind(lambda d, k: (d.get("energy") or {}).get(k), k=key),
     )
 
 
@@ -196,7 +203,7 @@ def _energy_today(key: str) -> TedapiSensorEntityDescription:
         suggested_display_precision=2,
         # The Energy dashboard gives the same daily totals.
         entity_registry_enabled_default=False,
-        value_fn=lambda d, k=key: (d.get("energy_today") or {}).get(k),
+        value_fn=_bind(lambda d, k: (d.get("energy_today") or {}).get(k), k=key),
         last_reset_fn=_today_start,
     )
 
@@ -211,7 +218,7 @@ def _flow(name: str) -> TedapiSensorEntityDescription:
         device_class=SensorDeviceClass.ENERGY,
         state_class=SensorStateClass.TOTAL_INCREASING,
         suggested_display_precision=2,
-        value_fn=lambda d, n=name: (d.get("flows") or {}).get(n),
+        value_fn=_bind(lambda d, n: (d.get("flows") or {}).get(n), n=name),
     )
 
 
@@ -346,7 +353,7 @@ SENSORS: tuple[TedapiSensorEntityDescription, ...] = (
         device_class=SensorDeviceClass.ENERGY,
         state_class=SensorStateClass.TOTAL_INCREASING,
         suggested_display_precision=1,
-        value_fn=lambda d, k=key: (d.get("battery_net") or {}).get(k),
+        value_fn=_bind(lambda d, k: (d.get("battery_net") or {}).get(k), k=key),
     ) for key in ("battery_energy_charged", "battery_energy_discharged")),
     _energy("solar_energy_produced"),
     _energy("home_energy_consumed"),
@@ -602,8 +609,8 @@ async def _async_remove_unused_inputs(hass: HomeAssistant, entry: TedapiConfigEn
     if not names:
         return
     try:
-        from homeassistant.components.recorder import get_instance  # noqa: PLC0415
         from homeassistant.components.recorder.statistics import statistics_during_period  # noqa: PLC0415
+        from homeassistant.helpers.recorder import get_instance  # noqa: PLC0415
 
         stats = await get_instance(hass).async_add_executor_job(
             statistics_during_period, hass, datetime(2000, 1, 1, tzinfo=UTC), None,
@@ -613,7 +620,7 @@ async def _async_remove_unused_inputs(hass: HomeAssistant, entry: TedapiConfigEn
         return
     for name, entity_id in names.items():
         rows = stats.get(entity_id) or []
-        peaks = [row.get("max") for row in rows if isinstance(row.get("max"), (int, float))]
+        peaks = [peak for row in rows if isinstance(peak := row.get("max"), (int, float))]
         if not peaks or max(peaks) >= IN_USE_WATTS:
             continue
         _LOGGER.info("Solar input %s never produced (at most %s W): removing its sensors", name, max(peaks))
@@ -633,8 +640,8 @@ def _string_sensors(name: str) -> list[TedapiSensorEntityDescription]:
             native_unit_of_measurement=UnitOfPower.WATT,
             device_class=SensorDeviceClass.POWER,
             state_class=SensorStateClass.MEASUREMENT,
-            value_fn=lambda d, n=name: _string(d, n).get("power"),
-            attrs_fn=lambda d, n=name: {"state": _string(d, n).get("state")},
+            value_fn=_bind(lambda d, n: _string(d, n).get("power"), n=name),
+            attrs_fn=_bind(lambda d, n: {"state": _string(d, n).get("state")}, n=name),
         ),
         TedapiSensorEntityDescription(
             key=f"string_{name}_voltage",
@@ -644,7 +651,7 @@ def _string_sensors(name: str) -> list[TedapiSensorEntityDescription]:
             device_class=SensorDeviceClass.VOLTAGE,
             state_class=SensorStateClass.MEASUREMENT,
             entity_registry_enabled_default=False,
-            value_fn=lambda d, n=name: _string(d, n).get("voltage"),
+            value_fn=_bind(lambda d, n: _string(d, n).get("voltage"), n=name),
         ),
         TedapiSensorEntityDescription(
             key=f"string_{name}_current",
@@ -654,7 +661,7 @@ def _string_sensors(name: str) -> list[TedapiSensorEntityDescription]:
             device_class=SensorDeviceClass.CURRENT,
             state_class=SensorStateClass.MEASUREMENT,
             entity_registry_enabled_default=False,
-            value_fn=lambda d, n=name: _string(d, n).get("current"),
+            value_fn=_bind(lambda d, n: _string(d, n).get("current"), n=name),
         ),
     ]
 
@@ -799,7 +806,7 @@ def _phase_voltage_sensor(side: str, phase: str) -> TedapiSensorEntityDescriptio
         suggested_display_precision=1,
         entity_category=EntityCategory.DIAGNOSTIC,
         entity_registry_enabled_default=side == "grid",
-        value_fn=lambda d, s=side, p=phase: (_phases(d).get(f"{s}_voltage") or {}).get(p),
+        value_fn=_bind(lambda d, s, p: (_phases(d).get(f"{s}_voltage") or {}).get(p), s=side, p=phase),
     )
 
 
@@ -825,7 +832,7 @@ def _ct_sensors(meter: str, ct: str) -> list[TedapiSensorEntityDescription]:
             state_class=SensorStateClass.MEASUREMENT,
             entity_category=EntityCategory.DIAGNOSTIC,
             entity_registry_enabled_default=False,
-            value_fn=lambda d, m=meter, c=ct: _ct(d, m, c).get("power"),
+            value_fn=_bind(lambda d, m, c: _ct(d, m, c).get("power"), m=meter, c=ct),
         ),
         TedapiSensorEntityDescription(
             key=_ct_key(meter, ct, "current"),
@@ -836,7 +843,7 @@ def _ct_sensors(meter: str, ct: str) -> list[TedapiSensorEntityDescription]:
             state_class=SensorStateClass.MEASUREMENT,
             entity_category=EntityCategory.DIAGNOSTIC,
             entity_registry_enabled_default=False,
-            value_fn=lambda d, m=meter, c=ct: _ct(d, m, c).get("current"),
+            value_fn=_bind(lambda d, m, c: _ct(d, m, c).get("current"), m=meter, c=ct),
         ),
         TedapiSensorEntityDescription(
             key=_ct_key(meter, ct, "reactive_power"),
@@ -847,7 +854,7 @@ def _ct_sensors(meter: str, ct: str) -> list[TedapiSensorEntityDescription]:
             state_class=SensorStateClass.MEASUREMENT,
             entity_category=EntityCategory.DIAGNOSTIC,
             entity_registry_enabled_default=False,
-            value_fn=lambda d, m=meter, c=ct: _ct(d, m, c).get("reactive_power"),
+            value_fn=_bind(lambda d, m, c: _ct(d, m, c).get("reactive_power"), m=meter, c=ct),
         ),
     ]
 
@@ -867,8 +874,8 @@ def _fan_sensor(name: str) -> TedapiSensorEntityDescription:
         state_class=SensorStateClass.MEASUREMENT,
         entity_category=EntityCategory.DIAGNOSTIC,
         suggested_display_precision=0,
-        value_fn=lambda d, n=name: _fan(d, n).get("rpm"),
-        attrs_fn=lambda d, n=name: {k: v for k, v in _fan(d, n).items() if k != "rpm"},
+        value_fn=_bind(lambda d, n: _fan(d, n).get("rpm"), n=name),
+        attrs_fn=_bind(lambda d, n: {k: v for k, v in _fan(d, n).items() if k != "rpm"}, n=name),
     )
 
 
@@ -888,7 +895,7 @@ def _inverter_temp_sensors(inverter: str) -> list[TedapiSensorEntityDescription]
             device_class=SensorDeviceClass.TEMPERATURE,
             state_class=SensorStateClass.MEASUREMENT,
             entity_category=EntityCategory.DIAGNOSTIC,
-            value_fn=lambda d, i=inverter, k=kind: _inverter_temp(d, i).get(k),
+            value_fn=_bind(lambda d, i, k: _inverter_temp(d, i).get(k), i=inverter, k=kind),
         )
         for kind in ("ambient", "heatsink")
     ]
@@ -908,7 +915,7 @@ def _pack_attrs(d: dict[str, Any], serial: str) -> dict[str, Any]:
     return attrs
 
 
-READ_STATES = {True: "read", False: "not_read"}
+READ_STATES: dict[Any, str] = {True: "read", False: "not_read"}
 
 
 def _follower_sensor(serial: str, name: str) -> TedapiSensorEntityDescription:
@@ -940,7 +947,7 @@ def _pack_wear_sensors(serial: str, name: str) -> list[TedapiSensorEntityDescrip
             device_class=SensorDeviceClass.ENERGY,
             state_class=SensorStateClass.TOTAL_INCREASING,
             entity_category=EntityCategory.DIAGNOSTIC,
-            value_fn=lambda d, sn=serial: _pack(d, sn).get("discharged_kwh"),
+            value_fn=_bind(lambda d, sn: _pack(d, sn).get("discharged_kwh"), sn=serial),
         ),
         TedapiSensorEntityDescription(
             key=f"pack_{serial}_cycles",
@@ -950,11 +957,11 @@ def _pack_wear_sensors(serial: str, name: str) -> list[TedapiSensorEntityDescrip
             suggested_display_precision=0,
             entity_category=EntityCategory.DIAGNOSTIC,
             # Equivalent full cycles: lifetime discharge over the usable 13.5 kWh.
-            value_fn=lambda d, sn=serial: _cycles(_pack(d, sn).get("discharged_kwh")),
-            attrs_fn=lambda d, sn=serial: {
+            value_fn=_bind(lambda d, sn: _cycles(_pack(d, sn).get("discharged_kwh")), sn=serial),
+            attrs_fn=_bind(lambda d, sn: {
                 "bms_full_cycles": _pack(d, sn).get("bms_cycles"),
                 "over_discharges": _pack(d, sn).get("over_discharges"),
-            },
+            }, sn=serial),
         ),
     ]
 
@@ -972,11 +979,11 @@ def _pack_sensors(serial: str, name: str) -> list[TedapiSensorEntityDescription]
             native_unit_of_measurement=PERCENTAGE,
             state_class=SensorStateClass.MEASUREMENT,
             entity_category=EntityCategory.DIAGNOSTIC,
-            value_fn=lambda d, sn=serial: _pct(_pack(d, sn).get("full_kwh"), NOMINAL_PACK_KWH),
-            attrs_fn=lambda d, sn=serial: {
+            value_fn=_bind(lambda d, sn: _pct(_pack(d, sn).get("full_kwh"), NOMINAL_PACK_KWH), sn=serial),
+            attrs_fn=_bind(lambda d, sn: {
                 "nominal_kwh": NOMINAL_PACK_KWH,
                 "warranty_kwh": round(NOMINAL_PACK_KWH * WARRANTY_SHARE, 2),
-            },
+            }, sn=serial),
         ),
         TedapiSensorEntityDescription(
             key=f"pack_{serial}_capacity",
@@ -986,8 +993,8 @@ def _pack_sensors(serial: str, name: str) -> list[TedapiSensorEntityDescription]
             device_class=SensorDeviceClass.ENERGY_STORAGE,
             state_class=SensorStateClass.MEASUREMENT,
             entity_category=EntityCategory.DIAGNOSTIC,
-            value_fn=lambda d, sn=serial: _pack(d, sn).get("full_kwh"),
-            attrs_fn=lambda d, sn=serial: _pack_attrs(d, sn),
+            value_fn=_bind(lambda d, sn: _pack(d, sn).get("full_kwh"), sn=serial),
+            attrs_fn=_bind(_pack_attrs, serial=serial),
         ),
         TedapiSensorEntityDescription(
             key=f"pack_{serial}_temperature",
@@ -998,12 +1005,12 @@ def _pack_sensors(serial: str, name: str) -> list[TedapiSensorEntityDescription]
             state_class=SensorStateClass.MEASUREMENT,
             entity_category=EntityCategory.DIAGNOSTIC,
             # Hottest cell reading; min and shunt in the attributes.
-            value_fn=lambda d, sn=serial: _pack(d, sn).get("temp_max"),
-            attrs_fn=lambda d, sn=serial: {
+            value_fn=_bind(lambda d, sn: _pack(d, sn).get("temp_max"), sn=serial),
+            attrs_fn=_bind(lambda d, sn: {
                 "temp_min": _pack(d, sn).get("temp_min"),
                 "shunt_temp": _pack(d, sn).get("shunt_temp"),
                 "serial": sn,
-            },
+            }, sn=serial),
         ),
     ]
 
@@ -1017,7 +1024,7 @@ def _pack_heatsink_sensor(serial: str, name: str) -> TedapiSensorEntityDescripti
         device_class=SensorDeviceClass.TEMPERATURE,
         state_class=SensorStateClass.MEASUREMENT,
         entity_category=EntityCategory.DIAGNOSTIC,
-        value_fn=lambda d, sn=serial: _pack(d, sn).get("inverter_heatsink_temp"),
+        value_fn=_bind(lambda d, sn: _pack(d, sn).get("inverter_heatsink_temp"), sn=serial),
     )
 
 
@@ -1047,7 +1054,7 @@ def _pack_electrical_sensors(serial: str, name: str) -> list[TedapiSensorEntityD
             native_unit_of_measurement=unit,
             state_class=SensorStateClass.MEASUREMENT if unit else None,
             entity_category=EntityCategory.DIAGNOSTIC,
-            value_fn=lambda d, sn=serial, f=field: _pack(d, sn).get(f),
+            value_fn=_bind(lambda d, sn, f: _pack(d, sn).get(f), sn=serial, f=field),
         )
         for field, (device_class, unit) in fields.items()
     ]
@@ -1504,7 +1511,8 @@ class TariffPriceSensor(TedapiEntity, SensorEntity):
 
     @property
     def native_value(self) -> float | None:
-        return self._now[f"{self._side}_rate"]
+        rate: float | None = self._now[f"{self._side}_rate"]
+        return rate
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:

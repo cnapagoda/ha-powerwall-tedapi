@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Coroutine, Mapping
 import json
 import re
 import threading
@@ -348,7 +348,7 @@ class FleetBackup:
         self._scopes: set[str] | None = None
         self._scopes_read = False
 
-    def _run(self, call: Callable[[FleetApi], Awaitable[Any]]) -> Any:
+    def _run[T](self, call: Callable[[FleetApi], Coroutine[Any, Any, T]]) -> T:
         """Run a request on the event loop and wait for it, from a worker
         thread only: waiting on the loop's own thread would freeze it."""
         if threading.get_ident() == self._hass.loop_thread_id:

@@ -6,13 +6,13 @@ the settings working. A failure while Tesla's server can't be reached (the
 internet connection is down) is not counted: it says nothing about the sign-in."""
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 import logging
 import os
 import time
-from typing import Any
+from typing import Any, TypeGuard
 
 import aiohttp
 from aiopytedapi import SiteLimits, cloud as tesla
@@ -213,8 +213,9 @@ def _permission(info: dict[str, Any], components: dict[str, Any]) -> bool | None
     to export). Tesla has reported it under a few names; None when absent."""
     for key in ("permission_to_export", "permission_to_operate", "pto"):
         for source in (info, components):
-            if isinstance(source.get(key), bool):
-                return source[key]
+            value = source.get(key)
+            if isinstance(value, bool):
+                return value
     return None
 
 
@@ -243,7 +244,7 @@ def _dicts(value: Any) -> list[dict[str, Any]]:
     return [item for item in value if isinstance(item, dict)] if isinstance(value, list) else []
 
 
-def _number(value: Any) -> bool:
+def _number(value: Any) -> TypeGuard[float]:
     return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
@@ -484,9 +485,10 @@ class OwnerBackup:
         self._site: Any = None
         self._renew_after = 0.0
 
-    def _run(self, coro: Any) -> Any:
+    def _run[T](self, coro: Awaitable[T]) -> T:
         try:
-            return wait_for(self._hass, coro, RUN_TIMEOUT)
+            result: T = wait_for(self._hass, coro, RUN_TIMEOUT)
+            return result
         except TimeoutError as err:
             raise tesla.CloudConnectionError("the Owner API did not answer in time") from err
 
@@ -585,7 +587,8 @@ class OwnerBackup:
     def get_energy_history(self, period: str) -> tesla.SiteHistory:
         """Tesla's energy history for one period (read fresh: the coordinator
         keeps its own cache)."""
-        return self._run(self._site.get_history("energy", period, force=True))
+        history: tesla.SiteHistory = self._run(self._site.get_history("energy", period, force=True))
+        return history
 
     def get_backup_time(self) -> float | None:
         """Tesla's own backup time estimate, in hours (the library has no

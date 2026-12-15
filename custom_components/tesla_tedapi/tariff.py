@@ -38,7 +38,8 @@ def _rates(charges: Any) -> dict[str, dict[str, float]]:
     for season, value in charges.items():
         if not isinstance(value, dict):
             continue
-        periods = value.get("rates") if isinstance(value.get("rates"), dict) else value
+        rates = value.get("rates")
+        periods: dict[Any, Any] = rates if isinstance(rates, dict) else value
         out[season] = {p: float(r) for p, r in periods.items()
                        if isinstance(r, (int, float)) and not isinstance(r, bool)}
     return out
@@ -69,7 +70,8 @@ def normalize(tariff: Any) -> dict[str, Any] | None:
     (then the buy side's are used)."""
     if not isinstance(tariff, dict) or not tariff:
         return None
-    sell = tariff.get("sell_tariff") if isinstance(tariff.get("sell_tariff"), dict) else {}
+    sell_tariff = tariff.get("sell_tariff")
+    sell: dict[str, Any] = sell_tariff if isinstance(sell_tariff, dict) else {}
     return {
         "name": tariff.get("name") or tariff.get("code"),
         "utility": tariff.get("utility"),
@@ -355,7 +357,7 @@ MAX_SCHEDULE_DAYS = 100
 def _period_rate(table: dict[str, dict[str, float]], season: str | None, period: str | None) -> float | None:
     """The rate current() gives for a season and period."""
     for s_key in (season, "ALL"):
-        rates = table.get(s_key) or {}
+        rates = (table.get(s_key) if s_key is not None else None) or {}
         for p_key in (period, "ALL"):
             if p_key in rates:
                 return rates[p_key]
@@ -408,7 +410,7 @@ def schedule(norm: dict[str, Any] | None, start: datetime, end: datetime) -> lis
     while day <= last:
         midnight = datetime(day.year, day.month, day.day, tzinfo=tz)
         for first, after, season, period, sell_season, sell_period in _day_segments(norm, day):
-            item = {
+            item: dict[str, Any] = {
                 "start": midnight + timedelta(minutes=first),
                 "end": midnight + timedelta(minutes=after),
                 "season": season,

@@ -121,7 +121,8 @@ class LocalPowerwall:
     @property
     def tedapi_mode(self) -> str:
         """"v1r" (signed) or "full" (the gateway Wi-Fi password, read-only)."""
-        return self._pw.tedapi_mode
+        mode: str = self._pw.tedapi_mode
+        return mode
 
     @property
     def lan_failed(self) -> bool:

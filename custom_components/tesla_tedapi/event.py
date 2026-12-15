@@ -1,6 +1,8 @@
 """Alert events: one event each time the Powerwall raises or clears an alert."""
 from __future__ import annotations
 
+from typing import Any
+
 from homeassistant.components.event import EventEntity
 from homeassistant.core import HomeAssistant, callback
 
@@ -36,7 +38,7 @@ class AlertEvent(TedapiEntity, EventEntity):
         # The changes already fired: the coordinator also updates its
         # entities without a new reading (an option, a command's result),
         # and those must not fire the last reading's changes again.
-        self._fired: list | None = None
+        self._fired: list[Any] | None = None
 
     @property
     def _include_status(self) -> bool:

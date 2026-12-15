@@ -549,7 +549,7 @@ class TeslaLoginMixin:
                     self._login = tesla_cloud.start_login()
             else:
                 if not self._sites:
-                    return self.async_abort(reason="no_sites")  # type: ignore[attr-defined]
+                    return self.async_abort(reason="no_sites")  # type: ignore[attr-defined,no-any-return]
                 await self.hass.async_add_executor_job(
                     tesla_cloud.save_token, self._token, self._folder, self._email)
                 matching = [s for s in self._sites if self._din and s.din == self._din]
@@ -563,7 +563,7 @@ class TeslaLoginMixin:
 
     def _login_form(self, errors: dict[str, str]) -> ConfigFlowResult:
         assert self._login
-        return self.async_show_form(  # type: ignore[attr-defined]
+        return self.async_show_form(  # type: ignore[attr-defined,no-any-return]
             step_id="login",
             data_schema=vol.Schema({vol.Required(CONF_CALLBACK): str}),
             description_placeholders={"url": self._login.url},
@@ -575,14 +575,14 @@ class TeslaLoginMixin:
             site = next(s for s in self._sites if str(s.site_id) == user_input[CONF_SITE])
             return await self._async_site_chosen(site)
         options = [SelectOptionDict(value=str(s.site_id), label=f"{s.name} ({s.din})") for s in self._sites]
-        return self.async_show_form(  # type: ignore[attr-defined]
+        return self.async_show_form(  # type: ignore[attr-defined,no-any-return]
             step_id="site",
             data_schema=vol.Schema({vol.Required(CONF_SITE): SelectSelector(SelectSelectorConfig(options=options))}),
         )
 
     async def _async_site_chosen(self, site: tesla_cloud.EnergySite) -> ConfigFlowResult:
         if self._din and site.din and site.din != self._din:
-            return self.async_abort(reason="wrong_powerwall")  # type: ignore[attr-defined]
+            return self.async_abort(reason="wrong_powerwall")  # type: ignore[attr-defined,no-any-return]
         # Kept for entries made before 2.2; new entries pass the site id directly.
         await self.hass.async_add_executor_job(tesla_cloud.save_site, self._folder, site.site_id)
         return await self._async_logged_in(site)
@@ -628,7 +628,7 @@ class TedapiConfigFlow(TeslaLoginMixin, config_entry_oauth2_flow.AbstractOAuth2F
         self._fleet_cancel = False
         self._made_key: str | None = None
         self._key_state: int | None = None
-        self._verify_task: asyncio.Task | None = None
+        self._verify_task: asyncio.Task[Any] | None = None
         self._din: str | None = None
         self._found: list[dict[str, str]] = []
         self._data: dict[str, Any] = {}
@@ -1455,7 +1455,7 @@ class TedapiConfigFlow(TeslaLoginMixin, config_entry_oauth2_flow.AbstractOAuth2F
                     )
             current.update(user_input)
 
-        schema = vol.Schema({
+        fields: dict[Any, Any] = {
             vol.Required(CONF_HOST, default=current.get(CONF_HOST, DEFAULT_HOST_WIFI)): str,
             vol.Required(CONF_GW_PWD, default=current.get(CONF_GW_PWD, "") or ""): PASSWORD,
             # Suggested, not defaults: clearing either field must stick.
@@ -1468,8 +1468,8 @@ class TedapiConfigFlow(TeslaLoginMixin, config_entry_oauth2_flow.AbstractOAuth2F
             vol.Optional(CONF_NO_CUSTOMER_LOGIN, default=bool(current.get(
                 CONF_NO_CUSTOMER_LOGIN, not current.get(CONF_CUSTOMER_LOGIN, True)))): bool,
             **({vol.Optional(CONF_CLOUD_ONLY, default=False): bool} if can_cloud else {}),
-        })
-        return self.async_show_form(step_id="reconfigure", data_schema=schema, errors=errors)
+        }
+        return self.async_show_form(step_id="reconfigure", data_schema=vol.Schema(fields), errors=errors)
 
 
 class TedapiOptionsFlow(TeslaLoginMixin, OptionsFlow):
@@ -1643,7 +1643,7 @@ class TedapiOptionsFlow(TeslaLoginMixin, OptionsFlow):
                 if secret:
                     options[CONF_MQTT_SECRET] = secret
                 return self.async_create_entry(data=options)
-        base = opts.get(CONF_MQTT_BASE_TOPIC)
+        base = opts.get(CONF_MQTT_BASE_TOPIC) or ""
         if not base:
             base, n = DEFAULT_MQTT_BASE_TOPIC, 1
             while base in others:

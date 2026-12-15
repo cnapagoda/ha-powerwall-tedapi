@@ -11,13 +11,16 @@ against 0).
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import entity_registry as er
 
 from .const import DOMAIN
+
+if TYPE_CHECKING:
+    from homeassistant.components.recorder.models import StatisticMetaData
 
 # Our battery energy sensors (keys), each filled from a source the user picks.
 KEYS = ("battery_energy_charged", "battery_energy_discharged")
@@ -73,7 +76,9 @@ def plan(hass: HomeAssistant, target: str, source: str) -> dict[str, Any]:
     for row in rows:
         row["sum"] = round(row["sum"] + shift, 3)
         row["state"] = round(row["state"], 3)
-    iso = lambda ts: datetime.fromtimestamp(ts, UTC).isoformat()  # noqa: E731
+    def iso(ts: float) -> str:
+        return datetime.fromtimestamp(ts, UTC).isoformat()
+
     return {
         "metadata": meta[1],
         "rows": rows,
@@ -96,14 +101,15 @@ async def async_import(hass: HomeAssistant, din: str | None, sources: dict[str, 
                        dry_run: bool, net: bool = False) -> dict[str, Any]:
     """Plan (and unless dry_run, run) the import for both battery sensors:
     the gateway's counters, or with `net` the netted pair (battery_net.py)."""
-    from homeassistant.components.recorder import get_instance  # noqa: PLC0415
     from homeassistant.components.recorder.statistics import async_import_statistics  # noqa: PLC0415
+    from homeassistant.helpers.recorder import get_instance  # noqa: PLC0415
 
     registry = er.async_get(hass)
     suffix = "_net" if net else ""
     targets = {key: registry.async_get_entity_id("sensor", DOMAIN, f"{din}_{key}{suffix}") for key in KEYS}
     if not all(targets.values()):
         raise _refuse("history_no_target", sensor=", ".join(k for k, v in targets.items() if not v))
+    found = {key: target for key, target in targets.items() if target}
     instance = get_instance(hass)
     # Plan both first, so nothing is written unless both can be imported.
     plans = {key: await instance.async_add_executor_job(plan, hass, targets[key], sources[key])
@@ -114,11 +120,12 @@ async def async_import(hass: HomeAssistant, din: str | None, sources: dict[str, 
         if dry_run:
             continue
         unit = p["metadata"].get("unit_of_measurement") or "kWh"
-        async_import_statistics(hass, {**p["metadata"], "source": "recorder"}, [
+        metadata: StatisticMetaData = {**p["metadata"], "source": "recorder"}  # type: ignore[typeddict-item]
+        async_import_statistics(hass, metadata, [
             {"start": datetime.fromtimestamp(r["start"], UTC), "sum": r["sum"], "state": r["state"]}
             for r in p["rows"]
         ])
-        instance.async_adjust_statistics(targets[key], datetime.fromtimestamp(p["first_start"], UTC),
+        instance.async_adjust_statistics(found[key], datetime.fromtimestamp(p["first_start"], UTC),
                                          p["summary"]["shift_kwh"], unit)
         result[key]["imported"] = True
     return result

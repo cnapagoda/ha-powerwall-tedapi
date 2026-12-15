@@ -19,6 +19,7 @@ Run the checks before every commit:
 
 ```bash
 ruff check .
+mypy
 pytest -q --cov=custom_components.tesla_tedapi --cov-report=term-missing
 ```
 
@@ -27,7 +28,7 @@ The tests use a fake gateway and cloud (`tests/conftest.py`); they never talk to
 ## What a pull request needs
 
 - **Tests for all new code.** Coverage is above 99 % and CI fails below 99 %; keep new modules at 100 % where you can, including the error paths.
-- **`ruff check .` clean.**
+- **`ruff check .` and `mypy` clean.** mypy runs in strict mode on the integration (`pyproject.toml`).
 - **Translations.** Every user-facing string goes in `strings.json` and in all eight languages under `translations/` (en, de, fr, nl, es, it, pl, pt-BR). If you can't translate, say so in the PR and use English as a placeholder.
 - **A `CHANGELOG.md` line.**
 - **Docs.** Document the feature in the matching page under [`docs/`](docs/README.md) (entities, actions, events, options, troubleshooting). Keep the README to the overview: add a line there only for a headline feature. New user-visible errors or repairs also go in [Troubleshooting](docs/troubleshooting.md).

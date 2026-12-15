@@ -10,11 +10,12 @@ import asyncio
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+import functools
 import logging
 import math
 import os
 import time
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, TypeGuard
 
 from aiopytedapi import (
     BatteryInventory,
@@ -250,7 +251,7 @@ def _leader_first(names: list[str], din: str | None) -> list[str]:
     return sorted(names, key=lambda name: name.split("--")[-1] != serial)  # stable
 
 
-def _extract_pinv_value(vitals: dict, *keys: str, din: str | None = None) -> float | None:
+def _extract_pinv_value(vitals: dict[str, Any], *keys: str, din: str | None = None) -> float | None:
     """First matching key from the PINV/TEPINV inverter blocks in vitals,
     the leader's block first."""
     names = [name for name, block in (vitals or {}).items()
@@ -263,12 +264,12 @@ def _extract_pinv_value(vitals: dict, *keys: str, din: str | None = None) -> flo
     return None
 
 
-def _extract_follower_inverter_temps(vitals: dict, din: str | None = None) -> dict[str, dict[str, Any]]:
+def _extract_follower_inverter_temps(vitals: dict[str, Any], din: str | None = None) -> dict[str, dict[str, Any]]:
     """Ambient and heatsink temperature of each further Powerwall 3 inverter
     (TEPINV blocks), numbered like their fans: {"2": {"ambient", "heatsink"}}.
     The leader's are inverter_ambient_temp and inverter_heatsink_temp."""
 
-    def num(v):
+    def num(v: Any) -> float | None:
         return round(float(v), 2) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
 
     names = [k for k in sorted(vitals or {}) if k.split("--")[0] == "TEPINV" and isinstance(vitals[k], dict)]
@@ -281,11 +282,11 @@ def _extract_follower_inverter_temps(vitals: dict, din: str | None = None) -> di
     return temps
 
 
-def _is_number(value: Any) -> bool:
+def _is_number(value: Any) -> TypeGuard[float]:
     return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
-def _instant_power(aggregates: dict, section: str) -> float | None:
+def _instant_power(aggregates: dict[str, Any], section: str) -> float | None:
     """One power reading (W) from the gateway's meters, or None when they
     didn't report it.
 
@@ -299,7 +300,7 @@ def _instant_power(aggregates: dict, section: str) -> float | None:
     return round(float(measured["instant_power"]), 1)
 
 
-def _home_power(aggregates: dict) -> float | None:
+def _home_power(aggregates: dict[str, Any]) -> float | None:
     """Home power, never below 0 W: the gateway's load reading dips below
     zero for a moment now and then, and a home can't use negative power
     (the energy flows already took it as 0)."""
@@ -310,12 +311,12 @@ def _home_power(aggregates: dict) -> float | None:
 STRING_LETTERS = "ABCDEF"
 
 
-def _extract_strings(vitals: dict, din: str | None = None) -> dict[str, dict[str, Any]]:
+def _extract_strings(vitals: dict[str, Any], din: str | None = None) -> dict[str, dict[str, Any]]:
     """Per-MPPT solar input (Powerwall 3 built-in inverter) from the PVAC vitals
     blocks: {"A": {"voltage", "current", "power", "state"}, ...}. With several
     inverters the leader's come first and the later ones are numbered ("2A")."""
 
-    def num(v, digits):
+    def num(v: Any, digits: int) -> float | None:
         return round(float(v), digits) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
 
     strings: dict[str, dict[str, Any]] = {}
@@ -335,17 +336,17 @@ def _extract_strings(vitals: dict, din: str | None = None) -> dict[str, dict[str
     return strings
 
 
-def _extract_fans(vitals: dict, din: str | None = None) -> dict[str, dict[str, Any]]:
+def _extract_fans(vitals: dict[str, Any], din: str | None = None) -> dict[str, dict[str, Any]]:
     """Inverter fan speeds (RPM): fans A and B of each Powerwall 3 inverter
     (TEPINV blocks, with the drive duty in %), or one fan per Powerwall 2
     inverter (PVAC blocks, with the target speed). The leader's fans come
     first; fans of later inverters are numbered like the solar inputs ("2A",
     "2")."""
 
-    def num(v):
+    def num(v: Any) -> float | None:
         return round(float(v), 1) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
 
-    def blocks(prefix: str) -> list[dict]:
+    def blocks(prefix: str) -> list[dict[str, Any]]:
         names = [k for k in sorted(vitals or {}) if k.split("--")[0] == prefix and isinstance(vitals[k], dict)]
         return [vitals[k] for k in _leader_first(names, din)]
 
@@ -365,7 +366,7 @@ def _extract_fans(vitals: dict, din: str | None = None) -> dict[str, dict[str, A
     return fans
 
 
-def unit_serials(vitals: dict, din: str | None = None) -> dict[str, str]:
+def unit_serials(vitals: dict[str, Any], din: str | None = None) -> dict[str, str]:
     """The serial number of the Powerwall each per-unit reading comes from,
     keyed like the entities that show it: "string_2A", "fan_A", "fan_2",
     "inverter" (the leader's temperatures) and "inverter_2". Numbered exactly
@@ -416,7 +417,7 @@ NOT_GRANTED_KEY = "battery_commands_not_granted"
 REMOTE_SERVICE_KEY = "dispatch_cloud_remote_service"
 
 
-def _not_granted(err: Exception) -> bool:
+def _not_granted(err: Exception) -> TypeGuard[GatewayRejectedError]:
     """The gateway refused a command its firmware doesn't let this key send
     (#52), as opposed to one it couldn't carry out."""
     return isinstance(err, GatewayRejectedError) and err.code == GATEWAY_NOT_GRANTED
@@ -428,7 +429,7 @@ def _lan_failed(pw: Any) -> bool:
     return bool(getattr(pw, "lan_failed", False))
 
 
-def battery_inventory(config: dict | None, din: str | None) -> BatteryInventory | None:
+def battery_inventory(config: dict[str, Any] | None, din: str | None) -> BatteryInventory | None:
     """The site's Powerwalls and expansion packs as the gateway's config
     lists them, each with its role (the Powerwall that is the gateway, a
     follower, a Powerwall behind a separate gateway, an expansion pack), also
@@ -451,7 +452,9 @@ def _follower_stubs(inventory: BatteryInventory | None) -> dict[str, dict[str, A
     config, by serial number: what a pack says about itself without its
     readings. The signed connection reads them over the Wi-Fi fallback only."""
     units: dict[str, dict[str, Any]] = {}
-    for follower in inventory.powerwalls if inventory is not None else ():
+    if inventory is None:
+        return units
+    for follower in inventory.powerwalls:
         if follower.role is not UnitRole.FOLLOWER:
             continue
         for unit in (follower, *inventory.expansions_of(follower)):
@@ -463,7 +466,7 @@ def _follower_stubs(inventory: BatteryInventory | None) -> dict[str, dict[str, A
     return units
 
 
-def name_units(packs: dict[str, dict[str, Any]], followers: dict[str, dict[str, Any]], vitals: dict,
+def name_units(packs: dict[str, dict[str, Any]], followers: dict[str, dict[str, Any]], vitals: dict[str, Any],
                names: dict[str, str], *, din: str | None, count: int | None = None) -> dict[str, dict[str, Any]]:
     """Name the packs (see name_packs) and, with them, the followers of the
     gateway's config that aren't in this reading: a follower has its name,
@@ -485,7 +488,7 @@ def name_units(packs: dict[str, dict[str, Any]], followers: dict[str, dict[str, 
             for serial, unit in followers.items() if serial in names}
 
 
-def _pw2_heatsink_temp(vitals: dict, part: str, serial: str) -> float | None:
+def _pw2_heatsink_temp(vitals: dict[str, Any], part: str, serial: str) -> float | None:
     """Read a PW2 inverter heatsink by its matching pack part and serial."""
     block = vitals.get(f"TEPINV--{part}--{serial}")
     if not isinstance(block, dict):
@@ -496,7 +499,7 @@ def _pw2_heatsink_temp(vitals: dict, part: str, serial: str) -> float | None:
     return float(value)
 
 
-def _pw2_electrical(vitals: dict, part: str, serial: str) -> dict[str, Any]:
+def _pw2_electrical(vitals: dict[str, Any], part: str, serial: str) -> dict[str, Any]:
     """Read individual PW2 electrical measurements without another request."""
     if not part.startswith("3012170-"):
         return {}
@@ -505,7 +508,7 @@ def _pw2_electrical(vitals: dict, part: str, serial: str) -> dict[str, Any]:
     inverter = inverter if isinstance(inverter, dict) else {}
     pod = pod if isinstance(pod, dict) else {}
 
-    def number(block, key):
+    def number(block: dict[str, Any], key: str) -> float | None:
         value = block.get(key)
         if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
             return None
@@ -529,18 +532,18 @@ def _pw2_electrical(vitals: dict, part: str, serial: str) -> dict[str, Any]:
     }
 
 
-def _extract_packs(vitals: dict, inventory: BatteryInventory | None = None) -> dict[str, dict[str, Any]]:
+def _extract_packs(vitals: dict[str, Any], inventory: BatteryInventory | None = None) -> dict[str, dict[str, Any]]:
     """Per-pack capacity, charge and temperatures from TEPOD vitals blocks,
     with the pack's role from the inventory and, for an expansion pack, the
     serial of its Powerwall (None for a pack the config doesn't list)."""
 
-    def kwh(v):
+    def kwh(v: Any) -> float | None:
         return round(v / 1000, 2) if isinstance(v, (int, float)) and v > 0 else None
 
-    def temp(v):
+    def temp(v: Any) -> float | None:
         return round(float(v), 1) if isinstance(v, (int, float)) else None
 
-    def count(v):
+    def count(v: Any) -> int | None:
         return int(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
 
     packs: dict[str, dict[str, Any]] = {}
@@ -576,13 +579,13 @@ def _extract_packs(vitals: dict, inventory: BatteryInventory | None = None) -> d
     return packs
 
 
-def _vitals_alerts(vitals: dict) -> set[str]:
+def _vitals_alerts(vitals: dict[str, Any]) -> set[str]:
     """Every alert the vitals blocks list (gateway, packs, inverters)."""
     return {alert for block in (vitals or {}).values() if isinstance(block, dict)
             for alert in block.get("alerts") or []}
 
 
-def _gateway_alerts(vitals: dict) -> set[str]:
+def _gateway_alerts(vitals: dict[str, Any]) -> set[str]:
     """The alerts of the gateway's own vitals block."""
     return {alert for name, block in (vitals or {}).items()
             if name.startswith("STSTSM--") and isinstance(block, dict)
@@ -627,7 +630,7 @@ def name_packs(packs: dict[str, dict[str, Any]], names: dict[str, str], din: str
     return packs
 
 
-def _missing_powerwalls(inventory: BatteryInventory | None, vitals: dict) -> list[str] | None:
+def _missing_powerwalls(inventory: BatteryInventory | None, vitals: dict[str, Any]) -> list[str] | None:
     """Serial numbers of the Powerwall 3s in the gateway's config whose
     readings are missing from vitals. None with fewer than two Powerwall 3s
     (nothing to miss), when the config can't be read, or when vitals has no
@@ -771,7 +774,7 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # Settings can be changed over a signed connection, or through the cloud.
         self.control_enabled: bool = self._conn_mode == MODE_V1R or self.cloud_enabled
 
-        self._pw = None
+        self._pw: Any = None
         # The last live readings read, for _fetch_live_or_hold.
         self._last_live: dict[str, Any] | None = None
         # Last good lifetime counters: a missing, zero or lower reading keeps the
@@ -908,7 +911,7 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # readings come over the Powerwall's Wi-Fi with its password instead,
         # read-only, through a client of their own (writes never use it).
         self._key_refused_now = False
-        self._readonly_pw = None
+        self._readonly_pw: LocalPowerwall | None = None
         self._readonly = False
         # How the latest reading came (CONNECTION_PATHS); when the gateway
         # last answered; and the settings it last reported, with when.
@@ -1022,8 +1025,9 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 # the Owner API, every 5 minutes.
                 live_seconds = CLOUD_LIVE_SECONDS_FLEET if provider == PROVIDER_TESLEMETRY else CLOUD_LIVE_SECONDS_OWNER
                 backends.append(CloudBackend(
-                    name, lambda fleet=fleet: fleet, writable=lambda fleet=fleet: fleet.can_write,
-                    server=lambda api=api: api.server,
+                    name, functools.partial(lambda fleet: fleet, fleet),
+                    writable=functools.partial(lambda fleet: fleet.can_write, fleet),
+                    server=functools.partial(lambda api: api.server, api),
                     extras_seconds=OWNER_EXTRAS_SECONDS, live_seconds=live_seconds,
                     display=provider_label(provider), hass=hass))
         return backends
@@ -1097,7 +1101,7 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         reads the gateway."""
         return min(5, max(1, int(self._scan_interval(self.config_entry).total_seconds()) - 1))
 
-    def _init_powerwall(self):
+    def _init_powerwall(self) -> LocalPowerwall:
         if self.relay:
             # The gateway through Tesla's cloud, with the first cloud backup
             # that works; the key is this entry's, the DIN the entry's own.
@@ -1105,8 +1109,9 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             if backend is None:
                 raise HomeAssistantError("no cloud backup for the cloud relay")
             api, site_id = backend.get_client().relay_api()
-            pw = RelayPowerwall(self.hass, api=api, site_id=site_id, rsa_key_path=self._rsa_key_path,
-                                din=self.din or "", cache_seconds=self._cache_seconds())
+            pw: LocalPowerwall = RelayPowerwall(self.hass, api=api, site_id=site_id,
+                                                rsa_key_path=self._rsa_key_path, din=self.din or "",
+                                                cache_seconds=self._cache_seconds())
             _LOGGER.debug("Cloud relay client through %s", backend.label)
             return pw
         pw = LocalPowerwall(self.hass, **local_kwargs(
@@ -1116,13 +1121,13 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         _LOGGER.debug("Local client for %s [%s, tedapi_mode=%s]", self._host, self._conn_mode, pw.tedapi_mode)
         return pw
 
-    def _init_readonly(self):
+    def _init_readonly(self) -> LocalPowerwall:
         """A Wi-Fi password client for the Powerwall's own Wi-Fi: readings
         while the gateway refuses the key. It can't change settings."""
         return LocalPowerwall(self.hass, **local_kwargs(
             MODE_WIFI, self.follower_host, self._gw_pwd, "", cache_seconds=self._cache_seconds()))
 
-    def _init_cloud(self):
+    def _init_cloud(self) -> OwnerBackup:
         return OwnerBackup(self.hass, self._owners_authpath, self._owners_email, self._site_id or None).connect()
 
     # ------------------------------------------------------------------
@@ -1151,7 +1156,7 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._last_live = {key: data.get(key) for key in LIVE_KEYS}
         return data
 
-    def _fetch_live_or_hold(self, pw) -> dict[str, Any]:
+    def _fetch_live_or_hold(self, pw: Any) -> dict[str, Any]:
         """The live readings, or the last ones ("held") for a single fast
         poll the gateway doesn't answer or answers without readings, as it
         does for a moment after a settings change now and then. The next
@@ -1172,7 +1177,7 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._last_live = live
         return {**live, "held": False}
 
-    def _fetch_live(self, pw) -> dict[str, Any]:
+    def _fetch_live(self, pw: Any) -> dict[str, Any]:
         """Power, battery level and grid status only (fast polling)."""
         pw.power()  # fails when the gateway can't be reached, see _fetch_full
         aggregates = self._read_aggregates(pw)
@@ -1211,7 +1216,7 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         soe = pw.level()
         grid_status = pw.grid_status()
 
-        vitals: dict = {}
+        vitals: dict[str, Any] = {}
         try:
             vitals = pw.vitals() or {}
         except Exception:  # noqa: BLE001
@@ -1276,7 +1281,7 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         }
 
     @staticmethod
-    def _read_control_from(pw) -> dict[str, Any]:
+    def _read_control_from(pw: Any) -> dict[str, Any]:
         readers = {
             "operation_mode": pw.get_mode,
             "reserve": pw.get_reserve,
@@ -1291,7 +1296,7 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 values[key] = None
         return values
 
-    def _read_control(self, local) -> dict[str, Any]:
+    def _read_control(self, local: Any) -> dict[str, Any]:
         """Settings from the gateway; any field it can't give comes from the
         cloud. "source" says which answered (local/cloud/mixed)."""
         values = self._read_control_from(local) if local is not None else dict.fromkeys(CONTROL_KEYS)
@@ -1366,7 +1371,7 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return pw.get_config() or {}
 
     @staticmethod
-    def _read_site_info(pw) -> dict[str, Any] | None:
+    def _read_site_info(pw: Any) -> dict[str, Any] | None:
         """The gateway's own config ("site_info"), or None if it can't be read.
         No config at all (the gateway is stalled) is "can't be read", not
         "every setting dropped"."""
@@ -1377,12 +1382,12 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         site_info = config.get("site_info") if isinstance(config, dict) else None
         return site_info if isinstance(site_info, dict) else None
 
-    def _check_dropped(self, pw, control: dict[str, Any], site_info: dict[str, Any]) -> dict[str, bool]:
+    def _check_dropped(self, pw: Any, control: dict[str, Any], site_info: dict[str, Any]) -> dict[str, bool]:
         """Which settings in DROPPABLE_SETTINGS are missing from the gateway's
         own config, after writing them back where possible."""
         return {key: self._check_setting(pw, control, key, site_info) for key in DROPPABLE_SETTINGS}
 
-    def _check_setting(self, pw, control: dict[str, Any], key: str, site_info: dict) -> bool:
+    def _check_setting(self, pw: Any, control: dict[str, Any], key: str, site_info: dict[str, Any]) -> bool:
         """True while a setting that was set is missing from the gateway's config.
 
         A missing field normally means Tesla's default, which the client
@@ -1467,7 +1472,7 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._energy_last[key] = kwh
         self._energy_lower.pop(key, None)
 
-    def _read_backup_event(self, pw) -> dict[str, Any] | None:
+    def _read_backup_event(self, pw: Any) -> dict[str, Any] | None:
         """The backup event running now (manual "max backup" or one the Tesla
         cloud scheduled, such as Storm Watch), from the gateway over signed
         v1r. None when it can't be read."""
@@ -1504,7 +1509,7 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         }
 
     @staticmethod
-    def _read_aggregates(pw) -> dict[str, Any]:
+    def _read_aggregates(pw: Any) -> dict[str, Any]:
         """The gateway's meters (power and lifetime energy per section), or
         {} when they can't be read."""
         try:
@@ -1513,7 +1518,7 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return {}
         return aggregates if isinstance(aggregates, dict) else {}
 
-    def _fetch_extras(self, pw, vitals: dict, aggregates: dict[str, Any],
+    def _fetch_extras(self, pw: Any, vitals: dict[str, Any], aggregates: dict[str, Any],
                       grid_status: str | None) -> dict[str, Any]:
         """Lifetime energy, capacity, temperatures, alerts and backup time.
         Each read is independent so one failing never blocks the rest."""
@@ -1564,7 +1569,7 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         except Exception:  # noqa: BLE001
             pass
 
-        def num(v, minimum=0):
+        def num(v: Any, minimum: float = 0) -> TypeGuard[float]:
             return isinstance(v, (int, float)) and not isinstance(v, bool) and v >= minimum
 
         # The energy above the app's 0 %: the bottom APP_HIDDEN_PCT can't be
@@ -1573,7 +1578,7 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         usable_wh = None
         if num(full_wh) and full_wh > 0 and num(remaining_wh):
             usable_wh = max(0.0, remaining_wh - full_wh * APP_HIDDEN_PCT / 100)
-        if num(backup_hours) and usable_wh is not None and remaining_wh > 0:
+        if num(backup_hours) and usable_wh is not None and num(remaining_wh) and remaining_wh > 0:
             backup_hours = backup_hours * usable_wh / remaining_wh
         else:
             backup_hours = None
@@ -1607,7 +1612,7 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "gateway_started": gateway_started,
         }
 
-    def _gateway_alerts_gone(self, vitals: dict) -> bool:
+    def _gateway_alerts_gone(self, vitals: dict[str, Any]) -> bool:
         """A reading where the gateway lists none of its own alerts, right
         after one where it listed some: no alert data, until a second one
         HELD_FOR later says the same (sooner, it can be the client's cached
@@ -1638,7 +1643,7 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         cloud backup may answer None, False or {"error": ...} instead."""
         return bool(result) and not (isinstance(result, dict) and "error" in result)
 
-    def _write(self, what: str, write, kind: str | None) -> str | None:
+    def _write(self, what: str, write: Any, kind: str | None) -> str | None:
         """Run write(pw) on the gateway (signed connection only), then on each
         cloud backup in order until one accepts it. Returns the backup's name
         when the cloud took it. kind names the setting in the command results;
@@ -1650,7 +1655,7 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="settings_need_control")
         # The Wi-Fi password session cannot change settings; the gateway accepts
         # the call and ignores it, so it is not tried.
-        if local and self._conn_mode == MODE_V1R:
+        if kind is not None and self._conn_mode == MODE_V1R:
             # One reference for the whole call: a poll that fails meanwhile
             # clears self._pw on the event loop.
             pw = self._pw
@@ -1691,7 +1696,7 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         _LOGGER.warning("%s: local and cloud writes failed (%s)", what, scrub("; ".join(errors)))
         raise HomeAssistantError(translation_domain=DOMAIN, translation_key="write_failed")
 
-    def _write_setting(self, key: str, what: str, value: Any, write) -> None:
+    def _write_setting(self, key: str, what: str, value: Any, write: Any) -> None:
         self.cloud_writes.pop(key, None)
         backend = self._write(what, write, key)
         if backend is not None:
@@ -1970,24 +1975,27 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                   else pw.schedule_max_backup(duration_seconds=int(minutes) * 60))
             self._note_command(kind, ok=bool(ok))
         except Exception as err:  # noqa: BLE001
-            ok = self._command_error("Max backup", err, kind)
+            self._command_error("Max backup", err, kind)
+            ok = None
         if not ok:
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="backup_event_refused")
         _LOGGER.info("Max backup %s", f"started for {minutes} min" if minutes else "cancelled")
         self._backup_events = None  # read it back on the next poll
 
-    def _send_island(self, off_grid: bool) -> dict:
+    def _send_island(self, off_grid: bool) -> dict[str, Any]:
         """Open (off_grid) or close the grid contactor over signed v1r, with
         Tesla's setIslandMode command. There is no cloud equivalent."""
         pw = self._pw
         if pw is None or getattr(pw, "tedapi_mode", None) != "v1r":
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="off_grid_needs_v1r")
         kind = "go_off_grid" if off_grid else "reconnect_grid"
+        result: dict[str, Any] | None
         try:
             result = pw.go_off_grid(confirm=True) if off_grid else pw.reconnect_grid()
             self._note_command(kind, ok=bool(result))
         except Exception as err:  # noqa: BLE001
-            result = self._command_error("Go off-grid" if off_grid else "Grid reconnect", err, kind)
+            self._command_error("Go off-grid" if off_grid else "Grid reconnect", err, kind)
+            result = None
         if not result:
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="contactor_refused")
         _LOGGER.warning("%s requested (gateway result %s)",
@@ -1999,9 +2007,10 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         pw = self._pw
         if pw is None:
             return None
-        return pw.grid_status()
+        status: str | None = pw.grid_status()
+        return status
 
-    async def async_send_island(self, off_grid: bool) -> dict:
+    async def async_send_island(self, off_grid: bool) -> dict[str, Any]:
         return await self.hass.async_add_executor_job(self._send_island, off_grid)
 
     async def async_read_grid_status(self) -> str | None:
@@ -2040,7 +2049,7 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             _LOGGER.debug("Cloud relay for battery commands through %s", backend.label)
         return self._relay_pw
 
-    def _send_cloud(self, kind: str, refusal: GatewayRejectedError, call: Callable[[Any], Any]) -> dict:
+    def _send_cloud(self, kind: str, refusal: GatewayRejectedError, call: Callable[[Any], Any]) -> dict[str, Any]:
         """A battery command the firmware refused locally (#52), sent again
         through Tesla's cloud relay with the same key (option): the gateway
         takes it from Tesla while Remote Service Access is on in the Tesla
@@ -2066,12 +2075,13 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                                      translation_placeholders={"reason": "no acknowledgement from the gateway"})
         return {**result, "via": "cloud"} if isinstance(result, dict) else {"accepted": True, "via": "cloud"}
 
-    def _send_dispatch(self, power_watts: float, duration_seconds: int) -> dict:
+    def _send_dispatch(self, power_watts: float, duration_seconds: int) -> dict[str, Any]:
         """One timed battery setpoint over signed v1r; through Tesla's cloud
         relay when the firmware refuses it locally and the option is on."""
         pw = self._pw
         if pw is None or getattr(pw, "tedapi_mode", None) != "v1r":
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="dispatch_needs_v1r")
+        result: dict[str, Any] | None
         try:
             result = pw.dispatch_battery_power(power_watts, duration_seconds)
         except ValueError as err:
@@ -2096,10 +2106,11 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="dispatch_refused")
         return result
 
-    def _send_resume(self) -> dict:
+    def _send_resume(self) -> dict[str, Any]:
         pw = self._pw
         if pw is None or getattr(pw, "tedapi_mode", None) != "v1r":
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="dispatch_needs_v1r")
+        result: dict[str, Any] | None
         try:
             result = pw.resume_battery_operation()
         except Exception as err:  # noqa: BLE001
@@ -2108,7 +2119,8 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 if self.dispatch_cloud:
                     return self._send_cloud("resume", err, lambda relay: relay.resume_battery_operation())
                 raise self._not_granted_error(err) from err
-            result = self._command_error("Battery resume", err, "resume")
+            self._command_error("Battery resume", err, "resume")
+            result = None
         else:
             self._note_command("resume", ok=bool(result))
         if not result:
@@ -2116,11 +2128,11 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return result
 
     def _not_granted_error(self, err: GatewayRejectedError) -> HomeAssistantError:
-        firmware = split_version(self.firmware_version)[0] if self.firmware_version else "?"
+        firmware: Any = split_version(self.firmware_version)[0] if self.firmware_version else "?"
         return HomeAssistantError(translation_domain=DOMAIN, translation_key=NOT_GRANTED_KEY,
                                   translation_placeholders={"firmware": firmware, "reason": err.message})
 
-    async def async_send_dispatch(self, power_watts: float, duration_seconds: int) -> dict:
+    async def async_send_dispatch(self, power_watts: float, duration_seconds: int) -> dict[str, Any]:
         self._dispatch_sent_at = time.monotonic()
         try:
             result = await self.hass.async_add_executor_job(self._send_dispatch, power_watts, duration_seconds)
@@ -2130,7 +2142,7 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._command_went(result, "battery dispatch")
         return result
 
-    async def async_send_resume(self) -> dict:
+    async def async_send_resume(self) -> dict[str, Any]:
         try:
             result = await self.hass.async_add_executor_job(self._send_resume)
         except HomeAssistantError as err:
@@ -2152,7 +2164,7 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._save_remote_service()
 
     @callback
-    def _command_went(self, result: dict, command: str) -> None:
+    def _command_went(self, result: dict[str, Any], command: str) -> None:
         """After an accepted battery command: locally, the firmware allows
         them (again); through Tesla's cloud, the local refusal stands."""
         refusal, self._pending_refusal = self._pending_refusal, None
@@ -2264,7 +2276,7 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             if not self.remote_service_ours(grant):
                 self.remote_service_opened = None  # the user's window
                 return
-            if (expires - now).total_seconds() >= REMOTE_SERVICE_REOPEN_SECONDS:
+            if expires is not None and (expires - now).total_seconds() >= REMOTE_SERVICE_REOPEN_SECONDS:
                 return
         again = self.remote_service_opened is not None
         try:
@@ -3049,7 +3061,7 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 if change.phase == "started":
                     _LOGGER.warning("Grid outage: the Powerwall reports the grid %s", data.get("grid_status"))
                 else:
-                    _LOGGER.warning("Grid back after an outage of %.0f minutes", change.duration_seconds / 60)
+                    _LOGGER.warning("Grid back after an outage of %.0f minutes", (change.duration_seconds or 0) / 60)
                 self.hass.bus.async_fire(EVENT_GRID_OUTAGE, {
                     "config_entry_id": self.config_entry.entry_id,
                     "phase": change.phase,

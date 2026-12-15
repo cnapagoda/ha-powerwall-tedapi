@@ -337,7 +337,7 @@ class DispatchSession:
                             "commands from this key, so %s sets the reserve to %d%% (was %s%%) until %s and "
                             "puts it back when it ends", "the charge-only freeze" if freeze else "charge_to",
                             self._fallback_target(state), before, state.ends)
-        elif repeat and (freeze is not None or previous.power_watts == power_watts):
+        elif repeat and previous is not None and (freeze is not None or previous.power_watts == power_watts):
             _LOGGER.debug("Battery dispatch extended: %s until %s", freeze or f"{power_watts} W", state.ends)
         elif repeat:
             _LOGGER.info("Battery dispatch changed: %s W until %s", power_watts, state.ends)
@@ -360,7 +360,7 @@ class DispatchSession:
         """Hand the battery back to the Powerwall (also when no session is known,
         e.g. one started before a restart)."""
         had_session = self.state is not None
-        fallback = had_session and self.state.fallback is not None
+        fallback = self.state is not None and self.state.fallback is not None
         self._end(reason)
         if fallback:
             # Nothing was sent to resume from: the reserve goes back (_end).

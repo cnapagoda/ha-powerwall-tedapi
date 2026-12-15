@@ -40,7 +40,7 @@ No Home Assistant imports: the arithmetic is tested on its own.
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any
+from typing import Any, TypeGuard
 
 FLOWS = (
     "solar_to_home",
@@ -82,7 +82,7 @@ OWN_USE_STEP_WATTS = 3000.0
 OWN_USE_SLACK_KWH = 0.5
 
 
-def _number(value: Any) -> bool:
+def _number(value: Any) -> TypeGuard[float]:
     return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
