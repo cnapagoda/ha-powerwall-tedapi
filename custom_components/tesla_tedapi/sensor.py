@@ -308,9 +308,11 @@ SENSORS: tuple[TedapiSensorEntityDescription, ...] = (
         options=list(GRID_STATUSES),
         # The gateway reports UP, DOWN or SYNCING; the states are translated.
         value_fn=lambda d: _grid_status(shown_grid_status(d)),
-        # From a cloud reading, Tesla's own word for an off-grid site: an
-        # outage (unintentional) or "Go off-grid".
-        attrs_fn=lambda d: {"island_status": d["island_status"]} if d.get("island_status") else None,
+        # Where the status came from and when the gateway last gave one
+        # (#58); from a cloud reading, also Tesla's own word for an off-grid
+        # site: an outage (unintentional) or "Go off-grid".
+        attrs_fn=lambda d: {"source": d.get("grid_status_source"), "read_at": d.get("grid_status_read_at"),
+                            **({"island_status": d["island_status"]} if d.get("island_status") else {})},
     ),
     TedapiSensorEntityDescription(
         key="grid_frequency",
@@ -1278,6 +1280,8 @@ class TedapiSensor(TedapiEntity, SensorEntity):
         # setup health
         "checks", "cloud_backends", "cloud_token_expires", "cloud_last_ok", "wifi_fallback", "cloud_linked",
         "wifi_fallback_reachable", "read_times",
+        # grid status (#58)
+        "read_at",
         # round-trip efficiency: the counters behind it change on every poll
         "charged_kwh", "discharged_kwh", "min_charged_kwh",
         # battery energy remaining: changes with every reading

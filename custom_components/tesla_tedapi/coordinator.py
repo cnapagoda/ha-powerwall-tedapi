@@ -400,6 +400,8 @@ def _key_refused(pw: Any) -> bool | None:
 
 
 # The settings the gateway last reported, kept for the Connection path sensor.
+# The grid states the gateway reports.
+GATEWAY_GRID_STATUSES = ("UP", "DOWN", "SYNCING")
 LAST_KNOWN_SETTINGS = ("operation_mode", "backup_reserve", "grid_charging", "grid_export", "read_at")
 
 
@@ -783,6 +785,10 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.firmware_version: str | None = None
         # The firmware that refused battery commands from this key (#52).
         self.commands_refused: str | None = None
+        # When the gateway last gave a grid status of its own (#58): a full
+        # or fast read, not one held over a missed fast poll. Not kept across
+        # restarts: None until the first one after a start.
+        self.grid_status_at: datetime | None = None
         # Battery commands go through Tesla's cloud relay (option) while the
         # firmware refuses them locally; the relay client is built on first
         # use, through the backup named in _relay_backend.
@@ -2646,6 +2652,10 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self.din = data["din"]
         if data.get("firmware_version"):
             self.firmware_version = data["firmware_version"]
+        if data.get("local_ok") and not data.get("held") and data.get("grid_status") in GATEWAY_GRID_STATUSES:
+            self.grid_status_at = dt_util.utcnow()
+        data["grid_status_read_at"] = self.grid_status_at.isoformat() if self.grid_status_at else None
+        data["grid_status_source"] = "local" if data.get("local_ok") else "cloud"
         if data.get("local_ok"):
             if data.get("battery_level") is not None and not data.get("held"):
                 self.battery_level_at = dt_util.utcnow()

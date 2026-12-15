@@ -81,7 +81,7 @@ class GridConnectedSensor(TedapiEntity, BinarySensorEntity):
 
     _attr_translation_key = "grid_connected"
     _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
-    _unrecorded_attributes = frozenset({"last_updated"})
+    _unrecorded_attributes = frozenset({"last_updated", "read_at"})
 
     def __init__(self, coordinator: TedapiCoordinator, off_grid: OffGridSession | None) -> None:
         super().__init__(coordinator, "grid_connected")
@@ -101,7 +101,10 @@ class GridConnectedSensor(TedapiEntity, BinarySensorEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        attrs: dict[str, Any] = {"grid_status": self._grid_status}
+        # Where the status came from, and when the gateway last gave one
+        # (#58): kept while the cloud's is shown.
+        attrs: dict[str, Any] = {"grid_status": self._grid_status, "source": self.data.get("grid_status_source"),
+                                 "read_at": self.data.get("grid_status_read_at")}
         if self.data.get("cloud_grid_status") is not None:
             attrs.update(source="cloud", last_updated=self.data.get("cloud_grid_updated"))
             if self.data.get("island_status"):
