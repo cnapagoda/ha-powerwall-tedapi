@@ -557,6 +557,9 @@ async def async_remove_entry(hass: HomeAssistant, entry: TedapiConfigEntry) -> N
     await Store(hass, 1, f"{DOMAIN}.{entry.entry_id}").async_remove()
     await off_grid_store(hass, entry.entry_id).async_remove()
     ir.async_delete_issue(hass, DOMAIN, f"mqtt_unavailable_{entry.entry_id}")
+    # Unload leaves this one, so Ignore survives a reload. Removing the entry
+    # is when it goes.
+    ir.async_delete_issue(hass, DOMAIN, f"powerwall_follower_hidden_{entry.entry_id}")
     if entry.options.get(CONF_MQTT_PUBLISH):
         from .mqtt_bridge import async_clear, base_topic  # noqa: PLC0415
 

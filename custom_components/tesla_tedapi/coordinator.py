@@ -2873,14 +2873,25 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     def _sync_follower_issue(self, missing: list[str] | None) -> None:
         """A repair while a follower Powerwall 3 stays out of the readings for
-        FOLLOWER_MISSING_POLLS polls (a Wi-Fi hiccup skips it once or twice)."""
+        FOLLOWER_MISSING_POLLS polls (a Wi-Fi hiccup skips it once or twice).
+
+        Not deleted on unload, so Ignore in Home Assistant survives a reload.
+        Home Assistant keeps that dismissal across a restart on its own, because
+        the repair is not persistent. None means this reading can't tell (the
+        vitals read failed, or there is nothing that can be missing): the repair
+        is left as it is. Removed when the followers are actually back, or when
+        the option turns it off."""
         if self._suppress_follower_issue():
             self._drop_follower_issue()
             return
         issue_id = self._follower_issue_id()
+        if missing is None:
+            return
         if not missing:
             self._follower_missing = 0
-            if issue_id in self._write_issues:
+            # Also after a reload, when this session has not raised it again:
+            # the issue is still in the registry from before the unload.
+            if ir.async_get(self.hass).async_get_issue(DOMAIN, issue_id) is not None:
                 _LOGGER.info("All Powerwall 3s are in the readings again")
                 self._write_issues.discard(issue_id)
                 ir.async_delete_issue(self.hass, DOMAIN, issue_id)
@@ -2897,6 +2908,7 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         ir.async_create_issue(
             self.hass, DOMAIN, issue_id,
             is_fixable=False,
+            is_persistent=False,
             severity=ir.IssueSeverity.WARNING,
             translation_key="powerwall_follower_wifi" if signed and self._wifi_host
             else "powerwall_follower_hotspot" if signed and self.follower_host
@@ -3306,7 +3318,12 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         ir.async_delete_issue(self.hass, DOMAIN, f"fleet_signin_{self.config_entry.entry_id}")
         ir.async_delete_issue(self.hass, DOMAIN, f"wrong_gateway_{self.config_entry.entry_id}")
         self._wrong_gateway = False
+        # The missing-follower repair stays, so an Ignore survives a reload.
+        # It goes when the followers are back, or with the config entry.
+        keep = f"powerwall_follower_hidden_{self.config_entry.entry_id}"
         for issue_id in self._issues | self._write_issues:
+            if issue_id == keep:
+                continue
             ir.async_delete_issue(self.hass, DOMAIN, issue_id)
         self._issues = set()
         self._write_issues = set()
