@@ -66,7 +66,8 @@ DISPATCH_FALLBACK_SETTLE_SECONDS = 60
 # refused dispatch or resume is sent again through Tesla's cloud (the
 # device_command relay of aiopytedapi, with the same key), which the gateway
 # takes while Remote Service Access is on in the Tesla app (2.11.0; off by
-# default: every command is then a cloud request, billed on a Tesla Fleet app).
+# default: every command is then a cloud request, which may be billed on a
+# Tesla Fleet app: Tesla doesn't document or price device_command).
 CONF_DISPATCH_CLOUD = "dispatch_cloud_relay"
 # A cloud-only entry that reads the gateway through Tesla's cloud (the cloud
 # relay) can go off-grid and reconnect through it too (2.12.0; off by default:
@@ -194,7 +195,7 @@ PATH_NONE = "none"
 PATH_RELAY = "relay"
 CONNECTION_PATHS = [PATH_SIGNED, PATH_WIFI_FALLBACK, PATH_WIFI_PASSWORD, PATH_RELAY, PATH_CLOUD, PATH_NONE]
 # The gateway is read through the relay at most this often: each poll is
-# several requests through Tesla, billed on a Tesla Fleet app.
+# several requests through Tesla, which may be billed on a Tesla Fleet app.
 CLOUD_RELAY_SECONDS = 300
 
 # Defaults
@@ -278,7 +279,8 @@ CLOUD_GRID_RETRY_SECONDS = 600
 CLOUD_HISTORY_SECONDS = 300
 # Cloud only: Tesla's own backup time estimate is read at most this often, and
 # its backup history (the grid outages) hourly. Each is one more request: the
-# Owner API is rate limited and a Tesla Fleet app is billed.
+# Owner API is rate limited, and on a Tesla Fleet app both are in the energy
+# history category, which Tesla hasn't priced.
 CLOUD_BACKUP_TIME_SECONDS = 300
 CLOUD_OUTAGES_SECONDS = 3600
 # Tesla tariff (cloud, optional): read every 6 hours.

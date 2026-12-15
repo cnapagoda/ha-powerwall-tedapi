@@ -1021,9 +1021,10 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     continue
                 fleet = FleetBackup(hass, api, int(data[CONF_FLEET_SITE_ID]))
                 provider = data.get(CONF_FLEET_PROVIDER)
-                # Teslemetry's plan allows a read a minute; calls on the
-                # user's own Tesla Fleet app are billed, so it reads like
-                # the Owner API, every 5 minutes.
+                # Teslemetry's plan allows a read a minute; the user's own
+                # Tesla Fleet app reads like the Owner API, every 5 minutes
+                # (live_status isn't charged, but no energy rate limit is
+                # published).
                 live_seconds = CLOUD_LIVE_SECONDS_FLEET if provider == PROVIDER_TESLEMETRY else CLOUD_LIVE_SECONDS_OWNER
                 backends.append(CloudBackend(
                     name, functools.partial(lambda fleet: fleet, fleet),
@@ -2358,7 +2359,8 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         old, else read now. None when the gateway can't say."""
         now = time.monotonic()
         # A cloud-only entry reads it through Tesla too, each read a request
-        # (billed on a Tesla Fleet app): the poll's answer is fresh enough.
+        # (which may be billed on a Tesla Fleet app): the poll's answer is
+        # fresh enough.
         fresh = REMOTE_SERVICE_SECONDS if self.cloud_only else REMOTE_SERVICE_FRESH_SECONDS
         if self._remote_service_at is not None and now - self._remote_service_at < fresh:
             return self._remote_service

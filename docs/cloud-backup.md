@@ -19,7 +19,7 @@ A [cloud-only](setup.md#d-cloud-only-no-local-connection) entry is the exception
 | You need | A Tesla sign-in ([how](setup.md#signing-in-to-tesla)) | Tesla Fleet: a developer app ([details](setup.md#tesla-fleet-your-own-developer-app)). Teslemetry: a Teslemetry plan. Either way the energy permissions: `energy_device_data` to read, `energy_cmds` to change settings |
 | Reads | Tesla's site settings, at most every 5 minutes while needed; Storm Watch and the other cloud-only values every 30 minutes; the energy history every 5 minutes when the gateway's counters aren't available | The same |
 | Token | Kept and refreshed here (`config/tesla_tedapi/.pypowerwall.auth`) | Kept in this integration's entry. A Tesla Fleet token is refreshed here; a Teslemetry access token ([from its console](https://teslemetry.com/console)) isn't: when it stops working, sign in again with a new one |
-| Cost | None | Calls count on your Tesla developer account (Tesla Fleet) or Teslemetry plan |
+| Cost | None | Tesla Fleet: Tesla doesn't charge for the live status and site details. The energy history and setting changes are in energy categories Tesla hasn't priced, so they cost nothing today. Teslemetry: your plan |
 | Risk | Tesla may stop accepting Owner API tokens one day | Tesla Fleet needs a developer app and key hosting ([details](setup.md#registering-with-the-fleet-api-developers)) |
 
 The Fleet API is Tesla's official API. Add the Owner API as a second backup if you like. If you also use Home Assistant's Tesla Fleet or Teslemetry integration, the sign-in here is separate: neither changes the other.
@@ -43,7 +43,7 @@ Without a cloud backup, the entities that need one (Storm Watch, the off-grid re
 - **Tesla's cloud caps the backup reserve at 80 %.** Locally any value up to 100 % works. To charge to full and hold it, use a [max backup](actions.md#tesla_tedapistart_max_backup).
 - Each backup is checked with a real read about once an hour (10 minutes after a failure). This keeps the Owner API sign-in fresh, so a broken sign-in shows up before you need it.
 - When the gateway can't be reached but the cloud keeps the settings working, this is logged once as a warning, and again when the gateway answers.
-- **Live status:** the backup also provides [Wall Connector](entities.md#wall-connector) readings and, with the **Cloud readings while the gateway is unreachable** option, power, battery level, battery energy remaining and full capacity while the gateway can't be reached. With the same option, **Grid status** and **Grid connected** use a recent cloud reading (`source: cloud`), and automations that watch them can react to it. The gateway's own reading still drives outage tracking and grid controls. Live status is read every minute through Teslemetry and every 5 minutes through the Owner API or your own Tesla Fleet app (Tesla bills its calls), only when needed.
+- **Live status:** the backup also provides [Wall Connector](entities.md#wall-connector) readings and, with the **Cloud readings while the gateway is unreachable** option, power, battery level, battery energy remaining and full capacity while the gateway can't be reached. With the same option, **Grid status** and **Grid connected** use a recent cloud reading (`source: cloud`), and automations that watch them can react to it. The gateway's own reading still drives outage tracking and grid controls. Live status is read every minute through Teslemetry and every 5 minutes through the Owner API or your own Tesla Fleet app, only when needed.
 
 ## When a backup stops working
 
