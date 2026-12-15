@@ -1053,16 +1053,38 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return self._wifi_host or (self._host if self._host == DEFAULT_HOST_WIFI else "")
 
     @property
-    def dispatch_supported(self) -> bool:
+    def local_commands(self) -> bool:
+        """The signed connection: every gateway command (dispatch, max
+        backup, going off-grid, calibration delay, site limits)."""
         return self._conn_mode == MODE_V1R
+
+    @property
+    def dispatch_supported(self) -> bool:
+        """Battery dispatch: over the signed connection, or for a cloud-only
+        entry through Tesla's cloud relay (relay_dispatch)."""
+        return self.local_commands or self.relay_dispatch
 
     @property
     def dispatch_cloud(self) -> bool:
         """Battery commands the firmware refuses from the key go through
         Tesla's cloud relay instead (option): the signed connection, with a
-        cloud backup to carry them."""
-        return (self.dispatch_supported and bool(self._rsa_key_path) and bool(self.backends)
-                and bool(self.config_entry.options.get(CONF_DISPATCH_CLOUD)))
+        cloud backup to carry them; for a cloud-only entry, every one."""
+        return ((self.local_commands and bool(self._rsa_key_path) and bool(self.backends)
+                 and bool(self.config_entry.options.get(CONF_DISPATCH_CLOUD))) or self.relay_dispatch)
+
+    @property
+    def relay_dispatch(self) -> bool:
+        """Cloud only, reading the gateway through Tesla's cloud relay, with
+        the option for battery commands through Tesla's cloud: every battery
+        dispatch and resume goes through the relay with the registered key
+        (there is no local connection to try first)."""
+        return self.relay and bool(self.config_entry.options.get(CONF_DISPATCH_CLOUD))
+
+    @property
+    def commands_via_cloud(self) -> bool:
+        """Battery commands go through Tesla's cloud now: longer commands,
+        renewed less often."""
+        return self.dispatch_via_cloud or self.relay_dispatch
 
     @property
     def counters_supported(self) -> bool:
@@ -2049,12 +2071,14 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             _LOGGER.debug("Cloud relay for battery commands through %s", backend.label)
         return self._relay_pw
 
-    def _send_cloud(self, kind: str, refusal: GatewayRejectedError, call: Callable[[Any], Any]) -> dict[str, Any]:
+    def _send_cloud(self, kind: str, refusal: GatewayRejectedError | None,
+                    call: Callable[[Any], Any]) -> dict[str, Any]:
         """A battery command the firmware refused locally (#52), sent again
         through Tesla's cloud relay with the same key (option): the gateway
         takes it from Tesla while Remote Service Access is on in the Tesla
-        app. The local refusal still counts (async_send_* keeps the repair)."""
-        self._pending_refusal = self._not_granted_error(refusal)
+        app. The local refusal still counts (async_send_* keeps the repair).
+        No refusal: a cloud-only entry, which sends every command this way."""
+        self._pending_refusal = self._not_granted_error(refusal) if refusal is not None else None
         try:
             self._remote_service_for_cloud()
             result = call(self._command_relay())
@@ -2081,6 +2105,9 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         pw = self._pw
         if pw is None or getattr(pw, "tedapi_mode", None) != "v1r":
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="dispatch_needs_v1r")
+        if self.relay_dispatch:
+            return self._send_cloud("dispatch", None,
+                                    lambda relay: relay.dispatch_battery_power(power_watts, duration_seconds))
         result: dict[str, Any] | None
         try:
             result = pw.dispatch_battery_power(power_watts, duration_seconds)
@@ -2110,6 +2137,8 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         pw = self._pw
         if pw is None or getattr(pw, "tedapi_mode", None) != "v1r":
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="dispatch_needs_v1r")
+        if self.relay_dispatch:
+            return self._send_cloud("resume", None, lambda relay: relay.resume_battery_operation())
         result: dict[str, Any] | None
         try:
             result = pw.resume_battery_operation()
@@ -2175,7 +2204,7 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return
         if refusal is not None:
             self._commands_refused(refusal, command)
-        if not self.dispatch_via_cloud:
+        if not self.dispatch_via_cloud and not self.relay_dispatch:
             _LOGGER.warning("Battery commands go through Tesla's cloud (%s) while the firmware refuses them "
                             "from this key", self._relay_backend)
         self.dispatch_via_cloud = True
@@ -2241,7 +2270,10 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         cloud: the last answer if it's at most REMOTE_SERVICE_FRESH_SECONDS
         old, else read now. None when the gateway can't say."""
         now = time.monotonic()
-        if self._remote_service_at is not None and now - self._remote_service_at < REMOTE_SERVICE_FRESH_SECONDS:
+        # A cloud-only entry reads it through Tesla too, each read a request
+        # (billed on a Tesla Fleet app): the poll's answer is fresh enough.
+        fresh = REMOTE_SERVICE_SECONDS if self.cloud_only else REMOTE_SERVICE_FRESH_SECONDS
+        if self._remote_service_at is not None and now - self._remote_service_at < fresh:
             return self._remote_service
         try:
             grant = remote_service(pw.get_device_controller())
@@ -2305,22 +2337,24 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """Open or close Remote Service Access over the signed connection,
         and when the gateway refuses that or doesn't answer, once through
         Tesla's cloud relay."""
-        try:
-            access = call(self._pw)
-        except Exception as err:  # noqa: BLE001
-            self._note_command(kind, err)
-            _LOGGER.debug("%s over the signed connection failed (%s: %s); trying through Tesla's cloud",
-                          kind, type(err).__name__, scrub(err))
+        if not self.cloud_only:  # a cloud-only entry has no local connection to try
             try:
-                access = call(self._command_relay())
-            except HomeAssistantError:
-                raise  # no cloud backup to send it through
-            except Exception as cloud_err:
-                self._note_command(f"{kind}_cloud", cloud_err)
-                raise
-            self._note_command(f"{kind}_cloud")
-            return access
-        self._note_command(kind)
+                access = call(self._pw)
+            except Exception as err:  # noqa: BLE001
+                self._note_command(kind, err)
+                _LOGGER.debug("%s over the signed connection failed (%s: %s); trying through Tesla's cloud",
+                              kind, type(err).__name__, scrub(err))
+            else:
+                self._note_command(kind)
+                return access
+        try:
+            access = call(self._command_relay())
+        except HomeAssistantError:
+            raise  # no cloud backup to send it through
+        except Exception as cloud_err:
+            self._note_command(f"{kind}_cloud", cloud_err)
+            raise
+        self._note_command(f"{kind}_cloud")
         return access
 
     def _close_remote_service(self) -> None:

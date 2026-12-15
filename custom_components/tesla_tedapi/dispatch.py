@@ -192,7 +192,7 @@ class DispatchSession:
     def _chunk_seconds(self) -> int:
         """How long one command covers: longer through Tesla's cloud, where
         each renewal is a cloud request."""
-        return DISPATCH_CLOUD_CHUNK_SECONDS if self.coordinator.dispatch_via_cloud else DISPATCH_CHUNK_SECONDS
+        return DISPATCH_CLOUD_CHUNK_SECONDS if self.coordinator.commands_via_cloud else DISPATCH_CHUNK_SECONDS
 
     def _chunk(self, state: DispatchState) -> int:
         left = (state.ends - dt_util.utcnow()).total_seconds()
@@ -205,7 +205,7 @@ class DispatchSession:
         """Locally a command is renewed at every tick. Through Tesla's cloud
         only every DISPATCH_CLOUD_RENEW_SECONDS, or half the command's length
         if that's shorter, so a failed renewal still has ticks to retry."""
-        if not self.coordinator.dispatch_via_cloud or self._sent_at is None:
+        if not self.coordinator.commands_via_cloud or self._sent_at is None:
             return True
         return time.monotonic() - self._sent_at >= min(DISPATCH_CLOUD_RENEW_SECONDS, self._sent_chunk / 2)
 
@@ -228,7 +228,7 @@ class DispatchSession:
             "fallback": s.fallback,
             # The commands go through Tesla's cloud while the firmware refuses
             # them locally (option).
-            "via_cloud": self.coordinator.dispatch_via_cloud,
+            "via_cloud": self.coordinator.commands_via_cloud,
         }
 
     # ---- control ----

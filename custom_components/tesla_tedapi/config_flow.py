@@ -1559,8 +1559,9 @@ class TedapiOptionsFlow(TeslaLoginMixin, OptionsFlow):
         # The cloud relay: a cloud-only entry that has a registered key.
         relay = (cloud and self.config_entry.data.get(CONF_CONNECTION_MODE) == MODE_CLOUD
                  and bool(self.config_entry.data.get(CONF_RSA_KEY_PATH)))
-        # Battery commands through Tesla's cloud: a signed entry with a cloud backup.
-        dispatch_cloud = (cloud and self.config_entry.data.get(CONF_CONNECTION_MODE) == MODE_V1R
+        # Battery commands through Tesla's cloud: a signed entry with a cloud
+        # backup, or a cloud-only entry with a registered key (the relay).
+        dispatch_cloud = (cloud and self.config_entry.data.get(CONF_CONNECTION_MODE) in (MODE_V1R, MODE_CLOUD)
                           and bool(self.config_entry.data.get(CONF_RSA_KEY_PATH)))
         advanced: dict[Any, Any] = {
             **({vol.Required(CONF_TESLA_TARIFF, default=opts.get(CONF_TESLA_TARIFF, False)): bool,

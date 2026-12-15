@@ -217,7 +217,7 @@ def _session(hass: HomeAssistant, call: ServiceCall) -> DispatchSession:
 
 def _max_backup_coordinator(hass: HomeAssistant, call: ServiceCall) -> TedapiCoordinator:
     coordinator = _entry(hass, call).runtime_data.coordinator
-    if not coordinator.dispatch_supported:
+    if not coordinator.local_commands:
         raise ServiceValidationError(
             "A max backup needs the signed (v1r) connection",
             translation_domain=DOMAIN, translation_key="max_backup_needs_v1r",
@@ -398,7 +398,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: TedapiConfigEntry) -> bo
     entry.runtime_data = TedapiRuntimeData(
         coordinator=coordinator,
         dispatch=DispatchSession(hass, coordinator) if coordinator.dispatch_supported else None,
-        off_grid=OffGridSession(hass, coordinator) if coordinator.dispatch_supported else None,
+        off_grid=OffGridSession(hass, coordinator) if coordinator.local_commands else None,
         applied_data=dict(entry.data),
         applied_options=dict(entry.options),
     )

@@ -68,6 +68,10 @@ def _freeze_button(direction: str) -> TedapiButtonEntityDescription:
     )
 
 
+# The buttons that send battery dispatch commands, which a cloud-only entry
+# can send through Tesla's cloud too.
+DISPATCH_BUTTONS = frozenset({"stop_dispatch", "freeze_charge_only", "freeze_discharge_only"})
+
 BUTTONS: tuple[TedapiButtonEntityDescription, ...] = (
     TedapiButtonEntityDescription(
         key="stop_dispatch",
@@ -115,8 +119,12 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     runtime = entry.runtime_data
-    if runtime.coordinator.dispatch_supported:
+    if runtime.coordinator.local_commands:
         async_add_entities(TedapiButton(runtime, description) for description in BUTTONS)
+    elif runtime.coordinator.dispatch_supported:
+        # Battery dispatch through Tesla's cloud (cloud only): its buttons only.
+        async_add_entities(TedapiButton(runtime, description) for description in BUTTONS
+                           if description.key in DISPATCH_BUTTONS)
 
 
 class TedapiButton(TedapiEntity, ButtonEntity):
