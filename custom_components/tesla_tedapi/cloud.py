@@ -185,6 +185,11 @@ def site_extras(info: dict[str, Any], user_settings: dict[str, Any], components:
         "storm_active": live.get("storm_mode_active"),
         "grid_services_enabled": components.get("grid_services_enabled"),
         "grid_services_active": live.get("grid_services_active"),
+        # Shown whenever Tesla reports grid services at all, also with
+        # grid_services_enabled false: a VPP event can run on such a site (#62).
+        "grid_services_reported": (components.get("grid_services_enabled") is True
+                                   or isinstance(live.get("grid_services_active"), bool)
+                                   or _number(live.get("grid_services_power"))),
         "off_grid_reserve_supported": components.get("off_grid_vehicle_charging_reserve_supported"),
         "off_grid_reserve": info.get("off_grid_vehicle_charging_reserve_percent"),
         # How many Wall Connectors the site has (None without any): their
@@ -602,6 +607,13 @@ class OwnerBackup:
         """Tesla's backup history of the last month: the times the site ran
         off-grid (read fresh: the coordinator keeps its own cache)."""
         return dict(self._run(self._site.get_history("backup", "month", force=True)).raw)
+
+    def get_programs(self) -> Any:
+        """The site's VPP programs as the Tesla app reads them (an Owner API
+        endpoint Tesla doesn't document), for diagnostics (#62)."""
+        path = f"api/1/energy_sites/{self._site.site_id}/programs"
+        answer = self._run(self._site.api.request("GET", path))
+        return answer.get("response") if isinstance(answer, dict) else answer
 
     def relay_api(self) -> tuple[Any, int]:
         """The Owner API client and the site, for the cloud relay."""

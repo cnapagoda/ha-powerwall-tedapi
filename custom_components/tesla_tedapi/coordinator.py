@@ -1410,6 +1410,18 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             raise HomeAssistantError("not connected to the gateway")
         return pw.get_config() or {}
 
+    def read_vpp_programs(self) -> dict[str, Any]:
+        """Tesla's VPP programs for the site through each cloud backup, for
+        diagnostics (blocking; one request each, only when diagnostics are
+        downloaded): what an enrolled site's answer looks like (#62)."""
+        answers: dict[str, Any] = {}
+        for backend in self.backends:
+            try:
+                answers[backend.name] = backend.get_client().get_programs()
+            except Exception as err:  # noqa: BLE001
+                answers[backend.name] = {"error": f"{type(err).__name__}: {scrub(err)}"}
+        return answers
+
     @staticmethod
     def _read_site_info(pw: Any) -> dict[str, Any] | None:
         """The gateway's own config ("site_info"), or None if it can't be read.

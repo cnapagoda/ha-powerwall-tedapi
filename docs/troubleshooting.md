@@ -84,6 +84,7 @@ A correct password returns a `token`. Several wrong ones lock the login for a fe
 | Symptom | Try |
 |---|---|
 | Settings change back by themselves | Usually a retailer, VPP or another app with access to your Tesla account. For the export rule and grid charging, see [Dropped settings](dropped-settings.md): the Powerwall itself drops them. |
+| The battery discharges at a fixed power and exports, against the operation mode and export setting, with no dispatch running | Possibly a virtual power plant (VPP) event. Tesla can run one on a site it lists as not enrolled in grid services; then **Grid services active** (cloud backup) is the only sign, if Tesla sets it. The Powerwall's own gateway doesn't report VPP events. |
 | Grid charging turns itself on | The Powerwall dropped the setting. With **Restore settings when the Powerwall drops them** on, it's written back within a couple of minutes (signed connection). |
 | Backup reserve shows 80 % after setting more | The gateway didn't take the change, so it went through Tesla's cloud, which caps the reserve at 80 %. A repair says so. Check the gateway connection. To charge to full and hold it, use [max backup](actions.md#tesla_tedapistart_max_backup). |
 | Settings entities missing | A Wi-Fi password connection without a cloud backup is read-only, so there are no settings entities. Add a cloud backup, or switch to signed (**⋮ → Reconfigure** with a key). |

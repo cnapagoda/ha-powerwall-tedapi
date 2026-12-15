@@ -114,6 +114,8 @@ class FakePowerwall:
     # Cloud only, the Owner API: backup_time_remaining's answer and the backup
     # history (calendar_history, kind backup); None: Tesla gives none.
     backup_time: dict | None = None
+    # The Owner API's VPP programs answer (None: Tesla refuses the request).
+    programs: dict | None = None
     backup_history: dict | None = None
     cloud_requests: list[str] = []
 
@@ -436,6 +438,10 @@ class FakeSite:
         from aiopytedapi.cloud import CloudError
 
         FakePowerwall.cloud_requests.append(f"{method} {path}")
+        if path.endswith("/programs"):
+            if FakePowerwall.programs is None:
+                raise CloudError("Owner API HTTP 404", 404)
+            return {"response": FakePowerwall.programs}
         if FakePowerwall.cloud_reads_fail or FakePowerwall.backup_time is None:
             raise CloudError("Owner API HTTP 408", 408)
         return {"response": FakePowerwall.backup_time}
@@ -583,6 +589,7 @@ def fake_powerwall():
     FakePowerwall.grid_charging_disallow = True
     FakePowerwall.cloud_reads_fail = False
     FakePowerwall.backup_time = FakePowerwall.backup_history = None
+    FakePowerwall.programs = None
     FakePowerwall.cloud_requests = []
     FakePowerwall.non_export_configured = False
     FakePowerwall.storm_capable = True
@@ -757,6 +764,8 @@ class FakeFleetServer:
         # None: the server answers without them.
         self.backup_time: dict[str, Any] | None = None
         self.backup_history: dict[str, Any] | None = None
+        # The VPP programs answer (not in Tesla's Fleet API documentation).
+        self.programs: dict[str, Any] | None = None
         self.fail: Exception | None = None
         self.hang = False
 
@@ -785,6 +794,8 @@ class FakeFleetServer:
             return {"response": self.live}
         if path.endswith("/backup_time_remaining"):
             return {"response": self.backup_time}
+        if path.endswith("/programs"):
+            return {"response": self.programs}
         if "/calendar_history?" in path:
             query = dict(part.split("=", 1) for part in path.split("?", 1)[1].split("&"))
             if query["kind"] == "backup":

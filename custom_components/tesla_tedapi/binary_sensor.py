@@ -64,7 +64,7 @@ async def async_setup_entry(
     if coordinator.cloud_enabled:
         add_when_reported(entry, coordinator, async_add_entities, [
             ("storm_watch_capable", lambda: CloudStateSensor(coordinator, "storm_watch_active", "storm_active")),
-            ("grid_services_enabled",
+            ("grid_services_reported",
              lambda: CloudStateSensor(coordinator, "grid_services_active", "grid_services_active")),
             ("backup_capable_reported",
              lambda: CloudStateSensor(coordinator, "backup_capable", "backup_capable", diagnostic=True)),

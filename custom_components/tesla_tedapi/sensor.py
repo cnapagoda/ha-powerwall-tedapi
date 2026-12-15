@@ -719,10 +719,11 @@ CLOUD_EXTRA_ENERGY: tuple[TedapiSensorEntityDescription, ...] = tuple(
     description for key in CLOUD_ENERGY_EXTRAS for description in (_energy(key), _energy_today(key)))
 
 # The cloud's own power readings (the gateway's meters don't have them),
-# cloud only: grid services power once the site is enrolled in grid
-# services, generator power once Tesla has reported a generator producing.
+# cloud only: grid services power once Tesla reports grid services for the
+# site (enrolled or not: #62), generator power once Tesla has reported a
+# generator producing.
 CLOUD_LIVE_SENSORS: tuple[tuple[TedapiSensorEntityDescription, Callable[[dict[str, Any]], bool]], ...] = (
-    (_power("grid_services_power"), lambda d: bool((d.get("cloud_extras") or {}).get("grid_services_enabled"))),
+    (_power("grid_services_power"), lambda d: bool((d.get("cloud_extras") or {}).get("grid_services_reported"))),
     (replace(_power("generator_power"), entity_registry_enabled_default=False),
      lambda d: bool(d.get("generator_power")) or bool((d.get("energy") or {}).get("generator_energy_produced"))),
 )

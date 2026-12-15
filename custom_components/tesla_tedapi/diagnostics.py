@@ -134,6 +134,18 @@ def number_packs(data: dict[str, Any]) -> tuple[dict[str, Any], tuple[str, ...]]
     return (_rename(data, names) if names else data), serials
 
 
+def _without_partner_names(value: Any) -> Any:
+    """The partners' names (the companies the site was bought from or
+    installed by) redacted anywhere in Tesla's VPP programs answer."""
+    if isinstance(value, dict):
+        return {k: ([{**p, "name": REDACTED} if isinstance(p, dict) and "name" in p else p for p in v]
+                    if k == "partners" and isinstance(v, list) else _without_partner_names(v))
+                for k, v in value.items()}
+    if isinstance(value, list):
+        return [_without_partner_names(v) for v in value]
+    return value
+
+
 def _secrets(*values: Any) -> tuple[str, ...]:
     """Strings to redact wherever they appear; for a DIN also its serial part."""
     found: list[str] = []
@@ -200,6 +212,11 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: TedapiC
         "data": redact_values(async_redact_data(data, TO_REDACT), secrets),
         "tesla_tariff": redact_tariff(coordinator.tariff, secrets) if coordinator.tariff_enabled else None,
     }
+    if coordinator.backends:
+        # Tesla's VPP programs for the site, read now: the shape an enrolled
+        # site's answer has (#62). The partners' names are the installer's.
+        programs = await hass.async_add_executor_job(coordinator.read_vpp_programs)
+        result["vpp_programs"] = redact_config(_without_partner_names(programs), secrets)
     if entry.options.get(CONF_DIAGNOSTICS_GATEWAY):
         try:
             config = await hass.async_add_executor_job(coordinator.read_gateway_config)

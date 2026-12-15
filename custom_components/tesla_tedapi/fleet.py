@@ -223,6 +223,11 @@ class FleetApi:
         answer = resp.get("response") if isinstance(resp, dict) else None
         return answer if isinstance(answer, dict) else {}
 
+    async def programs(self, site_id: int) -> Any:
+        """The site's VPP programs (not in Tesla's Fleet API documentation)."""
+        resp = await self.request("GET", f"api/1/energy_sites/{site_id}/programs")
+        return resp.get("response") if isinstance(resp, dict) else resp
+
     async def post(self, site_id: int, endpoint: str, body: dict[str, Any]) -> Any:
         return await self.request("POST", f"api/1/energy_sites/{site_id}/{endpoint}", body)
 
@@ -437,6 +442,10 @@ class FleetBackup:
         zone = self._site_info().get("installation_time_zone")
         zone = zone if isinstance(zone, str) and zone else "UTC"
         return self._run(lambda api: api.backup_history(self._site_id, zone))
+
+    def get_programs(self) -> Any:
+        """The site's VPP programs, for diagnostics (#62)."""
+        return self._run(lambda api: api.programs(self._site_id))
 
     def relay_api(self) -> tuple[Any, int]:
         """This sign-in as aiopytedapi's CloudApi, and the site, for the cloud relay."""

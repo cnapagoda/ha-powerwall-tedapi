@@ -111,7 +111,7 @@ async def test_readings_and_settings_come_from_the_cloud(hass: HomeAssistant, fa
         "battery_discharge_power", "battery_charge_power", "battery_level", "battery_full_capacity",
         "battery_energy_remaining", "backup_time_remaining", "grid_status", "setup_health", "grid_connected",
         "storm_watch_active", "backup_capable", "backup_reserve", "operation_mode", "grid_export", "grid_charging",
-        "storm_watch",
+        "storm_watch", "grid_services_active", "grid_services_power",
         *ENERGY, *(f"{key}_today" for key in ENERGY), *(f"flow_{name}" for name in FLOWS)}
     assert entry.runtime_data.dispatch is None and entry.runtime_data.off_grid is None
     # Backup time from the cloud's figures: the usable 7.61 kWh at 754.4 W.
