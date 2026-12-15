@@ -26,7 +26,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
-from .cloud import site_extras
+from .cloud import backup_hours, site_extras
 from .const import (
     CONF_FLEET_PROVIDER,
     CONF_FLEET_SERVER,
@@ -209,6 +209,19 @@ class FleetApi:
         series = answer.get("time_series") if isinstance(answer, dict) else None
         entries = tuple(entry for entry in series if isinstance(entry, dict)) if isinstance(series, list) else ()
         return SiteHistory("energy", period, time_zone, entries, answer if isinstance(answer, dict) else {})
+
+    async def backup_time_remaining(self, site_id: int) -> Any:
+        """Tesla's own backup time estimate ({"time_remaining_hours": ...})."""
+        resp = await self.request("GET", f"api/1/energy_sites/{site_id}/backup_time_remaining")
+        return resp.get("response") if isinstance(resp, dict) else None
+
+    async def backup_history(self, site_id: int, time_zone: str) -> dict[str, Any]:
+        """The site's backup history of the last month (calendar_history, kind
+        backup): its events, each a timestamp and a duration."""
+        query = urlencode({"kind": "backup", "period": "month", "time_zone": time_zone})
+        resp = await self.request("GET", f"api/1/energy_sites/{site_id}/calendar_history?{query}")
+        answer = resp.get("response") if isinstance(resp, dict) else None
+        return answer if isinstance(answer, dict) else {}
 
     async def post(self, site_id: int, endpoint: str, body: dict[str, Any]) -> Any:
         return await self.request("POST", f"api/1/energy_sites/{site_id}/{endpoint}", body)
@@ -413,6 +426,17 @@ class FleetBackup:
         zone = self._site_info().get("installation_time_zone")
         zone = zone if isinstance(zone, str) and zone else "UTC"
         return self._run(lambda api: api.energy_history(self._site_id, period, zone))
+
+    def get_backup_time(self) -> float | None:
+        """Tesla's own backup time estimate, in hours."""
+        return backup_hours(self._run(lambda api: api.backup_time_remaining(self._site_id)))
+
+    def get_backup_history(self) -> dict[str, Any]:
+        """Tesla's backup history of the last month: the times the site ran
+        off-grid."""
+        zone = self._site_info().get("installation_time_zone")
+        zone = zone if isinstance(zone, str) and zone else "UTC"
+        return self._run(lambda api: api.backup_history(self._site_id, zone))
 
     def relay_api(self) -> tuple[Any, int]:
         """This sign-in as aiopytedapi's CloudApi, and the site, for the cloud relay."""

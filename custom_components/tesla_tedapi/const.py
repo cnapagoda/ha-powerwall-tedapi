@@ -264,6 +264,11 @@ CLOUD_GRID_RETRY_SECONDS = 600
 # without the gateway's counters) is read at most this often: Tesla updates
 # it every few minutes, and the Owner API is rate limited.
 CLOUD_HISTORY_SECONDS = 300
+# Cloud only: Tesla's own backup time estimate is read at most this often, and
+# its backup history (the grid outages) hourly. Each is one more request: the
+# Owner API is rate limited and a Tesla Fleet app is billed.
+CLOUD_BACKUP_TIME_SECONDS = 300
+CLOUD_OUTAGES_SECONDS = 3600
 # Tesla tariff (cloud, optional): read every 6 hours.
 TARIFF_SECONDS = 6 * 3600
 # After a write, the tariff is read back after these waits (at 0, 1, 3, 7, 15

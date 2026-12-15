@@ -19,6 +19,7 @@ from aiopytedapi import SiteLimits, cloud as tesla
 from aiopytedapi.models import EXPORT_LIMIT_KEY, IMPORT_LIMIT_KEY
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.util import dt as dt_util
 
 from .client import wait_for
 from .const import (
@@ -102,6 +103,11 @@ class CloudBackend:
     # time, histories), read only without the gateway's counters and at most
     # every CLOUD_HISTORY_SECONDS.
     history: tuple[float, dict[str, Any]] | None = None
+    # Cloud only: Tesla's own backup time estimate (hours, None when it gave
+    # none) and its backup history (None when it gave none), each with the
+    # monotonic time of the read, good or failed.
+    backup_time: tuple[float, float | None] | None = None
+    outages: tuple[float, dict[str, Any] | None] | None = None
     # When that live status was read (UTC).
     live_at: datetime | None = None
     # That live status had no usable grid state (see CLOUD_GRID_RETRY_SECONDS).
@@ -329,6 +335,46 @@ LIVE_READINGS = {
 LIVE_ENERGY = {"battery_remaining_kwh": "energy_left", "battery_full_kwh": "total_pack_energy"}
 
 
+def backup_hours(answer: Any) -> float | None:
+    """Tesla's own estimate of how long the battery lasts in an outage
+    (backup_time_remaining), in hours. None when the answer has none."""
+    hours = answer.get("time_remaining_hours") if isinstance(answer, dict) else None
+    return round(float(hours), 2) if _number(hours) and hours >= 0 else None
+
+
+def outage_history(answer: Any, now: datetime) -> dict[str, Any] | None:
+    """Tesla's backup history (calendar_history, kind backup) as the outage
+    sensors read it, like OutageTracker.summary. Each event is a time the
+    site ran off-grid, "Go off-grid" included: Tesla doesn't say which.
+    `duration` is in milliseconds (Tesla's documentation says seconds). The
+    month's figures count the events that started in it. None when the answer
+    has no event list."""
+    events = answer.get("events") if isinstance(answer, dict) else None
+    if not isinstance(events, list):
+        return None
+    runs: list[tuple[datetime, float]] = []
+    for event in _dicts(events):
+        stamp, duration = event.get("timestamp"), event.get("duration")
+        start = dt_util.parse_datetime(stamp) if isinstance(stamp, str) else None
+        if start is not None and start.tzinfo is not None and _number(duration) and duration >= 0:
+            runs.append((dt_util.as_utc(start), duration / 1000))
+    month = dt_util.as_local(now).strftime("%Y-%m")
+    this_month = [seconds for start, seconds in runs if dt_util.as_local(start).strftime("%Y-%m") == month]
+    last = max(runs, default=None)
+    total = answer.get("total_events")
+    return {
+        "ongoing": False,
+        "last_start": last[0] if last else None,
+        "last_end": last[0] + timedelta(seconds=last[1]) if last else None,
+        "last_duration": last[1] if last else None,
+        "month": month,
+        "month_count": len(this_month),
+        "month_seconds": sum(this_month),
+        "total_count": int(total) if _number(total) else len(runs),
+        "source": "cloud",
+    }
+
+
 def _live_timestamp(live: dict[str, Any]) -> datetime | None:
     stamp = (live or {}).get("timestamp")
     if isinstance(stamp, str):
@@ -540,6 +586,18 @@ class OwnerBackup:
         """Tesla's energy history for one period (read fresh: the coordinator
         keeps its own cache)."""
         return self._run(self._site.get_history("energy", period, force=True))
+
+    def get_backup_time(self) -> float | None:
+        """Tesla's own backup time estimate, in hours (the library has no
+        call for it: its request, the site's own endpoint)."""
+        path = f"api/1/energy_sites/{self._site.site_id}/backup_time_remaining"
+        answer = self._run(self._site.api.request("GET", path))
+        return backup_hours(answer.get("response") if isinstance(answer, dict) else None)
+
+    def get_backup_history(self) -> dict[str, Any]:
+        """Tesla's backup history of the last month: the times the site ran
+        off-grid (read fresh: the coordinator keeps its own cache)."""
+        return dict(self._run(self._site.get_history("backup", "month", force=True)).raw)
 
     def relay_api(self) -> tuple[Any, int]:
         """The Owner API client and the site, for the cloud relay."""

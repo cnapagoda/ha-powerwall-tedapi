@@ -61,6 +61,7 @@ from .cloud import (
     live_readings,
     live_time,
     nameplate_readings,
+    outage_history,
     wall_connectors,
 )
 from .const import (
@@ -70,6 +71,7 @@ from .const import (
     BACKEND_OWNER,
     BACKUP_EVENTS_SECONDS,
     CLOUD_AUTH_FAILURES,
+    CLOUD_BACKUP_TIME_SECONDS,
     CLOUD_CACHE_SECONDS,
     CLOUD_CHECK_SECONDS,
     CLOUD_CHOICES,
@@ -77,6 +79,7 @@ from .const import (
     CLOUD_HISTORY_SECONDS,
     CLOUD_LIVE_SECONDS_FLEET,
     CLOUD_LIVE_SECONDS_OWNER,
+    CLOUD_OUTAGES_SECONDS,
     CLOUD_RELAY_SECONDS,
     CLOUD_RESERVE_CAP,
     CLOUD_RETRY_SECONDS,
@@ -902,6 +905,8 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._storm_active: bool | None = None
         # The last energy totals from the cloud's history (cloud_energy).
         self._cloud_energy_last: dict[str, Any] | None = None
+        # Cloud only: Tesla's last backup history answer (the grid outages).
+        self._cloud_outages: dict[str, Any] | None = None
         self._store: Store[dict[str, Any]] = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}")
         # Network status, site limits, calibration delay and registered keys
         # (aiopytedapi, async).
@@ -2506,6 +2511,7 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._storm_active = storm
         await self._async_cloud_live(data)
         await self._async_cloud_energy(data)
+        await self._async_cloud_outages(data)
         now = time.monotonic()
         check_due = self._tariff_check_at is not None and now >= self._tariff_check_at
         if self.tariff_enabled and (check_due or self._tariff_at is None or now - self._tariff_at >= TARIFF_SECONDS):
@@ -2650,6 +2656,12 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 data["readings_source"] = "cloud"
                 # The Owner API's is read only every few minutes: say how old.
                 data["readings_updated"] = live_time(live, read_at or dt_util.utcnow()).isoformat()
+                if self.cloud_only:
+                    # Tesla's own estimate, where it gives one: it knows the
+                    # usable energy, which the live status may not carry.
+                    hours = await self.hass.async_add_executor_job(self._cloud_backup_time)
+                    if hours is not None:
+                        data["backup_hours"], data["backup_hours_source"] = hours, "tesla"
 
     def _cloud_live(
         self, need_grid: bool,
@@ -2692,6 +2704,56 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             if grid is not None:
                 return live, read_at, grid
         return live, read_at, None
+
+    def _cloud_backup_time(self) -> float | None:
+        """Tesla's own backup time estimate (hours) from the first backup (in
+        order) that gives one, read at most every CLOUD_BACKUP_TIME_SECONDS;
+        None when none does."""
+        for backend in self.backends:
+            if backend.failing:
+                continue
+            now = time.monotonic()
+            if backend.backup_time is None or now - backend.backup_time[0] >= CLOUD_BACKUP_TIME_SECONDS:
+                hours = None
+                try:
+                    hours = backend.get_client().get_backup_time()
+                except Exception as err:  # noqa: BLE001
+                    _LOGGER.debug("%s backup time read failed: %s", backend.label, err)
+                backend.backup_time = (now, hours)
+            if backend.backup_time[1] is not None:
+                return backend.backup_time[1]
+        return None
+
+    async def _async_cloud_outages(self, data: dict[str, Any]) -> None:
+        """Without the gateway's readings (cloud only, no relay): the grid
+        outages from Tesla's backup history. The last answer stays while the
+        cloud doesn't give one."""
+        if self.gateway_readings or not self.backends:
+            return
+        history = await self.hass.async_add_executor_job(self._cloud_backup_history)
+        if history is not None:
+            self._cloud_outages = history
+        outages = outage_history(self._cloud_outages, dt_util.utcnow())
+        if outages is not None:
+            data["outages"] = outages
+
+    def _cloud_backup_history(self) -> dict[str, Any] | None:
+        """Tesla's backup history from the first backup (in order) that gives
+        it, read at most every CLOUD_OUTAGES_SECONDS; None when none does."""
+        for backend in self.backends:
+            if backend.failing:
+                continue
+            now = time.monotonic()
+            if backend.outages is None or now - backend.outages[0] >= CLOUD_OUTAGES_SECONDS:
+                history = None
+                try:
+                    history = backend.get_client().get_backup_history()
+                except Exception as err:  # noqa: BLE001
+                    _LOGGER.debug("%s backup history read failed: %s", backend.label, err)
+                backend.outages = (now, history if isinstance((history or {}).get("events"), list) else None)
+            if backend.outages[1] is not None:
+                return backend.outages[1]
+        return None
 
     async def _async_cloud_energy(self, data: dict[str, Any]) -> None:
         """Without the gateway's counters: the lifetime and today's energy
@@ -2812,7 +2874,8 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     "start": change.start.isoformat(),
                     "duration_seconds": change.duration_seconds,
                 })
-        data["outages"] = self.outages.summary(now)
+        # Cloud only: Tesla's backup history has given them already.
+        data.setdefault("outages", self.outages.summary(now))
 
     def _track_daily(self, data: dict[str, Any]) -> None:
         """Today's energy from the lifetime counters (gateway readings only;

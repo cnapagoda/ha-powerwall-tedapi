@@ -254,6 +254,10 @@ CLOUD_ONLY_SENSORS = CLOUD_READING_SENSORS | {"grid_status", "setup_health"}
 # the firmware version comes from the site info, which not every site has.
 CLOUD_CAPACITY_SENSORS = frozenset({"battery_energy_remaining", "battery_full_capacity", "backup_time_remaining",
                                     "firmware_version"})
+# In cloud only, made once Tesla's backup history has answered: the outages
+# then come from it instead of the gateway's grid status.
+CLOUD_OUTAGE_SENSORS = frozenset({"last_grid_outage", "last_grid_outage_duration", "grid_outages_month",
+                                  "grid_outage_time_month"})
 # In cloud only, the site info's import and export limits, read-only.
 CLOUD_SITE_SENSORS = frozenset({"site_import_limit", "site_export_limit"})
 
@@ -452,6 +456,8 @@ SENSORS: tuple[TedapiSensorEntityDescription, ...] = (
         state_class=SensorStateClass.MEASUREMENT,
         suggested_display_precision=1,
         value_fn=lambda d: d.get("backup_hours"),
+        # basis: tesla for Tesla's own estimate (cloud only).
+        attrs_fn=lambda d: {"basis": "tesla"} if d.get("backup_hours_source") == "tesla" else {},
     ),
     # Diagnostics
     TedapiSensorEntityDescription(
@@ -527,7 +533,8 @@ SENSORS: tuple[TedapiSensorEntityDescription, ...] = (
         device_class=SensorDeviceClass.TIMESTAMP,
         always_available=True,
         value_fn=lambda d: _outages(d).get("last_start"),
-        attrs_fn=lambda d: {"ended": _iso(_outages(d).get("last_end")), "ongoing": _outages(d).get("ongoing")},
+        attrs_fn=lambda d: {"ended": _iso(_outages(d).get("last_end")), "ongoing": _outages(d).get("ongoing"),
+                            **({"source": "cloud"} if _outages(d).get("source") == "cloud" else {})},
     ),
     TedapiSensorEntityDescription(
         key="last_grid_outage_duration",
@@ -1131,6 +1138,8 @@ async def async_setup_entry(
             # With a value now, or set up before (kept over a reading without one).
             capacity = [d for d in SENSORS if d.key in CLOUD_CAPACITY_SENSORS and d.key not in known
                         and (d.value_fn(data) is not None or _registered(d.key))]
+            capacity += [d for d in SENSORS if d.key in CLOUD_OUTAGE_SENSORS and d.key not in known
+                         and (_outages(data).get("source") == "cloud" or _registered(d.key))]
             site = [(d, reported) for d, reported in EXTRA_SENSORS if d.key in CLOUD_SITE_SENSORS]
             capacity += [d for d, reported in (*CLOUD_LIVE_SENSORS, *site)
                          if d.key not in known and (reported(data) or _registered(d.key))]

@@ -108,6 +108,11 @@ class FakePowerwall:
     # Cloud energy history (calendar_history, kind energy): period -> entries
     # (Wh); None = Tesla doesn't answer it.
     history: dict[str, list[dict]] | None = None
+    # Cloud only, the Owner API: backup_time_remaining's answer and the backup
+    # history (calendar_history, kind backup); None: Tesla gives none.
+    backup_time: dict | None = None
+    backup_history: dict | None = None
+    cloud_requests: list[str] = []
 
     def __init__(self, host: str = "", cloudmode: bool = False, **kwargs: Any) -> None:
         self.kwargs = {"host": host, "cloudmode": cloudmode, **kwargs}
@@ -402,8 +407,19 @@ class FakeSite:
 
     def __init__(self, api, *, site_id=None, **kwargs: Any) -> None:
         self.api = api
+        api.request = self._request
         self.site_id = site_id or 42
         self.fake = FakePowerwall(cloudmode=True, siteid=site_id)
+
+    async def _request(self, method: str, path: str, **kwargs: Any) -> Any:
+        """The Owner API's own request, for what the site client has no call
+        for (backup_time_remaining)."""
+        from aiopytedapi.cloud import CloudError
+
+        FakePowerwall.cloud_requests.append(f"{method} {path}")
+        if FakePowerwall.cloud_reads_fail or FakePowerwall.backup_time is None:
+            raise CloudError("Owner API HTTP 408", 408)
+        return {"response": FakePowerwall.backup_time}
 
     async def connect(self):
         return None
@@ -431,6 +447,12 @@ class FakeSite:
         """calendar_history: FakePowerwall.history[period] (Wh entries)."""
         from aiopytedapi.cloud import CloudResponseError, SiteHistory
 
+        if kind == "backup":
+            FakePowerwall.cloud_requests.append(f"history backup {period}")
+            if FakePowerwall.cloud_reads_fail or FakePowerwall.backup_history is None:
+                raise CloudResponseError("the calendar_history answer has no events list")
+            raw = FakePowerwall.backup_history
+            return SiteHistory(kind, period, "UTC", tuple(raw.get("events") or ()), raw)
         self.fake.history_reads.append(period)
         if FakePowerwall.cloud_reads_fail or FakePowerwall.history is None:
             raise CloudResponseError("the calendar_history answer is not an object")
@@ -540,6 +562,8 @@ def fake_powerwall():
     FakePowerwall.export_rule = "pv_only"
     FakePowerwall.grid_charging_disallow = True
     FakePowerwall.cloud_reads_fail = False
+    FakePowerwall.backup_time = FakePowerwall.backup_history = None
+    FakePowerwall.cloud_requests = []
     FakePowerwall.non_export_configured = False
     FakePowerwall.storm_capable = True
     FakePowerwall.backup_events = {"manual_backup": None, "backup_events": []}
@@ -709,6 +733,10 @@ class FakeFleetServer:
         self.tariff: dict | None = None
         # calendar_history (kind energy): period -> time_series entries (Wh).
         self.history: dict[str, list[dict[str, Any]]] = {}
+        # backup_time_remaining's answer and the backup history (kind backup);
+        # None: the server answers without them.
+        self.backup_time: dict[str, Any] | None = None
+        self.backup_history: dict[str, Any] | None = None
         self.fail: Exception | None = None
         self.hang = False
 
@@ -735,8 +763,12 @@ class FakeFleetServer:
             return {"response": {**self.info, **({"tariff_content_v2": self.tariff} if self.tariff else {})}}
         if path.endswith("/live_status"):
             return {"response": self.live}
+        if path.endswith("/backup_time_remaining"):
+            return {"response": self.backup_time}
         if "/calendar_history?" in path:
             query = dict(part.split("=", 1) for part in path.split("?", 1)[1].split("&"))
+            if query["kind"] == "backup":
+                return {"response": self.backup_history}
             return {"response": {"period": query["period"], "time_series": self.history.get(query["period"], [])}}
         if path.endswith("/time_of_use_settings"):
             self.tariff = body["tou_settings"]["tariff_content_v2"]
