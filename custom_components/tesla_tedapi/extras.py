@@ -12,6 +12,7 @@ keeps the last values. Commands need the signed (v1r) connection.
 """
 from __future__ import annotations
 
+from datetime import UTC
 import logging
 import time
 from typing import Any
@@ -20,6 +21,7 @@ from aiopytedapi import (
     WIFI_HOST,
     MessageFaultError,
     NotSupportedError,
+    RemoteServiceAccess,
     RsaKey,
     SiteLimits,
     TedapiClient,
@@ -53,16 +55,13 @@ def load_key(path: str) -> RsaKey:
 def remote_service(status: Any) -> dict[str, Any] | None:
     """Remote Service Access (Tesla app → Settings → Manage Access), as the
     gateway reports it in its status (system.supportMode.remoteService):
-    whether Tesla's cloud may send it commands, and until when. None when the
-    gateway doesn't report it."""
-    system = status.get("system") if isinstance(status, dict) else None
-    support = system.get("supportMode") if isinstance(system, dict) else None
-    grant = support.get("remoteService") if isinstance(support, dict) else None
-    if not isinstance(grant, dict):
+    whether Tesla's cloud may send it commands, and until when (UTC). None
+    when the gateway doesn't report it."""
+    access = RemoteServiceAccess.from_device_controller(status)
+    if access is None:
         return None
-    enabled, expires = grant.get("isEnabled"), grant.get("expiryTime")
-    return {"enabled": enabled if isinstance(enabled, bool) else None,
-            "expires": expires if isinstance(expires, str) and expires else None}
+    return {"enabled": access.enabled,
+            "expires": access.expires.astimezone(UTC).isoformat() if access.expires else None}
 
 
 def network_values(status: Any) -> dict[str, Any]:

@@ -2,6 +2,7 @@
 
 ## 2.12.0
 
+- **aiopytedapi 0.4.4** (was 0.4.3): firmware 27.2.0 no longer sends the gateway's CAN bus list (`esCan.bus`), so a Powerwall 2's packs, temperatures and uptime, and while off-grid the grid status, were missing there; the library now takes them from the gateway's other components. Home Assistant installs it at the restart after the update. **Remote service access** reads the gateway's grant through the library; its `expires` attribute is now in UTC (`2027-01-13T11:14:41+00:00` instead of the gateway's own offset). Firmware 27.2.0 not tested on hardware (no 27.x gateway at hand).
 - **Don't warn when a follower Powerwall 3 is missing** (#61; **Configure → Settings → Alerts**, off by default): stops the repair *A Powerwall 3 is missing from the readings*. Turning it on removes an existing repair straight away, including while the gateway can't be reached. A cloud-only entry never shows that repair, because it has no local reading that would clear it. Thanks [@samsonusmc](https://github.com/samsonusmc).
 - **Ignoring *A Powerwall 3 is missing from the readings* sticks** (#59): the repair came back after a reload, and after a reading where the gateway's vitals failed. It's now kept through a reload, a failed read leaves it as it is, and it's removed only when the followers are back or the entry is deleted. Thanks [@samsonusmc](https://github.com/samsonusmc).
 

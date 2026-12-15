@@ -194,14 +194,15 @@ async def test_remote_service_access_sensor(hass: HomeAssistant, fake_powerwall)
     sensor = er.async_get(hass).async_get_entity_id("binary_sensor", DOMAIN, f"{DIN}_remote_service_access")
     assert sensor is not None
     state = hass.states.get(sensor)
-    assert state.state == "off" and state.attributes["expires"] == "2026-05-31T05:57:05Z"
+    assert state.state == "off" and state.attributes["expires"] == "2026-05-31T05:57:05+00:00"
     FakePowerwall.remote_service = {"isEnabled": True, "expiryTime": "2027-01-13T21:44:41+10:30"}
     await _refresh(hass, entry)
     assert hass.states.get(sensor).state == "off"  # read every 5 minutes, not every poll
     coordinator._remote_service_at = None
     await _refresh(hass, entry)
     state = hass.states.get(sensor)
-    assert state.state == "on" and state.attributes["expires"] == "2027-01-13T21:44:41+10:30"
+    # In UTC, whatever offset the gateway gives
+    assert state.state == "on" and state.attributes["expires"] == "2027-01-13T11:14:41+00:00"
 
 
 async def test_gateway_without_the_grant_has_no_sensor(hass: HomeAssistant, fake_powerwall) -> None:
