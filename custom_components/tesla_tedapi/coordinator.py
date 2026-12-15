@@ -79,7 +79,6 @@ from .const import (
     CLOUD_GRID_RETRY_SECONDS,
     CLOUD_HISTORY_SECONDS,
     CLOUD_LIVE_SECONDS_FLEET,
-    CLOUD_LIVE_SECONDS_OWNER,
     CLOUD_OUTAGES_SECONDS,
     CLOUD_RELAY_SECONDS,
     CLOUD_RESERVE_CAP,
@@ -135,7 +134,6 @@ from .const import (
     PATH_SIGNED,
     PATH_WIFI_FALLBACK,
     PATH_WIFI_PASSWORD,
-    PROVIDER_TESLEMETRY,
     REAUTH_KEY_REFUSED,
     REMOTE_SERVICE_FRESH_SECONDS,
     REMOTE_SERVICE_OPEN_SECONDS,
@@ -1021,16 +1019,14 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     continue
                 fleet = FleetBackup(hass, api, int(data[CONF_FLEET_SITE_ID]))
                 provider = data.get(CONF_FLEET_PROVIDER)
-                # Teslemetry's plan allows a read a minute; the user's own
-                # Tesla Fleet app reads like the Owner API, every 5 minutes
-                # (live_status isn't charged, but no energy rate limit is
-                # published).
-                live_seconds = CLOUD_LIVE_SECONDS_FLEET if provider == PROVIDER_TESLEMETRY else CLOUD_LIVE_SECONDS_OWNER
+                # Every minute through Teslemetry and the user's own Tesla
+                # Fleet app alike: Tesla doesn't charge for live_status, and
+                # Home Assistant's Tesla Fleet integration reads it as often.
                 backends.append(CloudBackend(
                     name, functools.partial(lambda fleet: fleet, fleet),
                     writable=functools.partial(lambda fleet: fleet.can_write, fleet),
                     server=functools.partial(lambda api: api.server, api),
-                    extras_seconds=OWNER_EXTRAS_SECONDS, live_seconds=live_seconds,
+                    extras_seconds=OWNER_EXTRAS_SECONDS, live_seconds=CLOUD_LIVE_SECONDS_FLEET,
                     display=provider_label(provider), hass=hass))
         return backends
 

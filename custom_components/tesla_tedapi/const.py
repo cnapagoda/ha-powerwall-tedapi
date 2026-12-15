@@ -266,7 +266,9 @@ OWNER_RENEW_RETRY_SECONDS = 300
 OWNER_EXTRAS_SECONDS = 1800
 # The site's live status from the cloud (Wall Connectors; power and battery
 # level while the gateway can't be reached) is read at most this often. Only
-# read when one of the two needs it. The Owner API is rate limited.
+# read when one of the two needs it. The Fleet API (Teslemetry or the user's
+# own app, where Tesla doesn't charge for it) every minute; the Owner API is
+# rate limited.
 CLOUD_LIVE_SECONDS_FLEET = 60
 CLOUD_LIVE_SECONDS_OWNER = 300
 # A backend read only for the grid state (the one before it had none) whose

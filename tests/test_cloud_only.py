@@ -465,9 +465,10 @@ async def test_the_site_infos_extras(hass: HomeAssistant, fake_powerwall, fleet,
     assert full.state == "26.0" and "basis" not in full.attributes
 
 
-async def test_own_fleet_app_is_read_every_five_minutes(hass: HomeAssistant, fake_powerwall, fleet) -> None:
-    """2.11.0: Tesla bills the calls on the user's own Fleet app, so its live
-    status is read like the Owner API's; Teslemetry's plan allows a minute."""
+async def test_fleet_api_live_status_every_minute(hass: HomeAssistant, fake_powerwall, fleet) -> None:
+    """2.12.0: the live status is read every minute through the Fleet API,
+    Teslemetry and the user's own app alike (Tesla doesn't charge for it);
+    the rate-limited Owner API every 5 minutes."""
     fleet.live = {"island_status": "on_grid", "percentage_charged": 40.0, "timestamp": datetime.now(UTC).isoformat()}
     teslemetry = await _setup_fleet(hass, {"connection_mode": "cloud", "scan_interval": 30, **TESLEMETRY})
     assert [b.live_seconds for b in teslemetry.runtime_data.coordinator.backends] == [60]
@@ -475,11 +476,11 @@ async def test_own_fleet_app_is_read_every_five_minutes(hass: HomeAssistant, fak
     own_app = {"fleet_provider": "tesla_fleet", "fleet_site_id": 42, "auth_implementation": "tesla_tedapi_x",
                "fleet_server": "https://fleet-api.prd.na.vn.cloud.tesla.com", "token": {"access_token": "x"}}
     entry = await _setup_fleet(hass, {"connection_mode": "cloud", "scan_interval": 30, **own_app})
-    assert [b.live_seconds for b in entry.runtime_data.coordinator.backends] == [300]
+    assert [b.live_seconds for b in entry.runtime_data.coordinator.backends] == [60]
     assert hass.states.get(_eid(hass, "sensor", "grid_status")).state == "up"
     with patch.object(FakePowerwall, "_site_power", _live):
         both = await _setup_fleet(hass, {**CLOUD, **own_app}, "owner_then_fleet")
-    assert [b.live_seconds for b in both.runtime_data.coordinator.backends] == [300, 300]
+    assert [b.live_seconds for b in both.runtime_data.coordinator.backends] == [300, 60]
 
 
 # -- the cloud relay (item 10) ---------------------------------------------------

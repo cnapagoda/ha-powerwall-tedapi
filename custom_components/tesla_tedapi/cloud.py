@@ -92,9 +92,9 @@ class CloudBackend:
     # at most every extras_seconds.
     extras: tuple[float, dict[str, Any]] | None = None
     extras_seconds: float = 0
-    # How often the live status is read at most (Teslemetry's plan allows a
-    # minute; the Owner API is rate limited, and Tesla publishes no energy
-    # rate limits for a Tesla Fleet app, though live_status isn't charged).
+    # How often the live status is read at most: every minute through the
+    # Fleet API (Teslemetry or the user's own app), every 5 minutes through
+    # the rate-limited Owner API.
     live_seconds: float = CLOUD_LIVE_SECONDS_OWNER
     # The site's live status: (monotonic time, values), read only when it is
     # needed (Wall Connectors, cloud readings) and at most every
