@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import copy
+from datetime import timedelta
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import patch
@@ -70,6 +71,8 @@ class FakePowerwall:
     tedapi_mode = "v1r"
     # Remote Service Access as the gateway reports it (None: not reported).
     remote_service: dict | None = {"isEnabled": False, "expiryTime": "2026-05-31T05:57:05Z", "sessionId": "1"}
+    # Remote Service Access opened or closed: (what, seconds, through the relay).
+    remote_service_calls: list[tuple[str, int, bool]] = []
     alert_list = ["SystemConnectedToGrid"]
     # The export rule in the gateway's own config (None = not set).
     export_rule: str | None = "pv_only"
@@ -262,6 +265,22 @@ class FakePowerwall:
     def get_device_controller(self):
         grant = FakePowerwall.remote_service
         return {"system": {"supportMode": {"remoteService": dict(grant)}} if grant is not None else {}}
+
+    def open_remote_service_access(self, duration_seconds=1800):
+        from homeassistant.util import dt as dt_util  # noqa: PLC0415
+
+        expires = dt_util.utcnow().replace(microsecond=0) + timedelta(seconds=duration_seconds)
+        FakePowerwall.remote_service = {"isEnabled": True, "expiryTime": expires.isoformat(), "sessionId": "2"}
+        FakePowerwall.remote_service_calls.append(("open", duration_seconds, bool(self.kwargs.get("relay"))))
+        return SimpleNamespace(enabled=True, expires=expires)
+
+    def close_remote_service_access(self):
+        from homeassistant.util import dt as dt_util  # noqa: PLC0415
+
+        now = dt_util.utcnow().replace(microsecond=0)
+        FakePowerwall.remote_service = {"isEnabled": False, "expiryTime": now.isoformat(), "sessionId": ""}
+        FakePowerwall.remote_service_calls.append(("close", 0, bool(self.kwargs.get("relay"))))
+        return SimpleNamespace(enabled=False, expires=now)
 
     def alerts(self):
         return list(FakePowerwall.alert_list)
@@ -559,6 +578,7 @@ def fake_powerwall():
     FakePowerwall.soe = 52.5
     FakePowerwall.alert_list = ["SystemConnectedToGrid"]
     FakePowerwall.remote_service = {"isEnabled": False, "expiryTime": "2026-05-31T05:57:05Z", "sessionId": "1"}
+    FakePowerwall.remote_service_calls = []
     FakePowerwall.export_rule = "pv_only"
     FakePowerwall.grid_charging_disallow = True
     FakePowerwall.cloud_reads_fail = False

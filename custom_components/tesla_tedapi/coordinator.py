@@ -9,7 +9,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 import logging
 import math
 import os
@@ -111,6 +111,7 @@ from .const import (
     DEFAULT_HOST_WIFI,
     DEFAULT_PROBLEM_MINUTES,
     DEFAULT_SCAN_INTERVAL,
+    DISPATCH_CLOUD_CHUNK_SECONDS,
     DOMAIN,
     DROPPABLE_SETTINGS,
     ENERGY_RESET_FRACTION,
@@ -134,6 +135,9 @@ from .const import (
     PATH_WIFI_PASSWORD,
     PROVIDER_TESLEMETRY,
     REAUTH_KEY_REFUSED,
+    REMOTE_SERVICE_FRESH_SECONDS,
+    REMOTE_SERVICE_OPEN_SECONDS,
+    REMOTE_SERVICE_REOPEN_SECONDS,
     REMOTE_SERVICE_SECONDS,
     RESTORE_MAX_SECONDS,
     RESTORE_MIN_SECONDS,
@@ -795,6 +799,17 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # REMOTE_SERVICE_SECONDS at most.
         self._remote_service: dict[str, Any] | None = None
         self._remote_service_at: float | None = None
+        # When the Remote Service Access window this integration opened for a
+        # battery command through Tesla's cloud ends (UTC, ISO); None without
+        # one. Only that window is ever closed here, also after a restart
+        # (saved); _remote_service_saved is the value in the store.
+        self.remote_service_opened: str | None = None
+        self._remote_service_saved: str | None = None
+        self._remote_service_closing = False
+        self._remote_service_close_failed = False
+        # When the last battery dispatch command was sent (monotonic): it
+        # has run out DISPATCH_CLOUD_CHUNK_SECONDS later at most.
+        self._dispatch_sent_at: float | None = None
         # The gateway's last answer to each kind of local command, for the
         # diagnostics download (see _note_command).
         self.command_results: dict[str, dict[str, Any]] = {}
@@ -2026,6 +2041,7 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         app. The local refusal still counts (async_send_* keeps the repair)."""
         self._pending_refusal = self._not_granted_error(refusal)
         try:
+            self._remote_service_for_cloud()
             result = call(self._command_relay())
         except HomeAssistantError:
             raise
@@ -2099,6 +2115,7 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                                   translation_placeholders={"firmware": firmware, "reason": err.message})
 
     async def async_send_dispatch(self, power_watts: float, duration_seconds: int) -> dict:
+        self._dispatch_sent_at = time.monotonic()
         try:
             result = await self.hass.async_add_executor_job(self._send_dispatch, power_watts, duration_seconds)
         except HomeAssistantError as err:
@@ -2114,6 +2131,8 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._command_failed(err, "battery resume")
             raise
         self._command_went(result, "battery resume")
+        # Nothing of ours runs any more: a window opened here isn't needed.
+        await self.async_close_remote_service()
         return result
 
     @callback
@@ -2124,12 +2143,14 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         refusal, self._pending_refusal = self._pending_refusal, None
         self._commands_refused(refusal or err, command)
         self._remote_service_refused(err)
+        self._save_remote_service()
 
     @callback
     def _command_went(self, result: dict, command: str) -> None:
         """After an accepted battery command: locally, the firmware allows
         them (again); through Tesla's cloud, the local refusal stands."""
         refusal, self._pending_refusal = self._pending_refusal, None
+        self._save_remote_service()
         if result.get("via") != "cloud":
             self.dispatch_via_cloud = False
             self._commands_allowed("accepted again")
@@ -2172,6 +2193,12 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         grant = data.get("remote_service")
         if isinstance(grant, dict) and grant.get("enabled"):
             self._remote_service_ok()
+        # A window opened here with no battery command running any more
+        # (the last one has run out, or Home Assistant restarted): closed.
+        if self.remote_service_opened is not None and (
+                self._dispatch_sent_at is None
+                or time.monotonic() - self._dispatch_sent_at > DISPATCH_CLOUD_CHUNK_SECONDS):
+            self.hass.async_create_task(self.async_close_remote_service())
 
     def _read_remote_service(self, pw: Any) -> dict[str, Any] | None:
         """Remote Service Access (Tesla app → Settings → Manage Access) as the
@@ -2190,6 +2217,147 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return self._remote_service
         self._remote_service_at = now
         return self._remote_service
+
+    def _fresh_remote_service(self, pw: Any) -> dict[str, Any] | None:
+        """Remote Service Access for a command about to go through Tesla's
+        cloud: the last answer if it's at most REMOTE_SERVICE_FRESH_SECONDS
+        old, else read now. None when the gateway can't say."""
+        now = time.monotonic()
+        if self._remote_service_at is not None and now - self._remote_service_at < REMOTE_SERVICE_FRESH_SECONDS:
+            return self._remote_service
+        try:
+            grant = remote_service(pw.get_device_controller())
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.debug("Remote Service Access not read before a cloud command: %s", scrub(err))
+            return None
+        self._remote_service, self._remote_service_at = grant, now
+        return grant
+
+    def remote_service_ours(self, grant: dict[str, Any] | None) -> bool:
+        """Whether the open window the gateway reports is the one opened
+        here: it ends when ours does. A window opened again elsewhere (the
+        Tesla app) ends at another time and is the user's."""
+        opened = dt_util.parse_datetime(self.remote_service_opened or "")
+        expires = dt_util.parse_datetime(str((grant or {}).get("expires") or ""))
+        return (opened is not None and expires is not None and bool((grant or {}).get("enabled"))
+                and abs((expires - opened).total_seconds()) <= 5)
+
+    def _remote_service_for_cloud(self) -> None:
+        """Before a battery command goes through Tesla's cloud: Remote
+        Service Access has to be on for the gateway to take it. Off: opened
+        here for REMOTE_SERVICE_OPEN_SECONDS, and again when that window is
+        about to end. A window opened elsewhere is left as it is (opening
+        would shorten it), and when the gateway can't say the command is
+        sent anyway: its refusal (code 21) then raises the repair."""
+        grant = self._fresh_remote_service(self._pw)
+        if not isinstance(grant, dict) or grant.get("enabled") is None:
+            return
+        expires = dt_util.parse_datetime(str(grant.get("expires") or ""))
+        now = dt_util.utcnow()
+        if grant["enabled"] and (expires is None or expires > now):
+            if not self.remote_service_ours(grant):
+                self.remote_service_opened = None  # the user's window
+                return
+            if (expires - now).total_seconds() >= REMOTE_SERVICE_REOPEN_SECONDS:
+                return
+        again = self.remote_service_opened is not None
+        try:
+            access = self._configure_remote_service(
+                "remote_service_open", lambda pw: pw.open_remote_service_access(REMOTE_SERVICE_OPEN_SECONDS))
+        except HomeAssistantError:
+            raise
+        except Exception as err:  # noqa: BLE001
+            self.remote_service_opened = None
+            reason = ("Remote Service Access is off and couldn't be opened from here "
+                      f"({type(err).__name__}: {scrub(err)})")
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key=REMOTE_SERVICE_KEY,
+                                     translation_placeholders={"reason": reason}) from err
+        ends = getattr(access, "expires", None) or now + timedelta(seconds=REMOTE_SERVICE_OPEN_SECONDS)
+        self.remote_service_opened = ends.astimezone(UTC).isoformat()
+        self._remote_service = {"enabled": True, "expires": self.remote_service_opened}
+        self._remote_service_at = time.monotonic()
+        self._remote_service_close_failed = False
+        _LOGGER.log(logging.INFO if again else logging.WARNING,
+                    "Remote Service Access %s for %d minutes (until %s), so Tesla's cloud can pass battery "
+                    "commands to the Powerwall; it's closed again when they end",
+                    "opened again" if again else "was off: opened", REMOTE_SERVICE_OPEN_SECONDS // 60,
+                    self.remote_service_opened)
+
+    def _configure_remote_service(self, kind: str, call: Callable[[Any], Any]) -> Any:
+        """Open or close Remote Service Access over the signed connection,
+        and when the gateway refuses that or doesn't answer, once through
+        Tesla's cloud relay."""
+        try:
+            access = call(self._pw)
+        except Exception as err:  # noqa: BLE001
+            self._note_command(kind, err)
+            _LOGGER.debug("%s over the signed connection failed (%s: %s); trying through Tesla's cloud",
+                          kind, type(err).__name__, scrub(err))
+            try:
+                access = call(self._command_relay())
+            except HomeAssistantError:
+                raise  # no cloud backup to send it through
+            except Exception as cloud_err:
+                self._note_command(f"{kind}_cloud", cloud_err)
+                raise
+            self._note_command(f"{kind}_cloud")
+            return access
+        self._note_command(kind)
+        return access
+
+    def _close_remote_service(self) -> None:
+        """Close the window opened here, if the gateway still reports that
+        one. Any other window is left alone."""
+        opened = dt_util.parse_datetime(self.remote_service_opened or "")
+        now = dt_util.utcnow()
+        if opened is None or opened <= now:
+            self.remote_service_opened = None  # it has ended by itself
+            return
+        pw = self._pw
+        if self._remote_service_close_failed or pw is None or getattr(pw, "tedapi_mode", None) != MODE_V1R:
+            return
+        try:
+            grant = remote_service(pw.get_device_controller())
+        except Exception as err:  # noqa: BLE001
+            # Whose window it is can't be told: tried again after the next
+            # full read, and it ends by itself in any case.
+            _LOGGER.debug("Remote Service Access not read before closing it: %s", scrub(err))
+            return
+        self._remote_service, self._remote_service_at = grant, time.monotonic()
+        if not self.remote_service_ours(grant):
+            # Closed already, or opened again elsewhere: not ours any more.
+            self.remote_service_opened = None
+            return
+        try:
+            self._configure_remote_service("remote_service_close", lambda pw: pw.close_remote_service_access())
+        except Exception as err:  # noqa: BLE001
+            self._remote_service_close_failed = True
+            _LOGGER.warning("Remote Service Access couldn't be closed (%s: %s); it ends by itself at %s",
+                            type(err).__name__, scrub(err), self.remote_service_opened)
+            return
+        self.remote_service_opened = None
+        self._remote_service = {"enabled": False, "expires": now.isoformat()}
+        _LOGGER.warning("Remote Service Access closed again: no battery command runs through Tesla's cloud "
+                        "any more")
+
+    async def async_close_remote_service(self) -> None:
+        """Close the Remote Service Access window opened here, once nothing
+        needs it. Never one opened in the Tesla app."""
+        if self.remote_service_opened is None or self._remote_service_closing:
+            return
+        self._remote_service_closing = True
+        try:
+            await self.hass.async_add_executor_job(self._close_remote_service)
+        finally:
+            self._remote_service_closing = False
+        self._save_remote_service()
+
+    @callback
+    def _save_remote_service(self) -> None:
+        """The window opened here survives a restart (it's closed after it)."""
+        if self.remote_service_opened != self._remote_service_saved:
+            self._remote_service_saved = self.remote_service_opened
+            self._store.async_delay_save(self._state_to_save, 1)
 
     @property
     def _commands_issue_id(self) -> str:
@@ -2280,6 +2448,9 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         before = stored.get("reserve_by_dispatch")
         self.reserve_by_dispatch = (int(before) if isinstance(before, (int, float)) and not isinstance(before, bool)
                                     else None)
+        opened = stored.get("remote_service_opened")
+        self.remote_service_opened = self._remote_service_saved = (
+            opened if isinstance(opened, str) and dt_util.parse_datetime(opened) is not None else None)
         self.alerts.restore(stored.get("alerts") or {})
         self.calibration.restore(stored.get("calibration") or {})
         self.outages.restore(stored.get("outages") or {})
@@ -2317,6 +2488,7 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 "grid_charging_wanted": self.wanted["grid_charging"],
                 "grid_charging_by_dispatch": self.grid_charging_by_dispatch,
                 "reserve_by_dispatch": self.reserve_by_dispatch,
+                "remote_service_opened": self.remote_service_opened,
                 "alerts": self.alerts.as_dict(),
                 "calibration": self.calibration.as_dict(),
                 "outages": self.outages.as_dict(),

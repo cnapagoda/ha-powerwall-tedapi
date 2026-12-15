@@ -70,6 +70,14 @@ DISPATCH_FALLBACK_SETTLE_SECONDS = 60
 CONF_DISPATCH_CLOUD = "dispatch_cloud_relay"
 # How often the gateway's Remote Service Access state is read (s).
 REMOTE_SERVICE_SECONDS = 300
+# Before a battery command goes through Tesla's cloud the state is read again,
+# unless the last read is at most this old (s).
+REMOTE_SERVICE_FRESH_SECONDS = 60
+# Remote Service Access is opened for this long when it's off and a battery
+# command has to go through Tesla's cloud (s), and opened again when the
+# integration's own window has less than REMOTE_SERVICE_REOPEN_SECONDS left.
+REMOTE_SERVICE_OPEN_SECONDS = 1800
+REMOTE_SERVICE_REOPEN_SECONDS = 300
 DISPATCH_STALE_MINUTES_MIN = 1
 DISPATCH_STALE_MINUTES_MAX = 5
 # Which cloud backup to use and in what order (one of CLOUD_CHOICES).

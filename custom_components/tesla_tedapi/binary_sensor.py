@@ -244,7 +244,8 @@ class RemoteServiceSensor(TedapiEntity, BinarySensorEntity):
     """On while Remote Service Access is on in the Tesla app (Settings →
     Manage Access): Tesla's cloud may then send the gateway commands, which
     is what battery commands through the cloud need (option). From the
-    gateway's own status, read every 5 minutes; `expires` says until when."""
+    gateway's own status, read every 5 minutes; `expires` says until when,
+    and `opened_by_integration` whether the option opened this window."""
 
     _attr_translation_key = "remote_service_access"
     _attr_entity_category = EntityCategory.DIAGNOSTIC
@@ -267,7 +268,8 @@ class RemoteServiceSensor(TedapiEntity, BinarySensorEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        return {"expires": self._grant.get("expires")}
+        return {"expires": self._grant.get("expires"),
+                "opened_by_integration": self.coordinator.remote_service_ours(self._grant)}
 
 
 class InternetSensor(TedapiEntity, BinarySensorEntity):

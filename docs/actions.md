@@ -25,7 +25,7 @@ The integration adds these actions (formerly called *services*). Try them in **D
 
 ## Battery dispatch: start here
 
-Charging or discharging on command is done with actions, not with a switch or a setting. Powerwall 3 firmware 27.2.0 refuses battery dispatch and resume from a registered key (*operation not granted*); settings, max backup and going off-grid still work, and a repair says so while it lasts. With **Battery commands through Tesla's cloud when the firmware refuses them** on (Configure → Battery dispatch) and **Remote Service Access** on in the Tesla app (Settings → Manage Access), every battery command still runs: the refused command goes through Tesla's cloud with the same key, in 5-minute chunks renewed every 2½ minutes, and **Dispatch active** shows `via_cloud: true` (see [Troubleshooting](troubleshooting.md)):
+Charging or discharging on command is done with actions, not with a switch or a setting. Powerwall 3 firmware 27.2.0 refuses battery dispatch and resume from a registered key (*operation not granted*); settings, max backup and going off-grid still work, and a repair says so while it lasts. With **Battery commands through Tesla's cloud when the firmware refuses them** on (Configure → Battery dispatch), every battery command still runs (the integration opens **Remote Service Access** for it when it's off in the Tesla app): the refused command goes through Tesla's cloud with the same key, in 5-minute chunks renewed every 2½ minutes, and **Dispatch active** shows `via_cloud: true` (see [Troubleshooting](troubleshooting.md)):
 
 ```yaml
 action: tesla_tedapi.dispatch_battery_power
