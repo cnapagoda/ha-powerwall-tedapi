@@ -6,6 +6,11 @@ gateway's grid status. An off-grid run started here reconnects at its end time,
 or when the battery falls to its floor, which the Powerwall itself doesn't do.
 The run is saved, so these checks go on after a restart.
 
+A cloud-only entry that reads the gateway through Tesla's cloud can send the
+same commands through it (2.12.0, option): the checks then run on a reading
+up to one poll (5 minutes) old, and a reconnect needs Tesla's cloud. Not for
+curtailment.
+
 A run for curtailment (2.9.0: solar on the Powerwall's own inputs is throttled
 to what the house and battery take while off-grid) has a higher battery floor,
 a daily limit and ends at midnight; reconnect_grid with curtailment_only ends
@@ -23,11 +28,12 @@ from typing import Any
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import issue_registry as ir
-from homeassistant.helpers.event import async_track_point_in_utc_time
+from homeassistant.helpers.event import async_call_later, async_track_point_in_utc_time
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from .const import (
+    CONTACTOR_CLOUD_POLL_SECONDS,
     CONTACTOR_POLL_SECONDS,
     CONTACTOR_WAIT_SECONDS,
     DOMAIN,
@@ -120,6 +126,13 @@ class OffGridSession:
 
     async def async_go_off_grid(self, minutes: int | None, min_soc: float | None, *,
                                 curtailment: bool = False, daily_limit: int | None = None) -> dict[str, Any]:
+        if curtailment and self.coordinator.cloud_only:
+            # Off and on again by an automation, each reconnect depending on
+            # Tesla's cloud: only over the signed connection.
+            raise ServiceValidationError(
+                "Going off-grid for curtailment needs the signed (v1r) connection",
+                translation_domain=DOMAIN, translation_key="off_grid_curtailment_needs_v1r",
+            )
         data = self.coordinator.data or {}
         status = data.get("grid_status") if data.get("local_ok") else None
         if status != "UP":
@@ -252,13 +265,14 @@ class OffGridSession:
         """The gateway's grid status once done() accepts it, or None after
         CONTACTOR_WAIT_SECONDS."""
         deadline = time.monotonic() + CONTACTOR_WAIT_SECONDS
+        poll = CONTACTOR_CLOUD_POLL_SECONDS if self.coordinator.cloud_only else CONTACTOR_POLL_SECONDS
         while True:
             status = await self.coordinator.async_read_grid_status()
             if status is not None and done(status):
                 return status
             if time.monotonic() >= deadline:
                 return None
-            await asyncio.sleep(CONTACTOR_POLL_SECONDS)
+            await asyncio.sleep(poll)
 
     def _arm(self) -> None:
         self._unsubs = [self.coordinator.async_add_listener(self._check)]
@@ -305,6 +319,10 @@ class OffGridSession:
             self._retry_at = time.monotonic() + RECONNECT_RETRY_SECONDS
             _LOGGER.error("Automatic grid reconnect (%s) failed, trying again in %s s: %s",
                           reason, RECONNECT_RETRY_SECONDS, scrub(err))
+            if self.coordinator.cloud_only:
+                # Polls through Tesla's cloud are minutes apart: the next
+                # try doesn't wait for one.
+                self._unsubs.append(async_call_later(self.hass, RECONNECT_RETRY_SECONDS + 1, self._at_end))
             if not self._issue:
                 self._issue = True
                 ir.async_create_issue(

@@ -2,8 +2,8 @@
 through Tesla's cloud (cloud relay with a registered key): with the option
 "Battery commands through Tesla's cloud", every dispatch and resume goes
 through the relay with the key, in the cloud's longer chunks, opening Remote
-Service Access when it's off. Max backup and going off-grid stay on the
-signed connection."""
+Service Access when it's off. Max backup comes with it, and going off-grid
+has an option of its own: tests/test_relay_commands.py."""
 from __future__ import annotations
 
 from unittest.mock import patch
@@ -52,16 +52,16 @@ async def test_every_battery_command_goes_through_the_relay(hass: HomeAssistant,
     assert FakePowerwall.remote_service_calls[-1] == ("close", 0, True)
 
 
-async def test_dispatch_buttons_only(hass: HomeAssistant, fake_powerwall) -> None:
+async def test_buttons_of_the_commands_that_go_through_the_cloud(hass: HomeAssistant, fake_powerwall) -> None:
     await _relay_entry(hass)
-    assert _eid(hass, "button", "stop_dispatch") is not None
-    assert _eid(hass, "button", "freeze_charge_only") is not None
-    assert _eid(hass, "button", "freeze_discharge_only") is not None
-    for key in ("start_max_backup", "cancel_max_backup", "go_off_grid", "reconnect_grid", "delay_calibration"):
+    for key in ("stop_dispatch", "freeze_charge_only", "freeze_discharge_only",
+                "start_max_backup", "cancel_max_backup"):
+        assert _eid(hass, "button", key) is not None, key
+    for key in ("go_off_grid", "reconnect_grid", "delay_calibration"):
         assert _eid(hass, "button", key) is None, key
     with pytest.raises(ServiceValidationError) as err:
-        await hass.services.async_call(DOMAIN, "start_max_backup", {"duration_minutes": 60}, blocking=True)
-    assert err.value.translation_key == "max_backup_needs_v1r"
+        await hass.services.async_call(DOMAIN, "go_off_grid", {"confirm": True}, blocking=True)
+    assert err.value.translation_key == "off_grid_needs_v1r"
 
 
 async def test_without_the_option_there_is_no_dispatch(hass: HomeAssistant, fake_powerwall) -> None:

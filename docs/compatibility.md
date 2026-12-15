@@ -53,7 +53,7 @@ This integration uses interfaces Tesla doesn't document, so what works depends o
 | Signed (v1r) over the home network | Powerwall 3; Powerwall 2 / + where the firmware supports it. |
 | Signed over the Powerwall's Wi-Fi (fallback) | Same, when Home Assistant can reach `192.168.91.1`. |
 | Wi-Fi password only | Powerwall 3 and Powerwall 2 / +, over the Powerwall's own Wi-Fi. Readings only, unless you add a cloud backup. |
-| Signed, through Tesla's cloud (cloud only with a registered key, option) | Any Powerwall whose gateway Tesla's cloud can reach; read-only, every 5 minutes. The library's reads were tried on one Powerwall 3 through the Owner API and Tesla Fleet, not yet as this integration. |
+| Signed, through Tesla's cloud (cloud only with a registered key, option) | Any Powerwall whose gateway Tesla's cloud can reach; readings every 5 minutes. Battery dispatch, max backup and going off-grid through it are options, not tested on hardware. The library's reads were tried on one Powerwall 3 through the Owner API and Tesla Fleet, not yet as this integration. |
 | Cloud only | Any Powerwall site Tesla's cloud lists with its gateway ID. Readings and settings were read from Tesla's servers for a Powerwall 3 with a Tesla account and with Tesla Fleet; the setup wizard, changing settings through the cloud and Teslemetry not yet tried there. The 2.11.0 additions (energy history, the site info's extras, Wall Connector vehicle) are not yet tried against Tesla's servers. |
 
 ## Regions

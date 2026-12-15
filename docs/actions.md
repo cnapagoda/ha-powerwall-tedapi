@@ -20,6 +20,8 @@ The integration adds these actions (formerly called *services*). Try them in **D
 | [`delay_battery_calibration`](#tesla_tedapidelay_battery_calibration) | Signed | Postpone the next battery calibration. |
 | [`remove_registered_key`](#tesla_tedapiremove_registered_key) | Signed | Remove a key registered with the gateway. |
 
+A cloud-only entry that reads the gateway through Tesla's cloud can send the battery dispatch and max backup actions with **Battery commands through Tesla's cloud** on, and `go_off_grid` / `reconnect_grid` with **Go off-grid through Tesla's cloud** on ([Configuration](configuration.md#options-configure)).
+
 > [!WARNING]
 > Battery dispatch and going off-grid change how your house is powered and may affect your warranty. Read [Safety](safety.md) first.
 

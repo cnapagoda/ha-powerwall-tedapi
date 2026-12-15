@@ -43,6 +43,7 @@ from .const import (
     ATTR_TARGET_SOC,
     ATTR_TOU_SETTINGS,
     CALIBRATION_DELAY_MAX_HOURS,
+    CONF_DISPATCH_CLOUD,
     CONF_FLEET_SERVER,
     CONF_MACS,
     CONF_MQTT_PUBLISH,
@@ -220,7 +221,7 @@ def _session(hass: HomeAssistant, call: ServiceCall) -> DispatchSession:
 
 def _max_backup_coordinator(hass: HomeAssistant, call: ServiceCall) -> TedapiCoordinator:
     coordinator = _entry(hass, call).runtime_data.coordinator
-    if not coordinator.local_commands:
+    if not coordinator.max_backup_supported:
         raise ServiceValidationError(
             "A max backup needs the signed (v1r) connection",
             translation_domain=DOMAIN, translation_key="max_backup_needs_v1r",
@@ -402,7 +403,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: TedapiConfigEntry) -> bo
     entry.runtime_data = TedapiRuntimeData(
         coordinator=coordinator,
         dispatch=DispatchSession(hass, coordinator) if coordinator.dispatch_supported else None,
-        off_grid=OffGridSession(hass, coordinator) if coordinator.local_commands else None,
+        off_grid=OffGridSession(hass, coordinator) if coordinator.off_grid_supported else None,
         applied_data=dict(entry.data),
         applied_options=dict(entry.options),
     )
@@ -518,7 +519,10 @@ def reloads_on_update(entry: TedapiConfigEntry, data: Mapping[str, Any], options
         return False
     changed = {key for key in runtime.applied_options.keys() | options.keys()
                if runtime.applied_options.get(key) != options.get(key)}
-    return _without_token(data) != _without_token(runtime.applied_data) or not changed <= LIVE_OPTIONS
+    # Cloud only: battery commands through Tesla's cloud make the dispatch
+    # session, the max backup and their buttons, so that option reloads.
+    live = LIVE_OPTIONS - {CONF_DISPATCH_CLOUD} if runtime.coordinator.cloud_only else LIVE_OPTIONS
+    return _without_token(data) != _without_token(runtime.applied_data) or not changed <= live
 
 
 async def _async_options_updated(hass: HomeAssistant, entry: TedapiConfigEntry) -> None:

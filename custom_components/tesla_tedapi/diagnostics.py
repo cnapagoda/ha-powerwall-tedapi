@@ -175,6 +175,10 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: TedapiC
         "entry": redact_values(async_redact_data(entry.as_dict(), TO_REDACT), secrets),
         "connection_mode": coordinator.connection_mode,
         "cloud_relay": coordinator.relay,
+        # Cloud only: the commands that go through Tesla's cloud relay.
+        "cloud_relay_commands": {"dispatch": coordinator.relay_dispatch,
+                                 "max_backup": coordinator.cloud_only and coordinator.max_backup_supported,
+                                 "off_grid": coordinator.relay_off_grid},
         # False: a signed connection that never logs in as the customer.
         "customer_login": coordinator.customer_login,
         # The password itself is redacted, also when empty: say whether one is set.

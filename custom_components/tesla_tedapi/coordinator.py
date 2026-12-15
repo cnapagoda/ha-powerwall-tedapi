@@ -98,6 +98,7 @@ from .const import (
     CONF_GW_PWD,
     CONF_HIDE_FOLLOWER_ISSUE,
     CONF_HOST,
+    CONF_OFF_GRID_CLOUD,
     CONF_OWNERS_AUTHPATH,
     CONF_OWNERS_EMAIL,
     CONF_POWER_INTERVAL,
@@ -1081,6 +1082,26 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return self.relay and bool(self.config_entry.options.get(CONF_DISPATCH_CLOUD))
 
     @property
+    def max_backup_supported(self) -> bool:
+        """Max backup: over the signed connection, or for a cloud-only entry
+        through Tesla's cloud relay, with its battery commands
+        (relay_dispatch)."""
+        return self.local_commands or self.relay_dispatch
+
+    @property
+    def relay_off_grid(self) -> bool:
+        """Cloud only, reading the gateway through Tesla's cloud relay, with
+        the option for going off-grid through Tesla's cloud: the grid
+        contactor's commands go through the relay with the registered key."""
+        return self.relay and bool(self.config_entry.options.get(CONF_OFF_GRID_CLOUD))
+
+    @property
+    def off_grid_supported(self) -> bool:
+        """Going off-grid and reconnecting: over the signed connection, or
+        for a cloud-only entry through Tesla's cloud relay (relay_off_grid)."""
+        return self.local_commands or self.relay_off_grid
+
+    @property
     def commands_via_cloud(self) -> bool:
         """Battery commands go through Tesla's cloud now: longer commands,
         renewed less often."""
@@ -1987,15 +2008,26 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     def _max_backup(self, minutes: int | None) -> None:
         """Start (minutes) or cancel (None) a manual backup event over signed
-        v1r: the Powerwall charges to full and holds it, as in Storm Watch."""
+        v1r: the Powerwall charges to full and holds it, as in Storm Watch.
+        A cloud-only entry sends it through Tesla's cloud relay."""
         pw = self._pw
-        if pw is None or getattr(pw, "tedapi_mode", None) != "v1r":
+        if pw is None or getattr(pw, "tedapi_mode", None) != "v1r" or not self.max_backup_supported:
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="max_backup_needs_v1r")
         kind = "max_backup_cancel" if minutes is None else "max_backup_start"
+
+        def send(target: Any) -> Any:
+            return (target.cancel_max_backup() if minutes is None
+                    else target.schedule_max_backup(duration_seconds=int(minutes) * 60))
+
         try:
-            ok = (pw.cancel_max_backup() if minutes is None
-                  else pw.schedule_max_backup(duration_seconds=int(minutes) * 60))
+            if self.cloud_only:
+                kind = f"{kind}_cloud"
+                ok = self._send_relay(kind, send)
+            else:
+                ok = send(pw)
             self._note_command(kind, ok=bool(ok))
+        except HomeAssistantError:
+            raise  # through Tesla's cloud: no cloud backup, or Remote Service Access
         except Exception as err:  # noqa: BLE001
             self._command_error("Max backup", err, kind)
             ok = None
@@ -2006,15 +2038,27 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     def _send_island(self, off_grid: bool) -> dict[str, Any]:
         """Open (off_grid) or close the grid contactor over signed v1r, with
-        Tesla's setIslandMode command. There is no cloud equivalent."""
+        Tesla's setIslandMode command. Tesla's cloud API has no call for it;
+        a cloud-only entry sends the same command through Tesla's cloud
+        relay (option)."""
         pw = self._pw
-        if pw is None or getattr(pw, "tedapi_mode", None) != "v1r":
+        if pw is None or getattr(pw, "tedapi_mode", None) != "v1r" or not self.off_grid_supported:
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="off_grid_needs_v1r")
         kind = "go_off_grid" if off_grid else "reconnect_grid"
+
+        def send(target: Any) -> Any:
+            return target.go_off_grid(confirm=True) if off_grid else target.reconnect_grid()
+
         result: dict[str, Any] | None
         try:
-            result = pw.go_off_grid(confirm=True) if off_grid else pw.reconnect_grid()
+            if self.cloud_only:
+                kind = f"{kind}_cloud"
+                result = self._send_relay(kind, send)
+            else:
+                result = send(pw)
             self._note_command(kind, ok=bool(result))
+        except HomeAssistantError:
+            raise  # through Tesla's cloud: no cloud backup, or Remote Service Access
         except Exception as err:  # noqa: BLE001
             self._command_error("Go off-grid" if off_grid else "Grid reconnect", err, kind)
             result = None
@@ -2033,7 +2077,8 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return status
 
     async def async_send_island(self, off_grid: bool) -> dict[str, Any]:
-        return await self.hass.async_add_executor_job(self._send_island, off_grid)
+        result: dict[str, Any] = await self._async_gateway_command(self._send_island, off_grid)
+        return result
 
     async def async_read_grid_status(self) -> str | None:
         try:
@@ -2051,8 +2096,23 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         await self.async_request_refresh()
 
     async def async_max_backup(self, minutes: int | None) -> None:
-        await self.hass.async_add_executor_job(self._max_backup, minutes)
+        await self._async_gateway_command(self._max_backup, minutes)
         await self.async_refresh()
+
+    async def _async_gateway_command(self, send: Callable[..., Any], *args: Any) -> Any:
+        """A max backup or grid contactor command. After one that went
+        through Tesla's cloud (cloud only), the Remote Service Access repair
+        and the window opened here are kept as after a battery command."""
+        try:
+            result = await self.hass.async_add_executor_job(send, *args)
+        except HomeAssistantError as err:
+            if self.cloud_only:
+                self._remote_service_refused(err)
+                self._save_remote_service()
+            raise
+        if self.cloud_only:
+            self._save_remote_service()
+        return result
 
     def _command_relay(self) -> Any:
         """The gateway through Tesla's cloud relay with commands allowed, for
@@ -2070,6 +2130,33 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._relay_backend = backend.name
             _LOGGER.debug("Cloud relay for battery commands through %s", backend.label)
         return self._relay_pw
+
+    def _send_relay(self, kind: str, call: Callable[[Any], Any]) -> Any:
+        """A max backup or grid contactor command of a cloud-only entry,
+        through Tesla's cloud relay with the key. It's sent as it is: the
+        gateway took a max backup command from Tesla with Remote Service
+        Access off. Only when it answers that the access is off (code 21) is
+        the access opened here, as for a battery dispatch, and the command
+        sent once more; the window is closed again after the next read."""
+        try:
+            return call(self._command_relay())
+        except GatewayRejectedError as err:
+            if err.code != GATEWAY_REMOTE_ACCESS_DISABLED:
+                raise
+            self._note_command(kind, err)
+        # The poll's reading may be minutes old: read it now, and keep the
+        # window through the second try (_track_remote_service).
+        self._remote_service_at = None
+        self._dispatch_sent_at = time.monotonic()
+        self._remote_service_for_cloud()
+        try:
+            return call(self._command_relay())
+        except GatewayRejectedError as err:
+            if err.code != GATEWAY_REMOTE_ACCESS_DISABLED:
+                raise
+            self._note_command(kind, err)
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key=REMOTE_SERVICE_KEY,
+                                     translation_placeholders={"reason": scrub(err.message)}) from err
 
     def _send_cloud(self, kind: str, refusal: GatewayRejectedError | None,
                     call: Callable[[Any], Any]) -> dict[str, Any]:

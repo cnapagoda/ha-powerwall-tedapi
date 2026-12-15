@@ -343,7 +343,7 @@
               "dispatch_stale_minutes": "Una carga o descarga solo se inicia o renueva con un nivel de batería de como mucho esta antigüedad (1–5 minutos, 2 por defecto; nunca menos de 2½ intervalos de sondeo). Durante un despacho la Powerwall ignora su reserva de respaldo, y sus límites se comprueban con este nivel: cada minuto más deja que un despacho de 10 kW pase unos 0,17 kWh más allá de un límite. Súbelo solo si una conexión lenta pausa los despachos una y otra vez.",
               "dispatch_grid_charging": "Un dispatch de carga (también `charge_to`) activa Carga desde la red si está desactivada, para poder cargar desde la red, y la vuelve a desactivar cuando el dispatch termina, salvo que se haya cambiado mientras tanto. Cargar desde la red puede costar dinero según tu tarifa.",
               "dispatch_reserve_fallback": "Cuando el firmware del Powerwall rechaza las órdenes de batería de la clave de esta integración (firmware 27.2.0 del Powerwall 3), `charge_to` y la congelación «solo carga» se ejecutan mediante la reserva de respaldo: se fija en el nivel objetivo (100 % para una congelación) y se restablece al terminar el despacho, también tras un reinicio. La batería solo carga desde la red si la carga desde la red está activada (o la opción anterior la activa). `dispatch_battery_power`, `discharge_to` y la congelación «solo descarga» no tienen equivalente y siguen rechazados.",
-              "dispatch_cloud_relay": "Cuando el firmware del Powerwall rechaza el despacho o la reanudación de la batería desde la clave de esta integración (firmware 27.2.0 del Powerwall 3), el mismo comando se envía de nuevo a través de la nube de Tesla con esa clave (un relé no documentado), que la pasarela acepta mientras el **Acceso de servicio remoto** esté activado en la app de Tesla (Ajustes → Gestionar acceso; permanece activado 30 días). Si está desactivado, la integración lo abre durante 30 minutos cada vez y lo cierra de nuevo cuando terminan los comandos (durante ese tiempo el soporte de Tesla también puede acceder a la pasarela); una ventana abierta en la app de Tesla nunca se modifica. Los comandos cubren entonces 5 minutos y se renuevan cada 2½ minutos: unas 24 solicitudes a la nube por hora, facturadas en una app de Tesla Fleet, gratuitas con tu cuenta de Tesla. Una congelación sigue las lecturas solo en esas renovaciones. Solo nube, con **Leer el gateway a través de la nube de Tesla** activado: todos los comandos de batería van por esta vía (despacho de batería, `charge_to`, `discharge_to`, la congelación y sus botones), y sus límites se comprueban con un nivel de batería de hasta 2½ lecturas (12½ minutos) de antigüedad."
+              "dispatch_cloud_relay": "Cuando el firmware del Powerwall rechaza el despacho o la reanudación de la batería desde la clave de esta integración (firmware 27.2.0 del Powerwall 3), el mismo comando se envía de nuevo a través de la nube de Tesla con esa clave (un relé no documentado), que la pasarela acepta mientras el **Acceso de servicio remoto** esté activado en la app de Tesla (Ajustes → Gestionar acceso; permanece activado 30 días). Si está desactivado, la integración lo abre durante 30 minutos cada vez y lo cierra de nuevo cuando terminan los comandos (durante ese tiempo el soporte de Tesla también puede acceder a la pasarela); una ventana abierta en la app de Tesla nunca se modifica. Los comandos cubren entonces 5 minutos y se renuevan cada 2½ minutos: unas 24 solicitudes a la nube por hora, facturadas en una app de Tesla Fleet, gratuitas con tu cuenta de Tesla. Una congelación sigue las lecturas solo en esas renovaciones. Solo nube, con **Leer el gateway a través de la nube de Tesla** activado: todos los comandos de batería van por esta vía (despacho de batería, `charge_to`, `discharge_to`, la congelación y sus botones), y sus límites se comprueban con un nivel de batería de hasta 2½ lecturas (12½ minutos) de antigüedad. Un respaldo máximo también se inicia y se cancela a través de la nube de Tesla."
             }
           },
           "advanced": {
@@ -352,12 +352,14 @@
               "tesla_tariff": "Tarifa de Tesla (nube)",
               "cloud_readings": "Lecturas de la nube mientras el gateway no responde",
               "cloud_relay": "Leer el gateway a través de la nube de Tesla",
+              "off_grid_cloud_relay": "Desconectar de la red a través de la nube de Tesla",
               "diagnostics_gateway_config": "Configuración de la pasarela en los diagnósticos"
             },
             "data_description": {
               "tesla_tariff": "Leer desde el respaldo en la nube la tarifa que Tesla usa para el control por horario (sensores, calendarios y acciones de leer/establecer). Solo nube.",
               "cloud_readings": "Mientras el gateway no responde, mostrar la potencia, el nivel de la batería y su energía (restante y capacidad total) desde el respaldo en la nube (llevan el atributo `source: cloud` y pueden tener unos minutos). Estado de la red y Red conectada también usan el respaldo en la nube si hay una lectura reciente. Los contadores de energía siguen sin estar disponibles. Desactivado: todas las lecturas están no disponibles hasta que el gateway responda.",
               "cloud_relay": "Solo nube, con una clave registrada: el propio gateway se lee a través de la nube de Tesla (un relé no documentado), cada 5 minutos, solo lectura. Añade las entidades propias del gateway: alertas, baterías, firmware, fases, temperaturas del inversor. Con una app de Tesla Fleet cada lectura son varias solicitudes facturadas. Los cambios siguen pasando por la copia de respaldo en la nube. Recarga la integración.",
+              "off_grid_cloud_relay": "Solo nube, con **Leer el gateway a través de la nube de Tesla** activado: `go_off_grid`, `reconnect_grid` y sus botones envían el comando a través de la nube de Tesla con la clave registrada. La reconexión al final de una ejecución va por la misma vía: mientras la nube de Tesla o tu conexión a internet no funcionen, Home Assistant no puede reconectar el Powerwall (una reparación lo indica, y lo vuelve a intentar cada minuto). El nivel de batería que termina una ejecución se lee cada 5 minutos. No para ejecuciones de limitación. No probado en hardware. Recarga la integración.",
               "diagnostics_gateway_config": "Añadir la configuración de la pasarela a las descargas de diagnóstico, sin números de serie, ubicación, nombres ni credenciales. Útil para informar de errores."
             }
           },
@@ -449,7 +451,8 @@
       "invalid_token": "Tesla no aceptó ese token de actualización. Puede que haya caducado o que otra app lo haya usado: consigue uno nuevo en tu app de tokens. El enlace de inicio de sesión no ha cambiado.",
       "invalid_callback": "Esa no es una dirección de inicio de sesión del enlace de arriba. Pega la dirección completa `tesla://auth/callback?code=…` de este enlace (un enlace anterior ya no funciona), o un token de actualización. El enlace no ha cambiado.",
       "invalid_base_topic": "Usa letras, dígitos, _ y -, separados por / (sin espacios, + ni #, y sin / al principio ni al final).",
-      "base_topic_in_use": "Otra Powerwall ya publica con este tema base."
+      "base_topic_in_use": "Otra Powerwall ya publica con este tema base.",
+      "off_grid_cloud_run_on": "El Powerwall está aislado de la red por una ejecución iniciada aquí, y solo la nube de Tesla puede reconectarlo. Reconéctalo primero."
     },
     "abort": {
       "no_sites": "No se encontró ninguna Powerwall en esta cuenta de Tesla. Inicia sesión con la cuenta de Tesla propietaria de la Powerwall (la que la muestra en la app de Tesla).",
@@ -1210,6 +1213,9 @@
     },
     "curtailment_needs_v1r": {
       "message": "La limitación solar necesita la conexión firmada (v1r) con la puerta de enlace."
+    },
+    "off_grid_curtailment_needs_v1r": {
+      "message": "Desconectar de la red para la limitación necesita la conexión firmada (v1r) con la puerta de enlace."
     },
     "tariff_needs_cloud": {
       "message": "La tarifa de Tesla necesita un respaldo en la nube (Owner API o Tesla Fleet)."

@@ -90,6 +90,7 @@ from .const import (
     CONF_MQTT_COMMANDS,
     CONF_MQTT_PUBLISH,
     CONF_MQTT_SECRET,
+    CONF_OFF_GRID_CLOUD,
     CONF_OWNERS_AUTHPATH,
     CONF_OWNERS_EMAIL,
     CONF_POWER_INTERVAL,
@@ -1536,6 +1537,7 @@ class TedapiOptionsFlow(TeslaLoginMixin, OptionsFlow):
     async def async_step_settings(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """The settings, in sections (general, alerts, dispatch, advanced).
         Saved flat in the options, as before."""
+        errors: dict[str, str] = {}
         if user_input is not None:
             flat = {key: value for name in SETTINGS_SECTIONS
                     for key, value in (user_input.get(name) or {}).items()}
@@ -1545,7 +1547,16 @@ class TedapiOptionsFlow(TeslaLoginMixin, OptionsFlow):
                 # schema with a plain function in it.
                 value = int(flat[CONF_POWER_INTERVAL] or 0)
                 flat[CONF_POWER_INTERVAL] = 0 if value <= 0 else max(MIN_POWER_INTERVAL, value)
-            return self.async_create_entry(data={**self.config_entry.options, **flat})
+            runtime = getattr(self.config_entry, "runtime_data", None)
+            off_grid = getattr(runtime, "off_grid", None)
+            if (self.config_entry.data.get(CONF_CONNECTION_MODE) == MODE_CLOUD
+                    and off_grid is not None and off_grid.state is not None
+                    and not (flat.get(CONF_CLOUD_RELAY) and flat.get(CONF_OFF_GRID_CLOUD))):
+                # Cloud only, off-grid on a run started here: without these
+                # two options nothing here could reconnect the house.
+                errors = {"base": "off_grid_cloud_run_on"}
+            else:
+                return self.async_create_entry(data={**self.config_entry.options, **flat})
         opts = self.config_entry.options
         scan = opts.get(CONF_SCAN_INTERVAL, self.config_entry.data.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL))
 
@@ -1567,11 +1578,14 @@ class TedapiOptionsFlow(TeslaLoginMixin, OptionsFlow):
             **({vol.Required(CONF_TESLA_TARIFF, default=opts.get(CONF_TESLA_TARIFF, False)): bool,
                 vol.Required(CONF_CLOUD_READINGS, default=opts.get(CONF_CLOUD_READINGS, False)): bool}
                if cloud else {}),
-            **({vol.Required(CONF_CLOUD_RELAY, default=opts.get(CONF_CLOUD_RELAY, False)): bool} if relay else {}),
+            **({vol.Required(CONF_CLOUD_RELAY, default=opts.get(CONF_CLOUD_RELAY, False)): bool,
+                vol.Required(CONF_OFF_GRID_CLOUD, default=opts.get(CONF_OFF_GRID_CLOUD, False)): bool}
+               if relay else {}),
             vol.Required(CONF_DIAGNOSTICS_GATEWAY, default=opts.get(CONF_DIAGNOSTICS_GATEWAY, False)): bool,
         }
         return self.async_show_form(
             step_id="settings",
+            errors=errors,
             data_schema=vol.Schema({
                 vol.Required("general"): section(vol.Schema({
                     vol.Required(CONF_SCAN_INTERVAL, default=scan): vol.All(

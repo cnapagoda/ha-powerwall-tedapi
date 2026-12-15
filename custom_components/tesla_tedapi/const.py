@@ -68,6 +68,10 @@ DISPATCH_FALLBACK_SETTLE_SECONDS = 60
 # takes while Remote Service Access is on in the Tesla app (2.11.0; off by
 # default: every command is then a cloud request, billed on a Tesla Fleet app).
 CONF_DISPATCH_CLOUD = "dispatch_cloud_relay"
+# A cloud-only entry that reads the gateway through Tesla's cloud (the cloud
+# relay) can go off-grid and reconnect through it too (2.12.0; off by default:
+# the reconnect at the end of a run then depends on Tesla's cloud).
+CONF_OFF_GRID_CLOUD = "off_grid_cloud_relay"
 # How often the gateway's Remote Service Access state is read (s).
 REMOTE_SERVICE_SECONDS = 300
 # Before a battery command goes through Tesla's cloud the state is read again,
@@ -370,6 +374,8 @@ OFF_GRID_BUTTON_MINUTES = 60
 OFF_GRID_BUTTON_MIN_SOC = 30
 CONTACTOR_WAIT_SECONDS = 90
 CONTACTOR_POLL_SECONDS = 5
+# Through Tesla's cloud each look is a cloud request: less often.
+CONTACTOR_CLOUD_POLL_SECONDS = 15
 # An automatic reconnect that fails is tried again this often.
 RECONNECT_RETRY_SECONDS = 60
 # Off-grid as last-resort solar curtailment (go_off_grid with curtailment,

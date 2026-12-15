@@ -69,8 +69,11 @@ def _freeze_button(direction: str) -> TedapiButtonEntityDescription:
 
 
 # The buttons that send battery dispatch commands, which a cloud-only entry
-# can send through Tesla's cloud too.
+# can send through Tesla's cloud too; so can it a max backup, and with its
+# own option the grid contactor's commands.
 DISPATCH_BUTTONS = frozenset({"stop_dispatch", "freeze_charge_only", "freeze_discharge_only"})
+MAX_BACKUP_BUTTONS = frozenset({"start_max_backup", "cancel_max_backup"})
+OFF_GRID_BUTTONS = frozenset({"go_off_grid", "reconnect_grid"})
 
 BUTTONS: tuple[TedapiButtonEntityDescription, ...] = (
     TedapiButtonEntityDescription(
@@ -119,12 +122,15 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     runtime = entry.runtime_data
-    if runtime.coordinator.local_commands:
+    coordinator = runtime.coordinator
+    if coordinator.local_commands:
         async_add_entities(TedapiButton(runtime, description) for description in BUTTONS)
-    elif runtime.coordinator.dispatch_supported:
-        # Battery dispatch through Tesla's cloud (cloud only): its buttons only.
-        async_add_entities(TedapiButton(runtime, description) for description in BUTTONS
-                           if description.key in DISPATCH_BUTTONS)
+        return
+    # Through Tesla's cloud (cloud only): the buttons of what its options allow.
+    keys = ((DISPATCH_BUTTONS if coordinator.dispatch_supported else frozenset())
+            | (MAX_BACKUP_BUTTONS if coordinator.max_backup_supported else frozenset())
+            | (OFF_GRID_BUTTONS if coordinator.off_grid_supported else frozenset()))
+    async_add_entities(TedapiButton(runtime, description) for description in BUTTONS if description.key in keys)
 
 
 class TedapiButton(TedapiEntity, ButtonEntity):

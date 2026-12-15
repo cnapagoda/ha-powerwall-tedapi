@@ -33,7 +33,7 @@ async def async_setup_entry(
     dispatch = entry.runtime_data.dispatch
     if dispatch is not None:
         entities.append(DispatchActiveSensor(coordinator, dispatch))
-    if coordinator.dispatch_supported:
+    if coordinator.max_backup_supported:
         entities.append(BackupEventSensor(coordinator))
     async_add_entities(entities)
     known: set[str] = set()
