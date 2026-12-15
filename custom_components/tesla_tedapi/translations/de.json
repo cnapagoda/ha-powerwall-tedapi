@@ -1352,6 +1352,10 @@
         "max_minutes": {
           "name": "Zeitlimit",
           "description": "Nach so vielen Minuten stoppen, auch wenn das Ziel nicht erreicht ist (bis zu 24 Stunden)."
+        },
+        "follow_load": {
+          "name": "Dem Verbrauch des Hauses folgen",
+          "description": "Nur entladen, was das Haus über die Solarleistung hinaus verbraucht, bis zur obigen Leistung, sodass die Batterie nicht einspeist: Sie hält, solange Solar das Haus deckt. Standard: aus (feste Leistung)."
         }
       }
     },

@@ -2,6 +2,7 @@
 
 ## 2.12.0
 
+- **`discharge_to` can follow the home's use** (`follow_load: true`): the battery covers what the home uses beyond solar, up to `power_watts`, so it doesn't export, and the dispatch ends at the target level. **Dispatch active** shows `freeze: discharge_only` and `target_soc`. Not tested on hardware.
 - **Battery dispatch for a cloud-only entry** that reads the gateway through Tesla's cloud (a registered key): with **Battery commands through Tesla's cloud** on (Configure → Battery dispatch, off by default), the dispatch actions, `charge_to`, `discharge_to`, the freezes and the **Stop battery dispatch** and freeze buttons work, every command through Tesla's cloud with the key (opening Remote Service Access when it's off). Max backup and going off-grid still need a local connection. Each command is a cloud request, billed on your own Tesla Fleet app. Not tested on hardware.
 - **Strict typing:** the integration passes `mypy --strict`, and CI checks it. No change in behaviour.
 - **When the grid status was read** (#58): **Grid connected** and **Grid status** have `source` (`local` or `cloud`) and `read_at`, when the gateway last gave a grid status. It's kept while the cloud's status is shown, so you can tell how old the gateway's is, and it's empty after a restart until the gateway answers. No extra requests. Thanks [@Bigredmojo](https://github.com/Bigredmojo).

@@ -1352,6 +1352,10 @@
         "max_minutes": {
           "name": "Tijdslimiet",
           "description": "Stop na zoveel minuten, ook als het doel niet is bereikt (tot 24 uur)."
+        },
+        "follow_load": {
+          "name": "Het verbruik van het huis volgen",
+          "description": "Alleen ontladen wat het huis boven de zonne-energie verbruikt, tot het vermogen hierboven, zodat de batterij niet teruglevert: hij houdt vast zolang zon het huis dekt. Standaard: uit (vast vermogen)."
         }
       }
     },

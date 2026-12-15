@@ -1352,6 +1352,10 @@
         "max_minutes": {
           "name": "Durée limite",
           "description": "S'arrêter après ce nombre de minutes même si la cible n'est pas atteinte (jusqu'à 24 heures)."
+        },
+        "follow_load": {
+          "name": "Suivre la consommation de la maison",
+          "description": "Décharger seulement ce que la maison consomme au-delà du solaire, jusqu'à la puissance ci-dessus, pour que la batterie n'exporte pas : elle se maintient tant que le solaire couvre la maison. Par défaut : désactivé (puissance fixe)."
         }
       }
     },

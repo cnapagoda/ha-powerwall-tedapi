@@ -1352,6 +1352,10 @@
         "max_minutes": {
           "name": "Tempo limite",
           "description": "Fermarsi dopo questi minuti anche se l'obiettivo non è raggiunto (fino a 24 ore)."
+        },
+        "follow_load": {
+          "name": "Segui il consumo della casa",
+          "description": "Scaricare solo ciò che la casa consuma oltre il solare, fino alla potenza sopra, così la batteria non esporta: resta ferma finché il solare copre la casa. Predefinito: disattivato (potenza fissa)."
         }
       }
     },

@@ -124,6 +124,7 @@ Charge or discharge at a set power until **Battery level** reaches `target_soc`,
 | `target_soc` | Yes | 1–100 %. |
 | `power_watts` | Yes | 100–30,000 W, **without a sign**: the action decides the direction. The same limits apply as for `dispatch_battery_power`. |
 | `max_minutes` | Yes | 1–1440. |
+| `follow_load` | No | `discharge_to` only. Discharge only what the home uses beyond solar, up to `power_watts`, so the battery doesn't export; it holds while solar covers the home. Default `false` (a fixed power). |
 | `config_entry_id` | No | Only with several Powerwalls. |
 
 ```yaml
@@ -142,6 +143,16 @@ data:
   target_soc: 40
   power_watts: 5000
   max_minutes: 60
+```
+
+```yaml
+# Run the home from the battery down to 40 %, up to 5 kW, without exporting
+action: tesla_tedapi.discharge_to
+data:
+  target_soc: 40
+  power_watts: 5000
+  max_minutes: 180
+  follow_load: true
 ```
 
 `charge_to` charges from solar and, if **Grid charging** is on (or the option **Turn on grid charging for a charge**), from the grid. `discharge_to` overrides the export setting, so the battery may export.

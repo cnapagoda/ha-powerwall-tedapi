@@ -1352,6 +1352,10 @@
         "max_minutes": {
           "name": "Limit czasu",
           "description": "Zatrzymaj po tylu minutach, nawet jeśli cel nie został osiągnięty (do 24 godzin)."
+        },
+        "follow_load": {
+          "name": "Podążaj za zużyciem domu",
+          "description": "Rozładowuj tylko tyle, ile dom zużywa ponad produkcję słoneczną, do mocy powyżej, aby bateria nie oddawała do sieci: trzyma, gdy słońce pokrywa dom. Domyślnie: wyłączone (stała moc)."
         }
       }
     },

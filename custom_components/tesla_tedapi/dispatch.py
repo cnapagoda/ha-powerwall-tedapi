@@ -179,9 +179,14 @@ class DispatchSession:
 
     def _limit_hit(self, state: DispatchState) -> str | None:
         """The limit a charge or discharge has reached. A freeze doesn't end
-        at its limit: it holds there (_freeze_power)."""
+        at its limit: it holds there (_freeze_power), unless it's
+        discharge_to following the home's use, which ends at its target."""
         soc = self._soc()
-        if soc is None or state.freeze is not None:
+        if soc is None:
+            return None
+        if state.freeze is not None:
+            if state.target and state.min_soc is not None and soc <= state.min_soc:
+                return "min_soc"
             return None
         if state.power_watts > 0 and state.min_soc is not None and soc <= state.min_soc:
             return "min_soc"
@@ -401,9 +406,12 @@ class DispatchSession:
         await self._async_release_grid_charging()
 
     async def async_move_to(self, target_soc: float, power_watts: float, minutes: int,
-                            charge: bool) -> dict[str, Any]:
+                            charge: bool, follow_load: bool = False) -> dict[str, Any]:
         """Charge (or discharge) at power_watts until the battery reaches
-        target_soc, or for at most `minutes`."""
+        target_soc, or for at most `minutes`. A discharge with follow_load
+        covers what the home uses beyond solar instead, up to power_watts
+        (the discharge-only freeze, ending at the target), so the battery
+        doesn't export."""
         soc = self._soc()
         if soc is not None and (soc >= target_soc if charge else soc <= target_soc):
             raise ServiceValidationError(
@@ -411,6 +419,9 @@ class DispatchSession:
                 translation_domain=DOMAIN, translation_key="target_reached",
                 translation_placeholders={"soc": str(soc), "target": str(target_soc)},
             )
+        if follow_load and not charge:
+            return await self.async_start(0, minutes * 60, target_soc, None, target=True,
+                                          freeze="discharge_only", max_power=abs(power_watts))
         power = -abs(power_watts) if charge else abs(power_watts)
         return await self.async_start(power, minutes * 60,
                                       None if charge else target_soc,
@@ -662,6 +673,8 @@ class DispatchSession:
         if state is not None and state.fallback:
             if self._fallback_kept(state) and self._limit_hit(state):
                 self.hass.async_create_task(self._async_stop_at_limit(state))
+        elif state is not None and state.freeze is not None and state.target and self._limit_hit(state):
+            self.hass.async_create_task(self._async_stop_at_limit(state))
         elif state is not None and state.freeze is not None:
             # Follow the reading at once if it moves the power enough, unless
             # a command is on its way (the next reading or renewal catches up).

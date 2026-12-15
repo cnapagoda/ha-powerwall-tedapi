@@ -1352,6 +1352,10 @@
         "max_minutes": {
           "name": "Time limit",
           "description": "Stop after this many minutes even if the target isn't reached (up to 24 hours)."
+        },
+        "follow_load": {
+          "name": "Follow the home's use",
+          "description": "Discharge only what the home uses beyond solar, up to the power above, so the battery doesn't export: it holds while solar covers the home. Default: off (a fixed power)."
         }
       }
     },

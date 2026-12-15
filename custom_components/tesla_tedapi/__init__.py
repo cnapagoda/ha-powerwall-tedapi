@@ -28,6 +28,7 @@ from .const import (
     ATTR_DURATION_MINUTES,
     ATTR_DURATION_SECONDS,
     ATTR_FINGERPRINT,
+    ATTR_FOLLOW_LOAD,
     ATTR_LIMIT_KW,
     ATTR_MAX_MINUTES,
     ATTR_MAX_POWER_WATTS,
@@ -123,6 +124,8 @@ MOVE_TO_SCHEMA = vol.Schema({
     vol.Required(ATTR_POWER_WATTS): vol.All(vol.Coerce(float), vol.Range(min=100, max=DISPATCH_MAX_WATTS)),
     vol.Required(ATTR_MAX_MINUTES): vol.All(vol.Coerce(int), vol.Range(min=1, max=DISPATCH_MAX_SECONDS // 60)),
 })
+# discharge_to may follow the home's use instead (power_watts is then the most).
+DISCHARGE_TO_SCHEMA = MOVE_TO_SCHEMA.extend({vol.Optional(ATTR_FOLLOW_LOAD, default=False): cv.boolean})
 RESUME_SCHEMA = vol.Schema({vol.Optional(ATTR_CONFIG_ENTRY_ID): cv.string})
 IMPORT_HISTORY_SCHEMA = vol.Schema({
     vol.Optional(ATTR_CONFIG_ENTRY_ID): cv.string,
@@ -269,7 +272,8 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
     async def discharge_to(call: ServiceCall) -> ServiceResponse:
         return await _session(hass, call).async_move_to(
-            call.data[ATTR_TARGET_SOC], call.data[ATTR_POWER_WATTS], call.data[ATTR_MAX_MINUTES], charge=False)
+            call.data[ATTR_TARGET_SOC], call.data[ATTR_POWER_WATTS], call.data[ATTR_MAX_MINUTES], charge=False,
+            follow_load=call.data.get(ATTR_FOLLOW_LOAD, False))
 
     async def resume(call: ServiceCall) -> ServiceResponse:
         result = await _session(hass, call).async_stop()
@@ -347,7 +351,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
                                  supports_response=SupportsResponse.OPTIONAL)
     hass.services.async_register(DOMAIN, SERVICE_CHARGE_TO, charge_to, schema=MOVE_TO_SCHEMA,
                                  supports_response=SupportsResponse.OPTIONAL)
-    hass.services.async_register(DOMAIN, SERVICE_DISCHARGE_TO, discharge_to, schema=MOVE_TO_SCHEMA,
+    hass.services.async_register(DOMAIN, SERVICE_DISCHARGE_TO, discharge_to, schema=DISCHARGE_TO_SCHEMA,
                                  supports_response=SupportsResponse.OPTIONAL)
     hass.services.async_register(DOMAIN, SERVICE_IMPORT_BATTERY_HISTORY, import_battery_history,
                                  schema=IMPORT_HISTORY_SCHEMA, supports_response=SupportsResponse.OPTIONAL)

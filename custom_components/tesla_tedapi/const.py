@@ -431,6 +431,7 @@ ATTR_DAILY_LIMIT_MINUTES = "daily_limit_minutes"
 ATTR_CURTAILMENT_ONLY = "curtailment_only"
 ATTR_TARGET_SOC = "target_soc"
 ATTR_MAX_MINUTES = "max_minutes"
+ATTR_FOLLOW_LOAD = "follow_load"
 
 
 # The bottom of the battery (% of full) that the Tesla app hides: the

@@ -1352,6 +1352,10 @@
         "max_minutes": {
           "name": "Tempo limite",
           "description": "Parar depois desses minutos mesmo que o alvo não seja atingido (até 24 horas)."
+        },
+        "follow_load": {
+          "name": "Seguir o consumo da casa",
+          "description": "Descarregar só o que a casa consome além da solar, até a potência acima, para a bateria não exportar: ela se mantém enquanto a solar cobre a casa. Padrão: desligado (potência fixa)."
         }
       }
     },
