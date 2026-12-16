@@ -26,7 +26,7 @@ The signed and Wi-Fi password connections use the gateway's local interface (TED
 | Connection | You get | You need |
 |---|---|---|
 | **Signed (v1r)**, recommended | Local readings, settings, battery dispatch, max backup, going off-grid | The gateway password, a Tesla sign-in **once** to register the key, and a few minutes at the Powerwall |
-| **Wi-Fi password** | Local readings. Settings only through a cloud backup | The gateway password, and Home Assistant joined to the Powerwall's own Wi-Fi. No Tesla sign-in |
+| **Wi-Fi password** (monitoring only) | Local readings. Settings only through a cloud backup | The gateway password, and Home Assistant joined to the Powerwall's own Wi-Fi. No Tesla sign-in |
 | **Cloud only** | Power, battery level, grid status, energy (kWh) and settings through Tesla's cloud. No local connection | A Tesla sign-in. See [Cloud only](#d-cloud-only-no-local-connection) |
 
 For the signed connection, pick **one** of these sign-ins. They all do the same job:
@@ -51,6 +51,7 @@ The same choices, by situation:
 |---|---|---|
 | The Powerwall is on your home network and you have the gateway password | **Signed**, [path A](#a-register-a-new-key-recommended). Most people | One sign-in, once; keep it as the cloud backup or remove it |
 | The gateway isn't on your network, but Home Assistant can join the Powerwall's own Wi-Fi | **Signed** with `192.168.91.1` as the address, or the [**Wi-Fi password**](#c-wi-fi-password-only) connection for readings without any Tesla sign-in | One sign-in, once, for the signed connection; none for the Wi-Fi password one |
+| You only want readings, with no Tesla account at all | [**Wi-Fi password**](#c-wi-fi-password-only): monitoring only. Home Assistant has to join the Powerwall's own Wi-Fi | None |
 | No way to the Powerwall at all: another building or network, Home Assistant hosted elsewhere, or you don't have the gateway password | [**Cloud only**](#d-cloud-only-no-local-connection). No gateway address or password needed | A Tesla sign-in, which is kept |
 | You use Teslemetry and want kWh and the settings without touching the gateway | **Cloud only** with your Teslemetry token: readings every minute (also with your own Tesla Fleet app). Or **Signed** with the same token, for local control | Teslemetry |
 | You want to start today and connect locally later | **Cloud only** now. **⋮ → Reconfigure** adds the gateway later: Wi-Fi password connection, or a key file [already registered](#b-upload-a-key-that-is-already-registered). For the wizard's key registration, add a new entry | A Tesla sign-in |
@@ -195,6 +196,8 @@ If you registered a key with `python -m pypowerwall register`, upload its `tedap
 </details>
 
 ### C. Wi-Fi password only
+
+Monitoring only, with no Tesla account: no step asks for a sign-in.
 
 Home Assistant must be connected to the Powerwall's `TeslaPW_…` Wi-Fi network (address `192.168.91.1`), usually through a second Wi-Fi adapter. The gateway refuses the password on its home-network address, so this only works over its Wi-Fi. A signed connection (paths A and B) works on the home network. You get local readings. To change settings, link a Tesla account (or use Tesla Fleet / Teslemetry) as a [cloud backup](cloud-backup.md). Battery dispatch, max backup and going off-grid aren't available.
 

@@ -76,7 +76,7 @@ The full walkthrough, with screenshots and the other ways to connect, is in **[Q
 
 The signed and Wi-Fi password connections use the gateway's local interface (TEDAPI). The signed one (*v1r*) adds a key that your Powerwall trusts, which unlocks local control. Cloud only is for a Powerwall that Home Assistant can't reach on the network.
 
-| | Signed (v1r), recommended | Wi-Fi password | Cloud only |
+| | Signed (v1r), recommended | Wi-Fi password (monitoring only) | Cloud only |
 |---|---|---|---|
 | Readings | ✅ local | ✅ local | ☁️ power, battery level, grid status and energy (kWh), every 1 to 5 minutes |
 | Change mode, reserve, grid charging, export | ✅ local (cloud backup if set up) | ☁️ only through a cloud backup | ☁️ |
@@ -92,6 +92,7 @@ By situation:
 | Your situation | Use |
 |---|---|
 | The Powerwall is on your home network and you have the gateway password | **Signed.** Most people |
+| You only want readings, with no Tesla account at all | **Wi-Fi password** (monitoring only). Home Assistant has to join the Powerwall's own Wi-Fi |
 | No way to the Powerwall: another building or network, Home Assistant hosted elsewhere, or no gateway password | **Cloud only.** Add a local connection later with *Reconfigure* if that changes |
 | You use Teslemetry and want kWh and the settings without touching the gateway | **Cloud only** with your Teslemetry token (readings every minute), or **Signed** with the same token for local control |
 | Nothing may reach Tesla's servers | **Signed**, then remove the sign-in at the end (local only), or **Wi-Fi password** |
