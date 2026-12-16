@@ -80,7 +80,7 @@ The signed and Wi-Fi password connections use the gateway's local interface (TED
 |---|---|---|---|
 | Readings | ✅ local | ✅ local | ☁️ power, battery level, grid status and energy (kWh), every 1 to 5 minutes |
 | Change mode, reserve, grid charging, export | ✅ local (cloud backup if set up) | ☁️ only through a cloud backup | ☁️ |
-| Battery dispatch, max backup, go off-grid | ✅ (dispatch also through Tesla's cloud, option, where firmware 27.2.0 refuses it locally) | ❌ | ☁️ only with a registered key, sent through Tesla's cloud (options, off by default) |
+| Battery dispatch, max backup, go off-grid | ✅ (on firmware 27.x, which refuses dispatch locally, it works through Tesla's cloud: option) | ❌ | ☁️ only with a registered key, sent through Tesla's cloud (options, off by default) |
 | Energy counters, alerts, battery packs | ✅ | ✅ | ☁️ energy from Tesla's history; alerts and packs only with a registered key, read through Tesla's cloud |
 | Reaches the Powerwall at | Its home-network address, or its Wi-Fi | Its Wi-Fi only (Home Assistant must join `TeslaPW_…`) | Tesla's cloud |
 | Needs | The gateway password, and a key the wizard registers once with **one** Tesla sign-in: your Tesla account, Teslemetry or Tesla Fleet | The gateway password. No Tesla sign-in | A Tesla sign-in, which is kept |

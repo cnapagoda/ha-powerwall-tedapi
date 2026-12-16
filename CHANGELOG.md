@@ -2,6 +2,7 @@
 
 ## 2.12.0
 
+- **Firmware 27.2.0: battery dispatch through Tesla's cloud works** (#52): reported working with 2.11.0's option **Battery commands through Tesla's cloud when the firmware refuses them**. The compatibility table now says so. Thanks [@stripybadger](https://github.com/stripybadger).
 - **Grid services active and Grid services power** are now made whenever Tesla reports grid services for the site, also when it lists the site as not enrolled: a VPP event ran on such a site (#62). The diagnostics download now includes Tesla's VPP programs answer for the site (one request through each cloud backup, only when you download diagnostics; the installer's name redacted). Thanks [@shaggyblue](https://github.com/shaggyblue).
 - **Your own Tesla Fleet app's live status is read every minute again**, as with Teslemetry and Home Assistant's Tesla Fleet integration, instead of every 5 minutes: Tesla doesn't charge for it. Cloud-only readings and Wall Connectors update faster; the energy history and backup time stay at 5 minutes. A Tesla account (Owner API) stays at 5 minutes.
 - **Docs: what Tesla charges on your own Tesla Fleet app.** Tesla's documentation lists the energy live status, site info and products as not charged, and puts the energy history, settings and Storm Watch in energy categories without a published price. The docs and option descriptions no longer say these calls are billed; the cloud relay (an endpoint Tesla doesn't document) may be.
