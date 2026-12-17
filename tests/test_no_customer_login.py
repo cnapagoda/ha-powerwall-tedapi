@@ -307,7 +307,7 @@ async def test_a_cloud_backup_fills_in_the_counters(hass: HomeAssistant, fake_po
         assert coordinator._energy_last == {} and coordinator.daily.day is None
         # The cloud's own energy appears here too, once counted.
         assert _eid(hass, "sensor", "generator_energy_produced") is None
-        FakePowerwall.history = {**HISTORY, "lifetime": [{**HISTORY["lifetime"][0], "generator_energy_exported": 750}]}
+        FakePowerwall.history = {**HISTORY, "day": [{**HISTORY["day"][0], "generator_energy_exported": 750}]}
         for backend in coordinator.backends:
             backend.history = None
         await _refresh(hass, entry)

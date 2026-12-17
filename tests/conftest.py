@@ -14,6 +14,7 @@ from datetime import timedelta
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import patch
+from urllib.parse import unquote
 
 import pytest
 
@@ -478,10 +479,14 @@ class FakeSite:
                 raise CloudResponseError("the calendar_history answer has no events list")
             raw = FakePowerwall.backup_history
             return SiteHistory(kind, period, "UTC", tuple(raw.get("events") or ()), raw)
-        self.fake.history_reads.append(period)
-        if FakePowerwall.cloud_reads_fail or FakePowerwall.history is None:
+        # A finished day (start given) answers FakePowerwall.history["YYYY-MM-DD"].
+        start = kwargs.get("start")
+        key = start.date().isoformat() if start is not None else period
+        self.fake.history_reads.append(key)
+        if (FakePowerwall.cloud_reads_fail or FakePowerwall.history is None
+                or (start is not None and key not in FakePowerwall.history)):
             raise CloudResponseError("the calendar_history answer is not an object")
-        series = tuple(FakePowerwall.history.get(period) or ())
+        series = tuple(FakePowerwall.history.get(key) or ())
         return SiteHistory(kind, period, "UTC", series, {"time_series": list(series)})
 
     async def get_live_status(self, force=False):
@@ -800,7 +805,9 @@ class FakeFleetServer:
             query = dict(part.split("=", 1) for part in path.split("?", 1)[1].split("&"))
             if query["kind"] == "backup":
                 return {"response": self.backup_history}
-            return {"response": {"period": query["period"], "time_series": self.history.get(query["period"], [])}}
+            # A finished day (start_date given) answers history["YYYY-MM-DD"].
+            key = unquote(query["start_date"])[:10] if "start_date" in query else query["period"]
+            return {"response": {"period": query["period"], "time_series": self.history.get(key, [])}}
         if path.endswith("/time_of_use_settings"):
             self.tariff = body["tou_settings"]["tariff_content_v2"]
         return {"response": {"code": 201, "message": "Updated"}}

@@ -9,7 +9,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 import functools
 import logging
 import math
@@ -53,10 +53,11 @@ from .alerts import (
 from .battery_net import NetBatteryEnergy
 from .client import LocalPowerwall, RelayPowerwall, local_kwargs
 from .cloud import (
-    HISTORY_PERIODS,
     CloudBackend,
     OwnerBackup,
     energy_history,
+    history_day,
+    history_totals,
     island_status,
     live_grid_status,
     live_readings,
@@ -65,6 +66,7 @@ from .cloud import (
     outage_history,
     wall_connectors,
 )
+from .cloud_energy import CATCH_UP_DAYS, CloudEnergy
 from .const import (
     APP_HIDDEN_PCT,
     AUTH_FILE,
@@ -926,8 +928,10 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # cloud's Storm Watch flag last seen.
         self._backup_event: dict[str, Any] | None = None
         self._storm_active: bool | None = None
-        # The last energy totals from the cloud's history (cloud_energy).
+        # The last energy totals from the cloud's history (cloud_energy), and
+        # the lifetime counters grown by its day totals.
         self._cloud_energy_last: dict[str, Any] | None = None
+        self.cloud_counters = CloudEnergy()
         # Cloud only: Tesla's last backup history answer (the grid outages).
         self._cloud_outages: dict[str, Any] | None = None
         self._store: Store[dict[str, Any]] = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}")
@@ -2613,6 +2617,7 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.grid_check.restore(stored.get("grid_check") or {})
         self.flows.restore(stored.get("flows") or {})
         self.capacity_trend.restore(stored.get("capacity_trend") or {})
+        self.cloud_counters.restore(stored.get("cloud_energy") or {})
         answered = stored.get("wifi_fallback_answered")
         self._fallback_answered = answered if isinstance(answered, str) else None
         names = stored.get("pack_names")
@@ -2647,6 +2652,7 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 "grid_check": self.grid_check.as_dict(),
                 "flows": self.flows.as_dict(),
                 "capacity_trend": self.capacity_trend.as_dict(),
+                "cloud_energy": self.cloud_counters.as_dict(),
                 "pack_names": dict(self._pack_names),
                 "wifi_fallback_answered": self._fallback_answered,
                 "last_local_read": self.last_local_read.isoformat() if self.last_local_read else None,
@@ -3089,9 +3095,20 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return
         history = await self.hass.async_add_executor_job(self._cloud_history)
         if history:
-            totals = energy_history(history)
-            self._cloud_energy_last = {**totals, "energy_updated": history["read_at"],
-                                       "energy_backend": history["backend"]}
+            day, today = history_day(history["day"]), history_totals(history["day"])
+            if day is None:  # no entry yet today
+                counters: dict[str, float] | None = dict(self.cloud_counters.last) or None
+            else:
+                finished = {d: (history_totals(h) if h is not None else None)
+                            for d, h in history["finished"].items()}
+                lifetime = history_totals(history["lifetime"]) if "lifetime" in history else None
+                before = self.cloud_counters.as_dict()
+                counters = self.cloud_counters.update(day, today, finished, lifetime)
+                if self.cloud_counters.as_dict() != before:
+                    self._store.async_delay_save(self._state_to_save, 1)
+            if counters is not None:
+                self._cloud_energy_last = {**energy_history(day, today, counters),
+                                           "energy_updated": history["read_at"], "energy_backend": history["backend"]}
         last = self._cloud_energy_last
         if last is None:
             return
@@ -3103,26 +3120,47 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             data["flows"] = dict(last["flows"])
 
     def _cloud_history(self) -> dict[str, Any] | None:
-        """Today's and the lifetime energy history from the first backup (in
-        order) that gives them, read at most every CLOUD_HISTORY_SECONDS;
-        None when none does."""
+        """Today's energy history from the first backup (in order) that gives
+        it, read at most every CLOUD_HISTORY_SECONDS, with what the counters
+        need besides (CloudEnergy): the day history of each finished day
+        missed, and the lifetime history to start them or fill a gap. None
+        when no backup gives it."""
         for backend in self.backends:
             if backend.failing:
                 continue
             now = time.monotonic()
             if backend.history is not None and now - backend.history[0] < CLOUD_HISTORY_SECONDS:
-                series = backend.history[1]
+                read = backend.history[1]
             else:
-                series = {}
+                read = {}
                 try:
                     client = backend.get_client()
-                    series = {period: client.get_energy_history(period) for period in HISTORY_PERIODS}
+                    read["day"] = client.get_energy_history("day")
+                    read["finished"] = {}
+                    day = history_day(read["day"])
+                    if day is not None:
+                        missed = self.cloud_counters.missed_days(day)
+                        # Past CATCH_UP_DAYS only the last day seen is read: the
+                        # lifetime history covers the rest.
+                        for finished in missed if len(missed) <= CATCH_UP_DAYS else missed[:1]:
+                            read["finished"][finished] = self._finished_day(backend, client, finished)
+                        if self.cloud_counters.needs_lifetime(day, read["finished"]):
+                            read["lifetime"] = client.get_energy_history("lifetime")
                 except Exception as err:  # noqa: BLE001
                     _LOGGER.debug("%s energy history read failed: %s", backend.label, err)
-                backend.history = (now, series)
-            if any(getattr(series.get(period), "series", None) for period in HISTORY_PERIODS):
-                return {**series, "backend": backend.name, "read_at": dt_util.utcnow().isoformat()}
+                backend.history = (now, read)
+            if getattr(read.get("day"), "series", None):
+                return {**read, "backend": backend.name, "read_at": dt_util.utcnow().isoformat()}
         return None
+
+    @staticmethod
+    def _finished_day(backend: CloudBackend, client: Any, day: date) -> Any:
+        """The day history of a finished day; None when it can't be read."""
+        try:
+            return client.get_energy_history("day", day)
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.debug("%s energy history of %s read failed: %s", backend.label, day, err)
+            return None
 
     def _track_flows(self, data: dict[str, Any]) -> None:
         """Energy flows from the gateway's power readings (never the cloud's

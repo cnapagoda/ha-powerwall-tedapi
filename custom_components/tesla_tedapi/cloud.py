@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time as dt_time, timedelta
 import logging
 import os
 import time
@@ -287,9 +287,6 @@ def wall_connectors(live: dict[str, Any]) -> dict[str, dict[str, Any]]:
 HISTORY_RENAMES = {"generator_energy_exported": "generator_energy_produced"}
 # The energy keys the cloud alone has (no gateway counter).
 CLOUD_ENERGY_EXTRAS = ("grid_services_energy_imported", "grid_services_energy_exported", "generator_energy_produced")
-# The periods read: today's totals, and the lifetime's (Tesla answers one
-# entry per year since the installation).
-HISTORY_PERIODS = ("day", "lifetime")
 
 
 def history_totals(history: Any) -> dict[str, float]:
@@ -305,6 +302,13 @@ def history_day(history: Any) -> date | None:
     return history.day if isinstance(history, tesla.SiteHistory) else None
 
 
+def day_bounds(day: date, zone: Any) -> tuple[datetime, datetime]:
+    """The start and the last second of `day` in the site's time zone, Home
+    Assistant's when the site gives none Python knows."""
+    tz = (dt_util.get_time_zone(zone) if isinstance(zone, str) and zone else None) or dt_util.get_default_time_zone()
+    return datetime.combine(day, dt_time.min, tz), datetime.combine(day, dt_time(23, 59, 59), tz)
+
+
 # The six lifetime counters the gateway has too, and the seven flows.
 ENERGY_KEYS = ("grid_energy_imported", "grid_energy_exported", "battery_energy_charged",
                "battery_energy_discharged", "solar_energy_produced", "home_energy_consumed")
@@ -312,18 +316,17 @@ FLOW_KEYS = ("solar_to_home", "solar_to_battery", "solar_to_grid", "battery_to_h
              "grid_to_home", "grid_to_battery")
 
 
-def energy_history(history: dict[str, Any]) -> dict[str, Any]:
+def energy_history(day: date | None, today: dict[str, float], counters: dict[str, float]) -> dict[str, Any]:
     """What the cloud's history gives the readings: the six counters and the
-    cloud's own keys as "energy" (lifetime) and "energy_today", the flows,
-    and the day the today figures are for (None when Tesla gave no entry)."""
-    lifetime = history_totals(history.get("lifetime"))
-    today = history_totals(history.get("day"))
-    counters = (*ENERGY_KEYS, *CLOUD_ENERGY_EXTRAS)
+    cloud's own keys as "energy" (lifetime: CloudEnergy's counters) and
+    "energy_today" (the day history's totals), the flows (lifetime), and the
+    day the today figures are for (None when Tesla gave no entry)."""
+    keys = (*ENERGY_KEYS, *CLOUD_ENERGY_EXTRAS)
     return {
-        "energy": {key: lifetime[key] for key in counters},
-        "energy_today": {key: today[key] for key in counters},
-        "energy_day": history_day(history.get("day")),
-        "flows": {key: lifetime[key] for key in FLOW_KEYS},
+        "energy": {key: counters.get(key, 0.0) for key in keys},
+        "energy_today": {key: today.get(key, 0.0) for key in keys},
+        "energy_day": day,
+        "flows": {key: counters.get(key, 0.0) for key in FLOW_KEYS},
     }
 
 
@@ -590,10 +593,14 @@ class OwnerBackup:
         tariff = self._run(self._site.get_tariff(force=True))
         return tariff if isinstance(tariff, dict) and tariff else None
 
-    def get_energy_history(self, period: str) -> tesla.SiteHistory:
+    def get_energy_history(self, period: str, day: date | None = None) -> tesla.SiteHistory:
         """Tesla's energy history for one period (read fresh: the coordinator
-        keeps its own cache)."""
-        history: tesla.SiteHistory = self._run(self._site.get_history("energy", period, force=True))
+        keeps its own cache); with `day`, the day history of that day."""
+        if day is None:
+            history: tesla.SiteHistory = self._run(self._site.get_history("energy", period, force=True))
+            return history
+        start, end = day_bounds(day, self._site_info().get("installation_time_zone"))
+        history = self._run(self._site.get_history("energy", period, start=start, end=end, force=True))
         return history
 
     def get_backup_time(self) -> float | None:

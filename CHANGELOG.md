@@ -2,6 +2,7 @@
 
 ## 2.12.0
 
+- **Energy from Tesla's cloud counts battery and grid energy more fully.** Tesla's lifetime history leaves out energy that went both ways within a few hours: on one site the year's battery and grid totals were 3-5 % low. The lifetime sensors made from Tesla's history (cloud only, or a signed connection without the customer login) now start from it once and then grow by each day's own total, so the Energy dashboard's daily figures match the Tesla app's. They continue from their current values, never go back, and Tesla's large lifetime history is no longer read every 5 minutes.
 - **Docs: monitoring with no Tesla account.** The README and the setup guide name the **Wi-Fi password** connection as the monitoring-only setup that needs no Tesla sign-in, with a row for it in *Which setup fits me?*
 - **Firmware 27.2.0: battery dispatch through Tesla's cloud works** (#52): reported working with 2.11.0's option **Battery commands through Tesla's cloud when the firmware refuses them**. The compatibility table now says so. Thanks [@stripybadger](https://github.com/stripybadger).
 - **Grid services active and Grid services power** are now made whenever Tesla reports grid services for the site, also when it lists the site as not enrolled: a VPP event ran on such a site (#62). The diagnostics download now includes Tesla's VPP programs answer for the site (one request through each cloud backup, only when you download diagnostics; the installer's name redacted). Thanks [@shaggyblue](https://github.com/shaggyblue).
