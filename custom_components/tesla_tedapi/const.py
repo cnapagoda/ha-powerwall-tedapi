@@ -62,6 +62,10 @@ CONF_DISPATCH_FALLBACK = "dispatch_reserve_fallback"
 # How long after writing the reserve a different reading means someone else
 # changed it (the gateway may not show the write at once).
 DISPATCH_FALLBACK_SETTLE_SECONDS = 60
+# Through Tesla's cloud (the write or the reading) a new reserve can show up
+# much later: until then a reading of the value from before the write is
+# taken as late, not as someone else's change.
+DISPATCH_FALLBACK_STALE_SECONDS = 1200
 # Firmware that refuses battery commands from the key (#52): with this on, a
 # refused dispatch or resume is sent again through Tesla's cloud (the
 # device_command relay of aiopytedapi, with the same key), which the gateway

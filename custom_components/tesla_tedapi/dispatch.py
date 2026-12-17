@@ -43,6 +43,7 @@ from .const import (
     DISPATCH_CLOUD_RENEW_SECONDS,
     DISPATCH_DEFAULT_WATTS,
     DISPATCH_FALLBACK_SETTLE_SECONDS,
+    DISPATCH_FALLBACK_STALE_SECONDS,
     DISPATCH_FRESH_READ_SECONDS,
     DISPATCH_GRID_RETRY_SECONDS,
     DISPATCH_MAX_FAILURES,
@@ -100,9 +101,13 @@ class DispatchState:
     freeze: str | None = None
     cap: float = 0.0
     # "reserve": the firmware refused the command, so this session runs
-    # through the backup reserve (option); fallback_at is when it was written.
+    # through the backup reserve (option); fallback_at is when it was written,
+    # fallback_cloud whether through Tesla's cloud, and fallback_stale the
+    # reserve values from before it (a late reading still shows one).
     fallback: str | None = None
     fallback_at: float = 0.0
+    fallback_cloud: bool = False
+    fallback_stale: frozenset[int] = frozenset()
 
 
 class DispatchSession:
@@ -496,6 +501,8 @@ class DispatchSession:
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="dispatch_fallback_no_reserve")
         state.fallback = "reserve"
         state.fallback_at = time.monotonic()
+        reading = int(reserve) if isinstance(reserve, (int, float)) and not isinstance(reserve, bool) else before
+        state.fallback_stale = frozenset({before, reading})
         if state.freeze is not None:
             state.power_watts = 0.0  # nothing is sent; the Powerwall holds the level itself
         if reserve == target:
@@ -508,6 +515,7 @@ class DispatchSession:
         self._fallback_starting = True
         try:
             await coordinator.async_set_reserve(target, by_dispatch=True)
+            state.fallback_cloud = "reserve" in coordinator.cloud_writes
         except HomeAssistantError as err:
             if previous is None or not previous.fallback:
                 coordinator.set_reserve_by_dispatch(None)  # nothing of ours was written
@@ -520,11 +528,18 @@ class DispatchSession:
     def _fallback_kept(self, state: DispatchState) -> bool:
         """Whether the reserve still holds the session's target. Someone else
         changing it (the Tesla app, a user) ends the session, and the value
-        isn't put back: the setting is theirs from now on."""
-        reserve = (self.coordinator.data or {}).get("reserve")
-        if (not isinstance(reserve, (int, float)) or isinstance(reserve, bool)
-                or time.monotonic() - state.fallback_at < DISPATCH_FALLBACK_SETTLE_SECONDS
-                or int(reserve) == self._fallback_target(state)):
+        isn't put back: the setting is theirs from now on. Through Tesla's
+        cloud a reading can be late: one that still shows a value from before
+        the write doesn't count for DISPATCH_FALLBACK_STALE_SECONDS."""
+        data = self.coordinator.data or {}
+        reserve = data.get("reserve")
+        if not isinstance(reserve, (int, float)) or isinstance(reserve, bool):
+            return True
+        elapsed = time.monotonic() - state.fallback_at
+        via_cloud = state.fallback_cloud or data.get("control_source") in ("cloud", "mixed")
+        if (elapsed < DISPATCH_FALLBACK_SETTLE_SECONDS or int(reserve) == self._fallback_target(state)
+                or (via_cloud and int(reserve) in state.fallback_stale
+                    and elapsed < DISPATCH_FALLBACK_STALE_SECONDS)):
             return True
         _LOGGER.warning("Battery dispatch ended: the backup reserve was changed to %s%% elsewhere, so it "
                         "isn't put back", reserve)

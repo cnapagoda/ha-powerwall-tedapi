@@ -14,9 +14,9 @@ from pytest_homeassistant_custom_component.common import async_capture_events
 
 from custom_components.tesla_tedapi.const import CONF_DISPATCH_FALLBACK, DOMAIN, EVENT_DISPATCH_ENDED
 
-from .conftest import DIN, FakePowerwall, local
+from .conftest import DIN, FakePowerwall, cloud, local
 from .test_dispatch_paths import NOT_GRANTED, _tick
-from .test_storm import V1R, _refresh, _setup
+from .test_storm import ACCOUNT, V1R, _refresh, _setup
 
 ON = {CONF_DISPATCH_FALLBACK: True}
 
@@ -138,6 +138,51 @@ async def test_a_reserve_changed_elsewhere_ends_it_without_putting_it_back(hass:
     assert [e.data["reason"] for e in events] == ["settings_changed"]
     assert _reserve_writes() == [80] and coordinator.reserve_by_dispatch is None
     assert "changed to 50% elsewhere" in caplog.text
+
+
+async def test_a_late_reading_through_the_cloud_doesnt_end_it(hass: HomeAssistant, fake_powerwall) -> None:
+    """2.12.0: the reserve written through Tesla's cloud (the local write
+    failed) shows up late. Readings of the value from before don't end the
+    session for DISPATCH_FALLBACK_STALE_SECONDS; another value still does."""
+    entry = await _setup(hass, {**V1R, **ACCOUNT}, ON)
+    session = entry.runtime_data.dispatch
+    pw = local(fake_powerwall)
+    pw.set_reserve = lambda *_a, **_k: None  # every local write fails
+    with patch.object(pw, "dispatch_battery_power", side_effect=NOT_GRANTED), \
+            patch("custom_components.tesla_tedapi.dispatch.DISPATCH_FALLBACK_SETTLE_SECONDS", 0):
+        await _charge_to(hass, 80)
+        assert cloud(fake_powerwall).writes[-1] == ("reserve", 80)
+        assert session.state is not None and session.state.fallback_cloud
+        await _refresh(hass, entry)  # the gateway still reads 20
+        await hass.async_block_till_done(wait_background_tasks=True)
+        assert session.state is not None
+        with patch("custom_components.tesla_tedapi.dispatch.DISPATCH_FALLBACK_STALE_SECONDS", 0):
+            await _refresh(hass, entry)  # still 20 long after: someone set it back
+            await hass.async_block_till_done(wait_background_tasks=True)
+    assert session.state is None and session.last_end_reason == "settings_changed"
+
+
+async def test_a_reading_from_the_cloud_can_be_late_too(hass: HomeAssistant, fake_powerwall) -> None:
+    """A local write read back through the cloud (the gateway didn't give
+    the setting): the old value is late, not a change. A local reading of a
+    local write stays strict."""
+    entry = await _setup(hass, V1R, ON)
+    coordinator, session = entry.runtime_data.coordinator, entry.runtime_data.dispatch
+    pw = local(fake_powerwall)
+    with patch.object(pw, "dispatch_battery_power", side_effect=NOT_GRANTED), \
+            patch("custom_components.tesla_tedapi.dispatch.DISPATCH_FALLBACK_SETTLE_SECONDS", 0):
+        await _charge_to(hass, 80)
+    state = session.state
+    assert state is not None and not state.fallback_cloud and state.fallback_stale == {20}
+    coordinator.data = {**coordinator.data, "reserve": None}  # no reading: nothing to compare
+    assert session._fallback_kept(state)
+    coordinator.data = {**coordinator.data, "reserve": 20, "control_source": "cloud"}
+    assert session._fallback_kept(state)
+    coordinator.data = {**coordinator.data, "control_source": "mixed"}
+    assert session._fallback_kept(state)
+    coordinator.data = {**coordinator.data, "control_source": "local"}
+    with patch("custom_components.tesla_tedapi.dispatch.DISPATCH_FALLBACK_SETTLE_SECONDS", 0):
+        assert not session._fallback_kept(state)
 
 
 async def test_the_users_own_reserve_write_takes_over(hass: HomeAssistant, fake_powerwall) -> None:
