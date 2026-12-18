@@ -44,10 +44,48 @@ async def test_diagnostics_carry_the_vpp_programs(hass: HomeAssistant, fake_powe
     entry = await _setup(hass, {**V1R, **ACCOUNT})
     diagnostics = await async_get_config_entry_diagnostics(hass, entry)
     programs = diagnostics["vpp_programs"]["owner_api"]
-    assert programs["programs"] == PROGRAMS["programs"]
+    assert programs["programs"] == [{"id": REDACTED, "name": REDACTED, "status": "enrolled",
+                                     "events": PROGRAMS["programs"][0]["events"]}]
     assert programs["partners"] == [{"name": REDACTED}]  # the installer's name
     assert any(request.endswith("/programs") for request in FakePowerwall.cloud_requests)
     assert DIN not in str(diagnostics)
+
+
+# The fields an enrolled site's answer has (#62, shaggyblue 2026-12-18); the
+# values here are made up.
+ENROLLED = {
+    "enrollment_application_id": "A1B2C3",
+    "program_name": "Example Power Connected Solutions",
+    "program_type": "voluntary_participation_vpp", "program_sub_type": "vpp2.0",
+    "participation_state": "participating",
+    "program_verbiage": {"program_settings_description": "Example Power pays you", "vpp_tour_subtitle": "Example",
+                         "program_learn_more_url": "https://example.com/example-power/vpp"},
+    "events": [{"start": "2026-12-18T14:00:00Z", "end": "2026-12-18T16:00:00Z", "opted_in": True,
+                "active_watch_event_opted_in": True,
+                "dispatches": [{"dispatch_time": "2026-12-17T19:30:47.023Z", "dispatch_start": "2026-12-18T14:00:00Z",
+                                "dispatch_end": "2026-12-18T16:00:00Z", "dispatch_status": 2, "dispatch_type": 5,
+                                "event_type": 3, "event_dispatch_state": "not_active",
+                                "event_dispatch_priority": "storm_watch",
+                                "vpp_backup_reserve_min": 20, "vpp_backup_reserve_max": 100,
+                                "note": "Free text From The Utility"}]}],
+}
+
+
+async def test_diagnostics_vpp_programs_keep_only_codes_times_and_numbers(hass: HomeAssistant,
+                                                                         fake_powerwall) -> None:
+    FakePowerwall.programs = ENROLLED
+    entry = await _setup(hass, {**V1R, **ACCOUNT})
+    programs = (await async_get_config_entry_diagnostics(hass, entry))["vpp_programs"]["owner_api"]
+    for key in ("enrollment_application_id", "program_name", "program_verbiage"):
+        assert programs[key] == REDACTED
+    assert "example" not in str(programs).lower() and "A1B2C3" not in str(programs)
+    assert {k: programs[k] for k in ("program_type", "program_sub_type", "participation_state")} == {
+        "program_type": "voluntary_participation_vpp", "program_sub_type": "vpp2.0",
+        "participation_state": "participating"}
+    event = programs["events"][0]
+    dispatch = event.pop("dispatches")[0]
+    assert event == {k: v for k, v in ENROLLED["events"][0].items() if k != "dispatches"}
+    assert dispatch == {**ENROLLED["events"][0]["dispatches"][0], "note": REDACTED}
 
 
 async def test_diagnostics_vpp_programs_refused_and_through_the_fleet_api(hass: HomeAssistant, fake_powerwall,

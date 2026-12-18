@@ -56,6 +56,13 @@ TARIFF_NAMES = {"name", "utility", "code", "plan"}
 MAC_ADDRESS = re.compile(r"(?<![0-9A-Fa-f])[0-9A-Fa-f]{2}(?:[:-][0-9A-Fa-f]{2}){5}(?![0-9A-Fa-f])")
 # Shorter strings are too likely to match something unrelated.
 MIN_SECRET_LENGTH = 6
+# In Tesla's VPP programs answer: keys whose values identify the customer,
+# the utility or the installer, and the strings that are kept everywhere
+# else (states such as "participating", and times).
+VPP_SENSITIVE_PARTS = ("name", "url", "verbiage", "description", "subtitle", "title", "enrollment",
+                       "text", "label", "email", "phone", "address")
+VPP_CODE = re.compile(r"^[a-z0-9][a-z0-9_.\-]{0,63}$")
+VPP_TIME = re.compile(r"^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$")
 
 
 def _sensitive(key: str, parent: str = "") -> bool:
@@ -134,16 +141,24 @@ def number_packs(data: dict[str, Any]) -> tuple[dict[str, Any], tuple[str, ...]]
     return (_rename(data, names) if names else data), serials
 
 
-def _without_partner_names(value: Any) -> Any:
-    """The partners' names (the companies the site was bought from or
-    installed by) redacted anywhere in Tesla's VPP programs answer."""
+def _vpp_redacted(value: Any) -> Any:
+    """Tesla's VPP programs answer with only its shape, states, times and
+    numbers kept (#62): ids (the customer's enrollment number), names, links
+    and the program's text (they name the utility and the installer) are
+    redacted, and so is any other string that isn't a plain lowercase code
+    or a timestamp."""
     if isinstance(value, dict):
-        return {k: ([{**p, "name": REDACTED} if isinstance(p, dict) and "name" in p else p for p in v]
-                    if k == "partners" and isinstance(v, list) else _without_partner_names(v))
+        return {k: (REDACTED if isinstance(k, str) and _vpp_sensitive(k.lower()) else _vpp_redacted(v))
                 for k, v in value.items()}
     if isinstance(value, list):
-        return [_without_partner_names(v) for v in value]
+        return [_vpp_redacted(v) for v in value]
+    if isinstance(value, str) and not (VPP_CODE.match(value) or VPP_TIME.match(value)):
+        return REDACTED
     return value
+
+
+def _vpp_sensitive(name: str) -> bool:
+    return name == "id" or name.endswith("_id") or any(part in name for part in VPP_SENSITIVE_PARTS)
 
 
 def _secrets(*values: Any) -> tuple[str, ...]:
@@ -214,9 +229,13 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: TedapiC
     }
     if coordinator.backends:
         # Tesla's VPP programs for the site, read now: the shape an enrolled
-        # site's answer has (#62). The partners' names are the installer's.
+        # site's answer has (#62), without what names the customer, the
+        # utility or the installer.
         programs = await hass.async_add_executor_job(coordinator.read_vpp_programs)
-        result["vpp_programs"] = redact_config(_without_partner_names(programs), secrets)
+        # A refused read is our own (scrubbed) error text, kept as it is.
+        result["vpp_programs"] = redact_config(
+            {name: answer if isinstance(answer, dict) and set(answer) == {"error"} else _vpp_redacted(answer)
+             for name, answer in programs.items()}, secrets)
     if entry.options.get(CONF_DIAGNOSTICS_GATEWAY):
         try:
             config = await hass.async_add_executor_job(coordinator.read_gateway_config)
