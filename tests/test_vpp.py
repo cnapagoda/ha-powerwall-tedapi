@@ -67,7 +67,9 @@ ENROLLED = {
                                 "event_type": 3, "event_dispatch_state": "not_active",
                                 "event_dispatch_priority": "storm_watch",
                                 "vpp_backup_reserve_min": 20, "vpp_backup_reserve_max": 100,
-                                "note": "Free text From The Utility"}]}],
+                                "dispatch_uuid": "0f8e2c4a-1b3d-4e5f-9a7b-6c5d4e3f2a1b",
+                                "note": "Free text From The Utility",
+                                "ref": "0f8e2c4a-1b3d-4e5f-9a7b-6c5d4e3f2a1c"}]}],
 }
 
 
@@ -85,7 +87,9 @@ async def test_diagnostics_vpp_programs_keep_only_codes_times_and_numbers(hass: 
     event = programs["events"][0]
     dispatch = event.pop("dispatches")[0]
     assert event == {k: v for k, v in ENROLLED["events"][0].items() if k != "dispatches"}
-    assert dispatch == {**ENROLLED["events"][0]["dispatches"][0], "note": REDACTED}
+    # A UUID is an id under any field name (shaggyblue, rc2).
+    assert dispatch == {**ENROLLED["events"][0]["dispatches"][0], "note": REDACTED, "dispatch_uuid": REDACTED,
+                        "ref": REDACTED}
 
 
 async def test_diagnostics_vpp_programs_refused_and_through_the_fleet_api(hass: HomeAssistant, fake_powerwall,

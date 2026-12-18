@@ -63,6 +63,8 @@ VPP_SENSITIVE_PARTS = ("name", "url", "verbiage", "description", "subtitle", "ti
                        "text", "label", "email", "phone", "address")
 VPP_CODE = re.compile(r"^[a-z0-9][a-z0-9_.\-]{0,63}$")
 VPP_TIME = re.compile(r"^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$")
+# A UUID looks like a lowercase code but is an id, whatever its field is called.
+VPP_UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.IGNORECASE)
 
 
 def _sensitive(key: str, parent: str = "") -> bool:
@@ -152,13 +154,14 @@ def _vpp_redacted(value: Any) -> Any:
                 for k, v in value.items()}
     if isinstance(value, list):
         return [_vpp_redacted(v) for v in value]
-    if isinstance(value, str) and not (VPP_CODE.match(value) or VPP_TIME.match(value)):
+    if isinstance(value, str) and (VPP_UUID.match(value) or not (VPP_CODE.match(value) or VPP_TIME.match(value))):
         return REDACTED
     return value
 
 
 def _vpp_sensitive(name: str) -> bool:
-    return name == "id" or name.endswith("_id") or any(part in name for part in VPP_SENSITIVE_PARTS)
+    return (name in ("id", "uuid") or name.endswith(("_id", "_uuid"))
+            or any(part in name for part in VPP_SENSITIVE_PARTS))
 
 
 def _secrets(*values: Any) -> tuple[str, ...]:
