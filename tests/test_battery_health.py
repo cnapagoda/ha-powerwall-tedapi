@@ -3,6 +3,7 @@ Powerwall 3 wear counters (pypowerwall 0.23+)."""
 from __future__ import annotations
 
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
 
 from custom_components.tesla_tedapi.coordinator import _extract_packs, name_packs
 from custom_components.tesla_tedapi.sensor import _cycles, _health, _health_attrs, _pct
@@ -248,3 +249,37 @@ async def test_pw2_heatsink_sensor_discovery(hass: HomeAssistant, fake_powerwall
     pw.vitals = original
     await _refresh(hass, entry)
     assert _state(hass, key).state in ("unknown", "unavailable")
+
+
+async def test_pw2_cell_temperature_sensor_discovery(hass: HomeAssistant, fake_powerwall) -> None:
+    serial = "TG0TESTPW2001"
+    part = "3012170-05-C"
+    pod = f"TEPOD--{part}--{serial}"
+    fake_powerwall.extra_packs = {pod: {"POD_nom_full_pack_energy": 15000}}
+    entry = await _setup(hass, V1R)
+    minimum = f"pack_{serial}_cell_temp_min"
+    maximum = f"pack_{serial}_cell_temp_max"
+    assert _eid(hass, "sensor", minimum) is None
+    assert _eid(hass, "sensor", maximum) is None
+
+    fake_powerwall.extra_packs[pod]["POD_MaxCellTemp"] = 32.5
+    await _refresh(hass, entry)
+    assert _eid(hass, "sensor", minimum) is None
+    registry = er.async_get(hass)
+    maximum_id = _eid(hass, "sensor", maximum)
+    assert registry.async_get(maximum_id).disabled_by is er.RegistryEntryDisabler.INTEGRATION
+
+    fake_powerwall.extra_packs[pod]["POD_MinCellTemp"] = 0
+    await _refresh(hass, entry)
+    minimum_id = _eid(hass, "sensor", minimum)
+    assert registry.async_get(minimum_id).disabled_by is er.RegistryEntryDisabler.INTEGRATION
+    for entity_id in (minimum_id, maximum_id):
+        registry.async_update_entity(entity_id, disabled_by=None)
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert float(hass.states.get(minimum_id).state) == 0
+    assert float(hass.states.get(maximum_id).state) == 32.5
+    del fake_powerwall.extra_packs[pod]["POD_MinCellTemp"]
+    await _refresh(hass, entry)
+    assert hass.states.get(minimum_id).state in ("unknown", "unavailable")
+    assert float(hass.states.get(maximum_id).state) == 32.5

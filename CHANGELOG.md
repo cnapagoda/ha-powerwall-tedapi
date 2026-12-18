@@ -2,6 +2,7 @@
 
 ## 2.12.0
 
+- **Powerwall 2 minimum and maximum cell temperature** sensors per battery (diagnostic, off by default), made once the gateway reports them; no extra gateway requests. Thanks [@aggiehouse](https://github.com/aggiehouse).
 - **Energy from Tesla's cloud counts battery and grid energy more fully.** Tesla's lifetime history leaves out energy that went both ways within a few hours: on one site the year's battery and grid totals were 3-5 % low. The lifetime sensors made from Tesla's history (cloud only, or a signed connection without the customer login) now start from it once and then grow by each day's own total, so the Energy dashboard's daily figures match the Tesla app's. They continue from their current values, never go back, and Tesla's large lifetime history is no longer read every 5 minutes.
 - **A dispatch through the backup reserve isn't ended by a late reading.** When the reserve was written or read through Tesla's cloud, a reading that still shows the earlier reserve no longer counts as a change made elsewhere for 20 minutes.
 - **Docs: monitoring with no Tesla account.** The README and the setup guide name the **Wi-Fi password** connection as the monitoring-only setup that needs no Tesla sign-in, with a row for it in *Which setup fits me?*

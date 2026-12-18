@@ -1020,6 +1020,18 @@
       "calibration_delays_left": {
         "name": "Resterende kalibratie-uitstellen"
       },
+      "pack_cell_temp_min": {
+        "name": "{pack} minimale celtemperatuur"
+      },
+      "unit_pack_cell_temp_min": {
+        "name": "Minimale celtemperatuur"
+      },
+      "pack_cell_temp_max": {
+        "name": "{pack} maximale celtemperatuur"
+      },
+      "unit_pack_cell_temp_max": {
+        "name": "Maximale celtemperatuur"
+      },
       "pack_inverter_power": {
         "name": "{pack} omvormervermogen"
       },

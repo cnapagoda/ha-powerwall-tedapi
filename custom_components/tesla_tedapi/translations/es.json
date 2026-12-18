@@ -1020,6 +1020,18 @@
       "calibration_delays_left": {
         "name": "Aplazamientos de calibración restantes"
       },
+      "pack_cell_temp_min": {
+        "name": "{pack} temperatura mínima de celda"
+      },
+      "unit_pack_cell_temp_min": {
+        "name": "Temperatura mínima de celda"
+      },
+      "pack_cell_temp_max": {
+        "name": "{pack} temperatura máxima de celda"
+      },
+      "unit_pack_cell_temp_max": {
+        "name": "Temperatura máxima de celda"
+      },
       "pack_inverter_power": {
         "name": "{pack} potencia del inversor"
       },

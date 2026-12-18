@@ -1020,6 +1020,18 @@
       "calibration_delays_left": {
         "name": "Reports de calibration restants"
       },
+      "pack_cell_temp_min": {
+        "name": "{pack} température minimale des cellules"
+      },
+      "unit_pack_cell_temp_min": {
+        "name": "Température minimale des cellules"
+      },
+      "pack_cell_temp_max": {
+        "name": "{pack} température maximale des cellules"
+      },
+      "unit_pack_cell_temp_max": {
+        "name": "Température maximale des cellules"
+      },
       "pack_inverter_power": {
         "name": "{pack} puissance de l’onduleur"
       },

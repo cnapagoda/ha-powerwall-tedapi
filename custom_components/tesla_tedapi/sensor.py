@@ -1029,6 +1029,27 @@ def _pack_heatsink_sensor(serial: str, name: str) -> TedapiSensorEntityDescripti
     )
 
 
+def _pack_cell_temp_sensors(serial: str, name: str) -> list[TedapiSensorEntityDescription]:
+    """Powerwall 2 cell temperature extremes from paired POD module vitals."""
+    return [
+        TedapiSensorEntityDescription(
+            key=f"pack_{serial}_{field}",
+            translation_key=translation_key,
+            translation_placeholders={"pack": name},
+            native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+            device_class=SensorDeviceClass.TEMPERATURE,
+            state_class=SensorStateClass.MEASUREMENT,
+            entity_category=EntityCategory.DIAGNOSTIC,
+            entity_registry_enabled_default=False,
+            value_fn=_bind(lambda d, sn, f: _pack(d, sn).get(f), sn=serial, f=field),
+        )
+        for field, translation_key in (
+            ("cell_temp_min", "pack_cell_temp_min"),
+            ("cell_temp_max", "pack_cell_temp_max"),
+        )
+    ]
+
+
 def _pack_electrical_sensors(serial: str, name: str) -> list[TedapiSensorEntityDescription]:
     """Individual Powerwall 2 electrical measurements."""
     power = (SensorDeviceClass.POWER, UnitOfPower.WATT)
@@ -1229,6 +1250,11 @@ async def async_setup_entry(
             if key not in known and (pack.get("inverter_heatsink_temp") is not None or _registered(key)):
                 known.add(key)
                 new += of_unit([_pack_heatsink_sensor(serial, pack["name"])], serial)
+            for description in _pack_cell_temp_sensors(serial, pack["name"]):
+                field = description.key.removeprefix(f"pack_{serial}_")
+                if description.key not in known and (pack.get(field) is not None or _registered(description.key)):
+                    known.add(description.key)
+                    new += of_unit([description], serial)
             for description in _pack_electrical_sensors(serial, pack["name"]):
                 field = description.key.removeprefix(f"pack_{serial}_")
                 if description.key not in known and (pack.get(field) is not None or _registered(description.key)):

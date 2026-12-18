@@ -500,6 +500,13 @@ def _pw2_heatsink_temp(vitals: dict[str, Any], part: str, serial: str) -> float 
     return float(value)
 
 
+def _pw2_cell_temp(value: Any) -> float | None:
+    """Keep valid cell temperatures, including zero and subzero readings."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+        return None
+    return float(value)
+
+
 def _pw2_electrical(vitals: dict[str, Any], part: str, serial: str) -> dict[str, Any]:
     """Read individual PW2 electrical measurements without another request."""
     if not part.startswith("3012170-"):
@@ -561,12 +568,15 @@ def _extract_packs(vitals: dict[str, Any], inventory: BatteryInventory | None = 
             "powerwall": split_din(unit.powerwall_din)[1] if unit is not None and not unit.is_powerwall else None,
             "full_kwh": kwh(d.get("POD_nom_full_pack_energy")),
             "remaining_kwh": kwh(d.get("POD_nom_energy_remaining")),
-            # Powerwall 3: the hottest cell. Powerwall 2 has no pack reading;
-            # its thermal controller (same part and serial) reports one.
+            # Keep the existing temperature sensor's meaning: hottest cell on
+            # Powerwall 3, thermal controller on Powerwall 2. The latter's
+            # actual cell extremes have their own diagnostic sensors.
             "temp_max": temp(d.get("HVP_PackTempMax"))
             if d.get("HVP_PackTempMax") is not None
             else temp((vitals.get(f"TETHC--{part}--{serial}") or {}).get("THC_AmbientTemp")),
             "inverter_heatsink_temp": _pw2_heatsink_temp(vitals, part, serial),
+            "cell_temp_min": _pw2_cell_temp(d.get("POD_MinCellTemp")) if part.startswith("3012170-") else None,
+            "cell_temp_max": _pw2_cell_temp(d.get("POD_MaxCellTemp")) if part.startswith("3012170-") else None,
             **_pw2_electrical(vitals, part, serial),
             "temp_min": temp(d.get("HVP_PackTempMin")),
             "shunt_temp": temp(d.get("HVP_ShuntTemperature")),

@@ -1020,6 +1020,18 @@
       "calibration_delays_left": {
         "name": "Pozostałe odroczenia kalibracji"
       },
+      "pack_cell_temp_min": {
+        "name": "{pack} minimalna temperatura ogniw"
+      },
+      "unit_pack_cell_temp_min": {
+        "name": "Minimalna temperatura ogniw"
+      },
+      "pack_cell_temp_max": {
+        "name": "{pack} maksymalna temperatura ogniw"
+      },
+      "unit_pack_cell_temp_max": {
+        "name": "Maksymalna temperatura ogniw"
+      },
       "pack_inverter_power": {
         "name": "{pack} moc falownika"
       },

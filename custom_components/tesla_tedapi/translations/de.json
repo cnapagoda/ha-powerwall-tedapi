@@ -1020,6 +1020,18 @@
       "calibration_delays_left": {
         "name": "Verbleibende Kalibrierungsaufschübe"
       },
+      "pack_cell_temp_min": {
+        "name": "{pack} minimale Zelltemperatur"
+      },
+      "unit_pack_cell_temp_min": {
+        "name": "Minimale Zelltemperatur"
+      },
+      "pack_cell_temp_max": {
+        "name": "{pack} maximale Zelltemperatur"
+      },
+      "unit_pack_cell_temp_max": {
+        "name": "Maximale Zelltemperatur"
+      },
       "pack_inverter_power": {
         "name": "{pack} wechselrichterleistung"
       },

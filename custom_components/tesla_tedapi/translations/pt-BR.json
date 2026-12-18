@@ -1020,6 +1020,18 @@
       "calibration_delays_left": {
         "name": "Adiamentos de calibração restantes"
       },
+      "pack_cell_temp_min": {
+        "name": "{pack} temperatura mínima das células"
+      },
+      "unit_pack_cell_temp_min": {
+        "name": "Temperatura mínima das células"
+      },
+      "pack_cell_temp_max": {
+        "name": "{pack} temperatura máxima das células"
+      },
+      "unit_pack_cell_temp_max": {
+        "name": "Temperatura máxima das células"
+      },
       "pack_inverter_power": {
         "name": "{pack} potência do inversor"
       },

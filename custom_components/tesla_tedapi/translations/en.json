@@ -1020,6 +1020,18 @@
       "calibration_delays_left": {
         "name": "Calibration delays left"
       },
+      "pack_cell_temp_min": {
+        "name": "{pack} minimum cell temperature"
+      },
+      "unit_pack_cell_temp_min": {
+        "name": "Minimum cell temperature"
+      },
+      "pack_cell_temp_max": {
+        "name": "{pack} maximum cell temperature"
+      },
+      "unit_pack_cell_temp_max": {
+        "name": "Maximum cell temperature"
+      },
       "pack_inverter_power": {
         "name": "{pack} inverter power"
       },
