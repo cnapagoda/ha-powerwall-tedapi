@@ -118,8 +118,8 @@ variables:
     {% set ns = namespace(out=[]) %}
     {% for attr in attributes.split(',') %}
       {% for f in (state_attr(buy_entity, attr | trim) or []) %}
-        {% set s = as_datetime(f[start_key]) if f[start_key] is defined else none %}
-        {% set e = as_datetime(f[end_key]) if f[end_key] is defined else none %}
+        {% set s = as_datetime(f[start_key], none) if f[start_key] is defined else none %}
+        {% set e = as_datetime(f[end_key], none) if f[end_key] is defined else none %}
         {% set p = f[price_key] if f[price_key] is defined else none %}
         {% if s and e and p is number %}
           {% set ns.out = ns.out + [[as_timestamp(s), as_timestamp(e), p * price_scale]] %}
@@ -132,8 +132,8 @@ variables:
     {% if sell_entity %}
       {% for attr in attributes.split(',') %}
         {% for f in (state_attr(sell_entity, attr | trim) or []) %}
-          {% set s = as_datetime(f[start_key]) if f[start_key] is defined else none %}
-          {% set e = as_datetime(f[end_key]) if f[end_key] is defined else none %}
+          {% set s = as_datetime(f[start_key], none) if f[start_key] is defined else none %}
+          {% set e = as_datetime(f[end_key], none) if f[end_key] is defined else none %}
           {% set p = f[price_key] if f[price_key] is defined else none %}
           {% if s and e and p is number %}
             {% set ns.out = ns.out + [[as_timestamp(s), as_timestamp(e), p * price_scale]] %}
