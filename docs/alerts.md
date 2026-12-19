@@ -52,7 +52,7 @@ title: Powerwall alerts
 content: >-
   {% set icon = {'fault': '🔴', 'warning': '🟠', 'notice': '🔵', 'status': '⚪'} %}
   {% for a in state_attr('sensor.powerwall_tedapi_alerts', 'details') or [] %}
-  {{ icon[a.severity] }} **{{ a.description }}** · `{{ a.alert }}` · since {{ as_timestamp(a.since) | timestamp_custom('%d %b %H:%M') }}
+  {{ icon[a.severity] }} **{{ a.description }}** · `{{ a.alert }}`{% if a.since %} · since {{ as_timestamp(a.since, 0) | timestamp_custom('%d %b %H:%M') }}{% endif %}
   {% else %}
   No alerts.
   {% endfor %}
