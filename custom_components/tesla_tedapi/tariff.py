@@ -293,13 +293,16 @@ def _price_warnings(norm: dict[str, Any]) -> list[str]:
     """Prices without periods and periods without a buy price."""
     out = []
     for side in ("buy", "sell"):
+        # The sell tariff can have seasons of its own (see normalize), so
+        # each side's prices are checked against that side's seasons.
+        seasons, _ = _side(norm, side)
         for s, rates in norm[side].items():
             if s == "ALL":
                 continue
-            if s not in norm["seasons"]:
+            if s not in seasons:
                 out.append(f"{side} prices for season {s}, which isn't in seasons")
                 continue
-            periods = norm["seasons"][s]["periods"]
+            periods = seasons[s]["periods"]
             out += [f"{s}.{p} has a {side} price but no time periods"
                     for p in rates if p != "ALL" and not periods.get(p)]
     for s, season in norm["seasons"].items():
@@ -343,6 +346,12 @@ def check_write(tou_settings: dict[str, Any]) -> list[str]:
     out = _rate_warnings(norm) + _price_warnings(norm) + _year_warnings(norm["seasons"])
     for name, season in norm["seasons"].items():
         out += _day_warnings(name, season)
+    if norm["sell_seasons"]:
+        # The sell side's own seasons get the same geometry checks; without
+        # them a gap in the feed-in schedule passed the dry run silently.
+        out += [f"sell tariff: {warning}" for warning in _year_warnings(norm["sell_seasons"])]
+        for name, season in norm["sell_seasons"].items():
+            out += [f"sell tariff: {warning}" for warning in _day_warnings(name, season)]
     if not isinstance(content.get("sell_tariff"), dict):
         out.append("no sell_tariff, so no feed-in rates are sent")
     return out + _demand_warnings(content)

@@ -232,6 +232,38 @@ def test_check_write_warnings() -> None:
         energy_charges={"Y": {"rates": {"ALL": 0.3}}}))
 
 
+def test_check_write_sell_tariff_with_its_own_seasons() -> None:
+    # Buy rates split the year in two; the feed-in price is one year-round
+    # season of its own. That season is not in the buy seasons, and must not
+    # be warned about as if its prices had no periods.
+    full_day = {"ALL": {"periods": [{**ALL_WEEK, "fromHour": 0, "toHour": 0}]}}
+    warnings = tariff.check_write(_write(
+        seasons={
+            "Summer": {"fromMonth": 1, "toMonth": 6, "fromDay": 1, "toDay": 30,
+                       "tou_periods": full_day},
+            "Winter": {"fromMonth": 7, "toMonth": 12, "fromDay": 1, "toDay": 31,
+                       "tou_periods": full_day}},
+        energy_charges={"Summer": {"rates": {"ALL": 0.3}}, "Winter": {"rates": {"ALL": 0.2}}},
+        sell_tariff={
+            "seasons": {"FeedIn": {**YEAR, "tou_periods": full_day}},
+            "energy_charges": {"FeedIn": {"rates": {"ALL": 0.08}}}}))
+    assert warnings == []
+
+    # A gap in the sell side's own schedule is warned about, like a buy gap.
+    warnings = tariff.check_write(_write(
+        seasons={"Y": {**YEAR, "tou_periods": full_day}},
+        energy_charges={"Y": {"rates": {"ALL": 0.3}}},
+        sell_tariff={
+            "seasons": {"FeedIn": {"fromMonth": 1, "toMonth": 6, "fromDay": 1, "toDay": 30,
+                                   "tou_periods": {
+                                       "A": {"periods": [{**ALL_WEEK, "fromHour": 0,
+                                                          "toHour": 12}]}}}},
+            "energy_charges": {"FeedIn": {"rates": {"A": 0.08, "B": 0.05}}}}))
+    assert "sell tariff: 1 Jul-31 Dec is in no season" in warnings
+    assert "sell tariff: FeedIn: Monday 12:00-24:00 is in no period" in warnings
+    assert "FeedIn.B has a sell price but no time periods" in warnings
+
+
 # -- option, sensor and actions ----------------------------------------------
 
 async def _setup(hass: HomeAssistant, data: dict, options: dict | None = None) -> MockConfigEntry:
