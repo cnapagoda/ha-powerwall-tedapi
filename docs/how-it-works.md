@@ -32,10 +32,10 @@
 - **Wall Connectors** come from the cloud backup.
 - **One library talks to the gateway:** [aiopytedapi](https://pypi.org/project/aiopytedapi/), on Home Assistant's own connection pool. It also does the Tesla account sign-in and the Owner API calls.
 - **Settings** are written to the gateway over the signed connection. The [cloud backup](cloud-backup.md) is only used when that fails, or on a Wi-Fi password connection.
-- **Dispatch, max backup and go off-grid** are local only. One opt-in exception: a dispatch the firmware refuses from the key (27.2.0) can go through Tesla's cloud with the same key ([Actions](actions.md)).
+- **Dispatch, max backup and go off-grid** are local only, with two opt-in exceptions: a dispatch the firmware refuses from the key (27.2.0) can go through Tesla's cloud with the same key ([Actions](actions.md)), and a cloud-only entry that reads the gateway through Tesla's cloud can send them the same way.
 - **Storm Watch, grid services, the off-grid vehicle charging reserve and the tariff** exist only in Tesla's cloud, so they always use the cloud backup.
 - The **signed connection** uses an RSA key registered once with your Powerwall. Each command is signed with it; the gateway also needs the password from the QR sticker, unless the connection is set up [without the customer login](setup.md#which-password).
-- **Cloud only** has no local connection at all: readings and settings both go through the cloud backup, and everything that is local only is missing, unless the gateway is read through Tesla's cloud (a registered key and the **Read the gateway through Tesla's cloud** option: the gateway's own readings every 5 minutes, read-only). See [Setup](setup.md#d-cloud-only-no-local-connection).
+- **Cloud only** has no local connection at all: readings and settings both go through the cloud backup, and everything that is local only is missing, unless the gateway is read through Tesla's cloud (a registered key and the **Read the gateway through Tesla's cloud** option: the gateway's own readings every 5 minutes, and with their options battery dispatch, max backup and going off-grid through Tesla's cloud). See [Setup](setup.md#d-cloud-only-no-local-connection).
 
 ## Data updates
 
@@ -48,7 +48,7 @@ The integration polls the gateway every 30 seconds by default (**Polling interva
 | Settings from the cloud backup, when the gateway can't give them | Cached for 5 minutes |
 | Storm Watch, grid services, off-grid vehicle charging reserve | Every 30 minutes |
 | Power, battery level and grid status, with **Fast polling interval for power** set | Every 5–60 s (your setting); everything else stays at the polling interval |
-| Wall Connectors, and cloud readings while the gateway is unreachable (both from the cloud backup, only when needed) | Every minute through Teslemetry, every 5 minutes through the Owner API or your own Tesla Fleet app |
+| Wall Connectors, and cloud readings while the gateway is unreachable (both from the cloud backup, only when needed) | Every minute through Teslemetry or your own Tesla Fleet app, every 5 minutes through the Owner API |
 | Energy from Tesla's history (cloud only, or a signed connection without the customer login) | Every 5 minutes |
 | Firmware, rated capacity, VPP reserve and the other site details from Tesla (cloud only) | Every 30 minutes, with the Storm Watch read |
 | The gateway through Tesla's cloud (cloud only, option) | Every 5 minutes at least, no fast polling |
@@ -88,7 +88,7 @@ If the gateway can't be reached, readings show *unavailable* until it answers ag
 - **A cloud-only entry** has power, battery level, grid status and settings, read every 1 to 5 minutes, and its energy (kWh) from Tesla's history. It has no battery dispatch, alerts or battery packs — unless it has a registered key and reads the gateway through Tesla's cloud (every 5 minutes, read-only): then it has the alerts, packs and the rest, and with their options battery dispatch, max backup and going off-grid, sent through Tesla's cloud.
 - **A signed connection without the customer login** has no energy counters: the gateway gives them only with the login. With a cloud backup, Tesla's history stands in for them.
 - **Through the cloud, backup reserve stops at 80 %.** Tesla's cloud caps it. Locally any value up to 100 % works, and max backup charges to full; neither is available through the cloud.
-- **Battery dispatch, max backup, going off-grid and reconnecting are local only**, with no cloud fallback, except the opt-in cloud path for a dispatch the firmware refuses ([Actions](actions.md)).
+- **Battery dispatch, max backup, going off-grid and reconnecting are local only**, with no cloud fallback, except the opt-in cloud path for a dispatch the firmware refuses ([Actions](actions.md)) and the options of a cloud-only entry that reads the gateway through Tesla's cloud.
 - **The key this integration uses can't be removed from here.** Remove it in the Tesla app. Other registered keys can be removed with [`remove_registered_key`](actions.md#tesla_tedapiremove_registered_key).
 - **Tested on Powerwall 3, with and without Expansion Packs.** Powerwall 2 / Powerwall+ are less tested; some readings depend on the model and firmware. See [Compatibility](compatibility.md).
 - **No history backfill** for readings missed while the gateway was unreachable (battery history from Tesla Fleet / Teslemetry can be [imported](actions.md#tesla_tedapiimport_battery_history)).

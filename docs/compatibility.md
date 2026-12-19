@@ -30,14 +30,19 @@ This integration uses interfaces Tesla doesn't document, so what works depends o
 | Go off-grid / reconnect | ✅ | 🟡 tested on 26.34.2 (timed and manual reconnect) |
 | Off-grid to limit solar (`curtailment`) | 🟡 off-grid and the `curtailment_only` reconnect tested on 26.34.3; the solar limit itself not yet seen (the battery took all the solar) | ❓ |
 | `freeze_battery` | ✅ both directions tested on 26.34.3 (`discharge_only` also with the home above solar) | ❓ |
+| `discharge_to` with `follow_load` | ✅ tested on 26.42.2 (followed the house load, no export) | ❓ |
 | Grid charging for a charge dispatch | ✅ tested on 26.34.3 (turned on, and off again when the dispatch ended) | ❓ |
 | Solar input *A–F* sensors | ✅ built-in inverter | ❓ a Powerwall+ solar inverter may report them; reports welcome |
 | Fan speeds | ✅ inverter fans A/B, with duty | 🟡 Powerwall+ only: one fan per solar inverter, with target speed. ❌ Powerwall 2 without the solar inverter: none |
 | Per-pack lifetime discharge and cycles | ✅ | ❓ only if the gateway reports the counters |
+| Minimum and maximum cell temperature per battery | — | 🟡 contributed by a Powerwall 2 owner (thanks [@aggiehouse](https://github.com/aggiehouse)); made only where the gateway reports them |
 | Inverter temperatures | ✅ each Powerwall 3's inverter (heatsink doesn't change on some firmware) | ❌ not reported (no sensors); each battery's temperature comes from its thermal controller |
 | Energy flows, round-trip efficiency, capacity trend | ✅ | ✅ |
 | Per-phase voltage and meter sensors | ✅ where the gateway reports them | ✅ where the gateway reports them |
 | Wall Connector and tariff sensors (cloud backup) | ✅ | ✅ |
+| VPP event sensors (cloud backup) | 🟡 built from a real VPP event's data on 26.42.2-s (thanks [@shaggyblue](https://github.com/shaggyblue)); not yet seen during an event | ❓ |
+| Battery dispatch and max backup through Tesla's cloud (cloud only, registered key) | ✅ tested on 26.42.2 | ❓ |
+| Going off-grid through Tesla's cloud (cloud only, registered key) | ❓ not tested on hardware | ❓ |
 | Network status and internet sensors | ✅ signed and Wi-Fi password connections | 🟡 over the Powerwall's Wi-Fi only (set a Wi-Fi fallback address on a signed connection) |
 | Site import and export limits | ✅ read on 26.34.3; setting a limit not yet tested | ❓ reports welcome |
 | Registered keys (list, remove) | ✅ on 26.34.3 | ❓ reports welcome |
@@ -53,7 +58,7 @@ This integration uses interfaces Tesla doesn't document, so what works depends o
 | Signed (v1r) over the home network | Powerwall 3; Powerwall 2 / + where the firmware supports it. |
 | Signed over the Powerwall's Wi-Fi (fallback) | Same, when Home Assistant can reach `192.168.91.1`. |
 | Wi-Fi password only | Powerwall 3 and Powerwall 2 / +, over the Powerwall's own Wi-Fi. Readings only, unless you add a cloud backup. |
-| Signed, through Tesla's cloud (cloud only with a registered key, option) | Any Powerwall whose gateway Tesla's cloud can reach; readings every 5 minutes. Battery dispatch, max backup and going off-grid through it are options, not tested on hardware. The library's reads were tried on one Powerwall 3 through the Owner API and Tesla Fleet, not yet as this integration. |
+| Signed, through Tesla's cloud (cloud only with a registered key, option) | Any Powerwall whose gateway Tesla's cloud can reach; readings every 5 minutes. Battery dispatch, max backup and going off-grid through it are options. Readings, battery dispatch and max backup tested on a Powerwall 3 (26.42.2) through the Owner API, with Remote Service Access opened and closed again by the integration; going off-grid through it not tested on hardware. |
 | Cloud only | Any Powerwall site Tesla's cloud lists with its gateway ID. Readings and settings were read from Tesla's servers for a Powerwall 3 with a Tesla account and with Tesla Fleet; the setup wizard, changing settings through the cloud and Teslemetry not yet tried there. The 2.11.0 additions (energy history, the site info's extras, Wall Connector vehicle) are not yet tried against Tesla's servers. |
 
 ## Regions

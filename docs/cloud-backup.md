@@ -9,7 +9,7 @@ It also provides the things that only exist in Tesla's cloud: **Storm Watch**, *
 
 A cloud backup is optional. Without one, everything that runs locally still works.
 
-A [cloud-only](setup.md#d-cloud-only-no-local-connection) entry is the exception: it has no local connection and runs on its cloud backup alone, for readings and settings; with a registered key it can read the gateway itself through Tesla's cloud (an option, read-only).
+A [cloud-only](setup.md#d-cloud-only-no-local-connection) entry is the exception: it has no local connection and runs on its cloud backup alone, for readings and settings; with a registered key it can read the gateway itself through Tesla's cloud (an option), and send battery dispatch, max backup and going off-grid the same way (options of their own).
 
 ## The two backups
 

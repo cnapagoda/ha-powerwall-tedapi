@@ -21,7 +21,7 @@ No. Everything runs on your network (a cloud-only entry reads from Tesla instead
 Yes, with a **signed connection without the customer login**: tick the box on the gateway page and register or upload a key. You lose the gateway's energy counters, nothing else. See [Which password?](setup.md#which-password)
 
 **Home Assistant can't reach my Powerwall on the network. Can I still use it?**
-Yes, with [cloud only](setup.md#d-cloud-only-no-local-connection): power, battery level, grid status, energy (kWh) from Tesla's history and the settings through a Tesla sign-in; with a registered key, the gateway's own readings through Tesla's cloud too. A local connection can be added later.
+Yes, with [cloud only](setup.md#d-cloud-only-no-local-connection): power, battery level, grid status, energy (kWh) from Tesla's history and the settings through a Tesla sign-in; with a registered key, the gateway's own readings through Tesla's cloud too, and optionally battery dispatch, max backup and going off-grid through it. A local connection can be added later.
 
 **Where's the gateway password?**
 On the QR sticker inside the Powerwall's cover. On a Powerwall 3 it's behind the front glass, lower left; that is the one to use also with a Backup Gateway 2, whose own password is refused. A Backup Gateway 1, or a gateway that no longer takes its default password, needs another one: see [Which password?](setup.md#which-password)
@@ -58,7 +58,7 @@ With solar on a separate inverter, measured by one of the gateway's current tran
 No: they change the same settings, and the last change wins. The integration shows changes made in the app within one poll.
 
 **Will it conflict with my retailer or virtual power plant (VPP)?**
-It can. They control the Powerwall from Tesla's cloud and may change modes, the reserve or grid charging. If your settings keep changing back, that's the likely cause. Keep automations that fight them to a minimum.
+It can. They control the Powerwall from Tesla's cloud and may change modes, the reserve or grid charging. If your settings keep changing back, that's the likely cause. Keep automations that fight them to a minimum. With a cloud backup, **VPP event active** and **VPP event** show when Tesla runs an event and when the next one starts ([Entities](entities.md)), so automations can stand aside.
 
 **Why does my grid charging setting turn back on by itself?**
 The Powerwall sometimes drops the setting from its own configuration. The integration writes it back. See [Dropped settings](dropped-settings.md).
