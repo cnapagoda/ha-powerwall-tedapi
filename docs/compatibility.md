@@ -36,7 +36,7 @@ This integration uses interfaces Tesla doesn't document, so what works depends o
 | Fan speeds | ✅ inverter fans A/B, with duty | 🟡 Powerwall+ only: one fan per solar inverter, with target speed. ❌ Powerwall 2 without the solar inverter: none |
 | Per-pack lifetime discharge and cycles | ✅ | ❓ only if the gateway reports the counters |
 | Minimum and maximum cell temperature per battery | — | 🟡 contributed by a Powerwall 2 owner (thanks [@aggiehouse](https://github.com/aggiehouse)); made only where the gateway reports them |
-| Inverter temperatures | ✅ each Powerwall 3's inverter (heatsink doesn't change on some firmware) | ❌ not reported (no sensors); each battery's temperature comes from its thermal controller |
+| Inverter temperatures | ✅ each Powerwall 3's inverter (heatsink doesn't change on some firmware) | 🟡 each Powerwall 2's inverter heatsink, where the gateway reports it; each battery's temperature comes from its thermal controller |
 | Energy flows, round-trip efficiency, capacity trend | ✅ | ✅ |
 | Per-phase voltage and meter sensors | ✅ where the gateway reports them | ✅ where the gateway reports them |
 | Wall Connector and tariff sensors (cloud backup) | ✅ | ✅ |
@@ -59,7 +59,7 @@ This integration uses interfaces Tesla doesn't document, so what works depends o
 | Signed over the Powerwall's Wi-Fi (fallback) | Same, when Home Assistant can reach `192.168.91.1`. |
 | Wi-Fi password only | Powerwall 3 and Powerwall 2 / +, over the Powerwall's own Wi-Fi. Readings only, unless you add a cloud backup. |
 | Signed, through Tesla's cloud (cloud only with a registered key, option) | Any Powerwall whose gateway Tesla's cloud can reach; readings every 5 minutes. Battery dispatch, max backup and going off-grid through it are options. Readings, battery dispatch, max backup and going off-grid tested on a Powerwall 3 (26.42.2) through the Owner API (for battery dispatch, Remote Service Access was opened and closed again by the integration). |
-| Cloud only | Any Powerwall site Tesla's cloud lists with its gateway ID. Readings and settings were read from Tesla's servers for a Powerwall 3 with a Tesla account and with Tesla Fleet; the setup wizard, changing settings through the cloud and Teslemetry not yet tried there. The 2.11.0 additions (energy history, the site info's extras, Wall Connector vehicle) are not yet tried against Tesla's servers. |
+| Cloud only | Any Powerwall site Tesla's cloud lists with its gateway ID. Readings and settings were read from Tesla's servers for a Powerwall 3 with a Tesla account and with Tesla Fleet; the setup wizard, changing settings through the cloud and Teslemetry not yet tried there. The energy history (through the Owner API and Tesla Fleet) and the site info's extras were read from Tesla's servers for a Powerwall 3; the Wall Connector vehicle, Tesla's backup time and outage history not yet. |
 
 ## Regions
 

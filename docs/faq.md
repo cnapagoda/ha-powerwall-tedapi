@@ -18,7 +18,7 @@ Not with the recommended signed connection, which works over your normal home ne
 No. Everything runs on your network (a cloud-only entry reads from Tesla instead). The Tesla sign-in that registers the key, and the cloud backup if you keep one, only make outgoing calls: to Tesla, or to Teslemetry with a Teslemetry sign-in.
 
 **The gateway refuses its password, and I don't have a customer password. Can I still get local control?**
-Yes, with a **signed connection without the customer login**: tick the box on the gateway page and register or upload a key. You lose the gateway's energy counters, nothing else. See [Which password?](setup.md#which-password)
+Yes, with a **signed connection without the customer login**: tick the box on the gateway page and register or upload a key. You lose the gateway's energy counters and the sensors made from them (with a cloud backup, Tesla's history stands in for the energy sensors), nothing else. See [Which password?](setup.md#which-password)
 
 **Home Assistant can't reach my Powerwall on the network. Can I still use it?**
 Yes, with [cloud only](setup.md#d-cloud-only-no-local-connection): power, battery level, grid status, energy (kWh) from Tesla's history and the settings through a Tesla sign-in; with a registered key, the gateway's own readings through Tesla's cloud too, and optionally battery dispatch, max backup and going off-grid through it. A local connection can be added later.
@@ -73,7 +73,7 @@ Most likely a battery calibration: the Powerwall runs the battery almost empty a
 Changing the mode or reserve is what the Tesla app does: the Powerwall still decides how to run. A dispatch tells it exactly what power to charge or discharge at, overriding the export setting. Dispatching may affect your warranty; see [Safety](safety.md).
 
 **What happens to a dispatch if Home Assistant restarts or crashes?**
-A normal stop or restart ends the dispatch straight away and hands the battery back. After a crash or power loss, the Powerwall returns to normal within 2 minutes, because commands are sent in steps of at most 2 minutes. A dispatch isn't resumed after a restart.
+A normal stop or restart ends the dispatch straight away and hands the battery back. After a crash or power loss, the Powerwall returns to normal within 2 minutes (5 when commands go through Tesla's cloud), because commands are sent in steps of that length. A dispatch isn't resumed after a restart.
 
 **What happens to an off-grid run if Home Assistant restarts?**
 The run is saved and picked up again, so it still reconnects on time. If Home Assistant stays down, nothing reconnects: reconnect in the Tesla app.

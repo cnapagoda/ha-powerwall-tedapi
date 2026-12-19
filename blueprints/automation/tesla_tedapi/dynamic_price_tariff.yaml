@@ -17,8 +17,8 @@ blueprint:
     Powerwall in Time-Based Control yourself. Unchanged rates aren't sent
     again. Don't combine with Amber
     SmartShift or PowerSync. Tesla stores negative prices as 0 and raises a buy
-    price below the sell price. Each write is a cloud command (it counts on a
-    Tesla Fleet developer account or a Teslemetry plan). Start with a dry run.
+    price below the sell price. Each write is a cloud command (on Teslemetry it
+    counts on your plan). Start with a dry run.
   domain: automation
   source_url: https://github.com/cnapagoda/ha-powerwall-tedapi/blob/main/blueprints/automation/tesla_tedapi/dynamic_price_tariff.yaml
   input:

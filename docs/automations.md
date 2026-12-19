@@ -14,7 +14,7 @@ The price blueprints work with any price sensor (Amber, Octopus, Nord Pool, Tibb
 | **Charge when import is cheap** ⚠️ | When the import price falls below a threshold, `charge_to` a target level; hands the battery back when the price rises. | [![Import](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fcnapagoda%2Fha-powerwall-tedapi%2Fblob%2Fv2.8.0%2Fblueprints%2Fautomation%2Ftesla_tedapi%2Fcheap_import_charge.yaml) |
 | **Export on a price spike** ⚠️ | When the feed-in price rises above a threshold, `discharge_to` a floor; hands the battery back when the price falls. | [![Import](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fcnapagoda%2Fha-powerwall-tedapi%2Fblob%2Fv2.8.0%2Fblueprints%2Fautomation%2Ftesla_tedapi%2Fprice_spike_discharge.yaml) |
 | **Time-of-use charge and discharge** ⚠️ | For fixed time-of-use tariffs without a price feed: charge in the off-peak window, discharge in the peak window. | [![Import](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fcnapagoda%2Fha-powerwall-tedapi%2Fblob%2Fv2.8.0%2Fblueprints%2Fautomation%2Ftesla_tedapi%2Ftime_of_use.yaml) |
-| **Dynamic price tariff** | Keeps Tesla's tariff in step with a price forecast (Amber by default), so the Powerwall can stay in Time-Based Control. No dispatch. Needs the [Tesla tariff](tesla-tariff.md) option. | [![Import](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fcnapagoda%2Fha-powerwall-tedapi%2Fblob%2Fv2.8.0%2Fblueprints%2Fautomation%2Ftesla_tedapi%2Fdynamic_price_tariff.yaml) |
+| **Dynamic price tariff** | Keeps Tesla's tariff in step with a price forecast (Amber by default), so the Powerwall can stay in Time-Based Control. No dispatch. Needs the [Tesla tariff](tesla-tariff.md) option. | [![Import](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fcnapagoda%2Fha-powerwall-tedapi%2Fblob%2Fv2.12.0%2Fblueprints%2Fautomation%2Ftesla_tedapi%2Fdynamic_price_tariff.yaml) |
 | **Backup reserve schedule** | Sets **Backup reserve** to one value during a time window and to another after it, on the days you choose, for example to keep the battery for an expensive evening. No dispatch. | [![Import](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fcnapagoda%2Fha-powerwall-tedapi%2Fblob%2Fv2.8.0%2Fblueprints%2Fautomation%2Ftesla_tedapi%2Fbackup_reserve_schedule.yaml) |
 | **Follow an energy plan** ⚠️ | Applies an [EMHASS](emhass.md) or [HAEO](haeo.md) plan with battery dispatches: charges, exports or holds the battery when the plan trades with the grid, and leaves the Powerwall to its normal operation otherwise. | [![Import](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fcnapagoda%2Fha-powerwall-tedapi%2Fblob%2Fv2.8.0%2Fblueprints%2Fautomation%2Ftesla_tedapi%2Ffollow_energy_plan.yaml) |
 
@@ -24,8 +24,8 @@ The price blueprints work with any price sensor (Amber, Octopus, Nord Pool, Tibb
 |---|---|---|
 | **Grid outage alert** | A notification when the grid goes down and when it comes back. | [![Import](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fcnapagoda%2Fha-powerwall-tedapi%2Fblob%2Fv2.8.0%2Fblueprints%2Fautomation%2Ftesla_tedapi%2Fgrid_outage_alert.yaml) |
 | **Low battery alert** | A notification when the battery falls below a level while the grid is down. It can also alert while the grid is up. | [![Import](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fcnapagoda%2Fha-powerwall-tedapi%2Fblob%2Fv2.8.0%2Fblueprints%2Fautomation%2Ftesla_tedapi%2Flow_battery_alert.yaml) |
-| **Shed loads during a grid outage** | Turns off the loads you choose when the grid has been down for a few minutes, or once the battery falls below a level, and puts them back when the grid returns. | [![Import](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fcnapagoda%2Fha-powerwall-tedapi%2Fblob%2Fv2.8.0%2Fblueprints%2Fautomation%2Ftesla_tedapi%2Foutage_load_shedding.yaml) |
-| **Full battery before a storm** | When a weather warning turns on, starts a [max backup](actions.md#tesla_tedapistart_max_backup); ends it when the warning clears. Needs a signed connection. | [![Import](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fcnapagoda%2Fha-powerwall-tedapi%2Fblob%2Fv2.8.0%2Fblueprints%2Fautomation%2Ftesla_tedapi%2Fstorm_backup.yaml) |
+| **Shed loads during a grid outage** | Turns off the loads you choose when the grid has been down for a few minutes (optionally only once the battery falls below a level), and puts them back when the grid returns. | [![Import](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fcnapagoda%2Fha-powerwall-tedapi%2Fblob%2Fv2.8.0%2Fblueprints%2Fautomation%2Ftesla_tedapi%2Foutage_load_shedding.yaml) |
+| **Full battery before a storm** | When a weather warning turns on, starts a [max backup](actions.md#tesla_tedapistart_max_backup); ends it when the warning clears. Needs a signed connection, or cloud only with battery commands through Tesla's cloud. | [![Import](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fcnapagoda%2Fha-powerwall-tedapi%2Fblob%2Fv2.12.0%2Fblueprints%2Fautomation%2Ftesla_tedapi%2Fstorm_backup.yaml) |
 
 **Solar and alerts**
 
@@ -38,7 +38,7 @@ The price blueprints work with any price sensor (Amber, Octopus, Nord Pool, Tibb
 
 ⚠️ These use battery dispatch: see [Safety](safety.md) about the warranty.
 
-The dispatch blueprints, **Grid outage alert**, **Problem alert**, **Connection alert**, **Calibration alert** and **Full battery before a storm** need a local connection: a [cloud-only](setup.md#d-cloud-only-no-local-connection) entry has no dispatch, and alerts and outage events only when it reads the gateway through Tesla's cloud.
+The dispatch blueprints, **Grid outage alert**, **Problem alert**, **Connection alert**, **Calibration alert** and **Full battery before a storm** need a local connection, or a [cloud-only](setup.md#d-cloud-only-no-local-connection) entry that reads the gateway through Tesla's cloud (for dispatch and max backup, with **Battery commands through Tesla's cloud when the firmware refuses them** on).
 
 ### Blueprint inputs
 
@@ -159,7 +159,7 @@ A reserve you set yourself during the window is replaced when the window ends. T
 | Input | Default | |
 |---|---|---|
 | Notify action | `notify.notify` | For example `notify.mobile_app_your_phone`. |
-| Powerwall Battery level | | Optional, added to the message. |
+| Powerwall Battery level | | Added to the message. |
 
 Home Assistant and your network need power during the outage (for example a UPS) to send it.
 
@@ -206,7 +206,7 @@ Off-grid runs you started yourself don't count. If Home Assistant restarts durin
 | Keep the battery full for at most | 12 h | A warning that lasts longer isn't renewed. |
 | End the max backup when the warning clears | On | This also ends a max backup started in the Tesla app. |
 
-Needs a signed connection. It doesn't need Tesla's Storm Watch. Grid charging during a max backup may cost money on your tariff ([Safety](safety.md#max-backup)).
+Needs a signed connection, or cloud only with battery commands through Tesla's cloud. It doesn't need Tesla's Storm Watch. Grid charging during a max backup may cost money on your tariff ([Safety](safety.md#max-backup)).
 
 </details>
 

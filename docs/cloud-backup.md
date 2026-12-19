@@ -5,7 +5,7 @@ Everything normally runs locally. A cloud backup is used **only** when the local
 - the gateway can't be reached, or
 - you use the Wi-Fi password connection, which can't change settings locally.
 
-It also provides the things that only exist in Tesla's cloud: **Storm Watch**, **grid services**, the **off-grid vehicle charging reserve**, the **[Tesla tariff](tesla-tariff.md)**, the **Wall Connector** sensors and, for an entry without the gateway's counters, the [energy history](entities.md#energy-from-the-cloud).
+It also provides the things that only exist in Tesla's cloud: **Storm Watch**, **grid services**, **VPP events**, the **off-grid vehicle charging reserve**, the **[Tesla tariff](tesla-tariff.md)**, the **Wall Connector** sensors and, for an entry without the gateway's counters, the [energy history](entities.md#energy-from-the-cloud).
 
 A cloud backup is optional. Without one, everything that runs locally still works.
 
@@ -19,7 +19,7 @@ A [cloud-only](setup.md#d-cloud-only-no-local-connection) entry is the exception
 | You need | A Tesla sign-in ([how](setup.md#signing-in-to-tesla)) | Tesla Fleet: a developer app ([details](setup.md#tesla-fleet-your-own-developer-app)). Teslemetry: a Teslemetry plan. Either way the energy permissions: `energy_device_data` to read, `energy_cmds` to change settings |
 | Reads | Tesla's site settings, at most every 5 minutes while needed; Storm Watch and the other cloud-only values every 30 minutes; the energy history every 5 minutes when the gateway's counters aren't available | The same |
 | Token | Kept and refreshed here (`config/tesla_tedapi/.pypowerwall.auth`) | Kept in this integration's entry. A Tesla Fleet token is refreshed here; a Teslemetry access token ([from its console](https://teslemetry.com/console)) isn't: when it stops working, sign in again with a new one |
-| Cost | None | Tesla Fleet: Tesla doesn't charge for the live status and site details. The energy history and setting changes are in energy categories Tesla hasn't priced, so they cost nothing today. Teslemetry: your plan |
+| Cost | None | Tesla Fleet: Tesla doesn't charge for the live status and site details. The energy history and setting changes are in energy categories Tesla hasn't priced, so they cost nothing today. Reading the gateway or sending battery commands through Tesla's cloud uses an endpoint Tesla doesn't document or price, so it may be billed. Teslemetry: your plan |
 | Risk | Tesla may stop accepting Owner API tokens one day | Tesla Fleet needs a developer app and key hosting ([details](setup.md#registering-with-the-fleet-api-developers)) |
 
 The Fleet API is Tesla's official API. Add the Owner API as a second backup if you like. If you also use Home Assistant's Tesla Fleet or Teslemetry integration, the sign-in here is separate: neither changes the other.
@@ -56,6 +56,6 @@ Without a cloud backup, the entities that need one (Storm Watch, the off-grid re
 | *Fleet API cloud backup can't change settings* | Select it to sign in again, and allow the energy commands (`energy_cmds`) permission. |
 | *Sign in to Tesla Fleet or Teslemetry* | Set up before 2.6 through another integration's sign-in: select it to sign in here. |
 
-## What never goes through the cloud
+## What stays local
 
-Battery dispatch, `charge_to` / `discharge_to`, max backup, going off-grid and reconnecting are **local only** (signed connection). One exception, off by default: when the firmware refuses battery dispatch from the key (Powerwall 3 firmware 27.2.0), the option **Battery commands through Tesla's cloud when the firmware refuses them** sends that command through Tesla's cloud with the same key, through your Tesla account when it's signed in, else the Fleet API ([Actions](actions.md#tesla_tedapicharge_to--tesla_tedapidischarge_to)). Max backup, going off-grid and reconnecting have no cloud fallback.
+Battery dispatch, `charge_to` / `discharge_to`, max backup, going off-grid and reconnecting are **local only** (signed connection). One exception, off by default: when the firmware refuses battery dispatch from the key (Powerwall 3 firmware 27.2.0), the option **Battery commands through Tesla's cloud when the firmware refuses them** sends that command through Tesla's cloud with the same key, through your Tesla account when it's signed in, else the Fleet API ([Actions](actions.md#tesla_tedapicharge_to--tesla_tedapidischarge_to)). Max backup, going off-grid and reconnecting have no cloud fallback on a signed connection. A cloud-only entry that reads the gateway through Tesla's cloud can send all of them that way, each with its option ([Cloud only](setup.md#d-cloud-only-no-local-connection)).

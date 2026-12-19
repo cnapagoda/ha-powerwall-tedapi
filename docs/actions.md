@@ -27,7 +27,7 @@ A cloud-only entry that reads the gateway through Tesla's cloud can send the bat
 
 ## Battery dispatch: start here
 
-Charging or discharging on command is done with actions, not with a switch or a setting. Powerwall 3 firmware 27.2.0 refuses battery dispatch and resume from a registered key (*operation not granted*); settings, max backup and going off-grid still work, and a repair says so while it lasts. With **Battery commands through Tesla's cloud when the firmware refuses them** on (Configure → Battery dispatch), every battery command still runs (the integration opens **Remote Service Access** for it when it's off in the Tesla app): the refused command goes through Tesla's cloud with the same key, in 5-minute chunks renewed every 2½ minutes, and **Dispatch active** shows `via_cloud: true` (see [Troubleshooting](troubleshooting.md)):
+Charging or discharging on command is done with actions, not with a switch or a setting. Powerwall 3 firmware 27.2.0 refuses battery dispatch and resume from a registered key (*operation not granted*); settings, max backup and going off-grid still work, and a repair says so while it lasts. With **Battery commands through Tesla's cloud when the firmware refuses them** on (Configure → Settings → Battery dispatch), every battery command still runs (the integration opens **Remote Service Access** for it when it's off in the Tesla app): the refused command goes through Tesla's cloud with the same key, in 5-minute chunks renewed every 2½ minutes, and **Dispatch active** shows `via_cloud: true` (see [Troubleshooting](troubleshooting.md)):
 
 ```yaml
 action: tesla_tedapi.dispatch_battery_power
@@ -76,7 +76,7 @@ data:
   max_soc: 90
 ```
 
-**Response** (optional): the dispatch as **Dispatch active** shows it (`active`, `power_watts`, `started`, `ends`, `min_soc`, `max_soc`, `target_soc`, `freeze`, `max_power_watts`), plus the gateway's `response`.
+**Response** (optional): the dispatch as **Dispatch active** shows it (`active`, `power_watts`, `started`, `ends`, `min_soc`, `max_soc`, `target_soc`, `freeze`, `max_power_watts`, `fallback`, `via_cloud`), plus the gateway's `response`.
 
 ---
 
@@ -171,6 +171,8 @@ End a dispatch now and hand the battery back to the Powerwall's normal mode. It 
 action: tesla_tedapi.resume_battery_operation
 ```
 
+**Response** (optional): the gateway's `response`.
+
 ---
 
 ## `tesla_tedapi.start_max_backup`
@@ -217,7 +219,7 @@ The same command as *Go off-grid* in the Tesla app: the Powerwall opens its grid
 | `confirm` | Yes | Must be `true`. |
 | `duration_minutes` | No | 1–1440 (24 hours). Reconnect after this long. |
 | `min_soc` | No | Reconnect when **Battery level** falls to this. Default: the backup reserve. |
-| `curtailment` | No | `true`: a last-resort way to limit solar on the Powerwall's own inputs, which off-grid only produce what the house and battery take. Such a run reconnects at 40 % (or the backup reserve, if higher) unless `min_soc` is given, at midnight, and once the daily limit is used up. Try Grid export *never* first; see [Safety](safety.md#going-off-grid). |
+| `curtailment` | No | `true`: a last-resort way to limit solar on the Powerwall's own inputs, which off-grid only produce what the house and battery take. Such a run reconnects at 40 % (or the backup reserve, if higher) unless `min_soc` is given, at midnight, and once the daily limit is used up. Try Grid export *never* first; see [Safety](safety.md#going-off-grid). Signed connection only. |
 | `daily_limit_minutes` | No | With `curtailment`: off-grid time for curtailment allowed per day, 1–1440. Default 360 (6 hours). |
 | `config_entry_id` | No | Only with several Powerwalls. |
 
@@ -301,7 +303,7 @@ A one-off copy of the battery charged and discharged history of two energy senso
 | `net` | `false` | Copy into **Battery energy charged (net)** and **Battery energy discharged (net)** instead, for example after switching the Energy dashboard to them. |
 | `config_entry_id` | | Only with several Powerwalls. |
 
-The response's `summary` lists, per sensor, the `source`, the number of `hours`, the `kwh`, the period (`from`, `to`) and where it joins (`join`).
+The response has, per sensor (`battery_energy_charged`, `battery_energy_discharged`), the `source`, the number of `hours`, the `kwh`, the period (`from`, `to`) and where it joins (`join`).
 
 ```yaml
 # Check first (dry_run is the default); run again with dry_run: false to import

@@ -43,7 +43,7 @@ The integration polls the gateway every 30 seconds by default (**Polling interva
 
 | What | How often |
 |---|---|
-| Backup events (signed connection) | Every 5 minutes, straight after a max backup is started or cancelled, and at the next poll after the cloud's **Storm Watch active** changes |
+| Backup events (signed connection, or cloud only with battery commands through Tesla's cloud) | Every 5 minutes, straight after a max backup is started or cancelled, and at the next poll after the cloud's **Storm Watch active** changes |
 | Network status, registered keys and calibration delay status | Every 5 minutes, and straight after an action changes them |
 | Settings from the cloud backup, when the gateway can't give them | Cached for 5 minutes |
 | Storm Watch, grid services, off-grid vehicle charging reserve | Every 30 minutes |
@@ -51,6 +51,9 @@ The integration polls the gateway every 30 seconds by default (**Polling interva
 | Wall Connectors, and cloud readings while the gateway is unreachable (both from the cloud backup, only when needed) | Every minute through Teslemetry or your own Tesla Fleet app, every 5 minutes through the Owner API |
 | Energy from Tesla's history (cloud only, or a signed connection without the customer login) | Every 5 minutes |
 | Firmware, rated capacity, VPP reserve and the other site details from Tesla (cloud only) | Every 30 minutes, with the Storm Watch read |
+| Tesla's backup time estimate (cloud only) | Every 5 minutes |
+| Grid outages from Tesla's backup history (cloud only) | Every hour |
+| VPP programs (cloud backup) | Every 5 minutes while Tesla lists a program for the site, else every 30 minutes |
 | The gateway through Tesla's cloud (cloud only, option) | Every 5 minutes at least, no fast polling |
 | Tesla tariff (option) | Every 6 hours, and after each write |
 | Cloud backup health check | About once an hour, or 10 minutes after a failure |
@@ -87,7 +90,7 @@ If the gateway can't be reached, readings show *unavailable* until it answers ag
 - **Cloud-only settings:** Storm Watch, grid services and the off-grid vehicle charging reserve need a cloud backup.
 - **A cloud-only entry** has power, battery level, grid status and settings, read every 1 to 5 minutes, and its energy (kWh) from Tesla's history. It has no battery dispatch, alerts or battery packs — unless it has a registered key and reads the gateway through Tesla's cloud (every 5 minutes, read-only): then it has the alerts, packs and the rest, and with their options battery dispatch, max backup and going off-grid, sent through Tesla's cloud.
 - **A signed connection without the customer login** has no energy counters: the gateway gives them only with the login. With a cloud backup, Tesla's history stands in for them.
-- **Through the cloud, backup reserve stops at 80 %.** Tesla's cloud caps it. Locally any value up to 100 % works, and max backup charges to full; neither is available through the cloud.
+- **Through the cloud, backup reserve stops at 80 %.** Tesla's cloud caps it. Locally any value up to 100 % works, and max backup charges to full; neither is available through the cloud backup (a cloud-only entry that reads the gateway through Tesla's cloud can start a max backup, with its option).
 - **Battery dispatch, max backup, going off-grid and reconnecting are local only**, with no cloud fallback, except the opt-in cloud path for a dispatch the firmware refuses ([Actions](actions.md)) and the options of a cloud-only entry that reads the gateway through Tesla's cloud.
 - **The key this integration uses can't be removed from here.** Remove it in the Tesla app. Other registered keys can be removed with [`remove_registered_key`](actions.md#tesla_tedapiremove_registered_key).
 - **Tested on Powerwall 3, with and without Expansion Packs.** Powerwall 2 / Powerwall+ are less tested; some readings depend on the model and firmware. See [Compatibility](compatibility.md).
@@ -97,4 +100,4 @@ If the gateway can't be reached, readings show *unavailable* until it answers ag
 
 ## Quality
 
-[`quality_scale.yaml`](../custom_components/tesla_tedapi/quality_scale.yaml) tracks Home Assistant's [integration quality scale](https://developers.home-assistant.io/docs/core/integration-quality-scale/) rule by rule. It is a self-assessment (the scale is only reviewed for core integrations): Bronze, Silver and Gold rules are done, and of Platinum's three, the web session rule (Home Assistant's own session for the gateway and the cloud reachability check; Tesla's servers need an HTTP/2 client of the library's own). Still open: strict typing (planned for the next release) and polling, settings and commands awaited directly instead of run in worker threads (planned for 3.0).
+[`quality_scale.yaml`](../custom_components/tesla_tedapi/quality_scale.yaml) tracks Home Assistant's [integration quality scale](https://developers.home-assistant.io/docs/core/integration-quality-scale/) rule by rule. It is a self-assessment (the scale is only reviewed for core integrations): Bronze, Silver and Gold rules are done, and of Platinum's three, the web session rule (Home Assistant's own session for the gateway and the cloud reachability check; Tesla's servers need an HTTP/2 client of the library's own) and strict typing (`mypy --strict` in CI). Still open: settings and commands awaited directly instead of run in worker threads (planned for 3.0).

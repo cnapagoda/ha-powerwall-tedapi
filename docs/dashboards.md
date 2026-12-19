@@ -86,7 +86,7 @@ entities:
 
 ## Action buttons
 
-With a signed connection the integration has [buttons](entities.md#buttons) for its commands. Three of them end something: **Stop battery dispatch**, **Cancel max backup** and **Reconnect to the grid**. The simplest card lists them, each with a *Press* button:
+With a signed connection (or a cloud-only entry with its cloud command options on) the integration has [buttons](entities.md#buttons) for its commands. Three of them end something: **Stop battery dispatch**, **Cancel max backup** and **Reconnect to the grid**. The simplest card lists them, each with a *Press* button:
 
 ```yaml
 type: entities

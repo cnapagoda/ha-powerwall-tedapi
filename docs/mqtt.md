@@ -28,7 +28,7 @@ Turning it off, or changing the base topic, removes the retained messages under 
 | `<base>/status` | yes | every reading |
 | `<base>/event/<name>` | no | when it happens: `alert`, `dispatch_ended`, `off_grid_ended`, `grid_outage`, `firmware_updated` |
 
-**Cloud only:** `availability` stays `offline` (it follows the gateway), `battery` isn't published, `power` and `energy` carry `source: cloud` (the energy from [Tesla's history](entities.md#energy-from-the-cloud); `battery_net` stays empty), and no events are sent. When the entry reads the gateway through Tesla's cloud, `availability` is `online`, `battery` and the alert events are published, and `source` is `relay`. On a signed connection without the customer login, the lifetime counters in `energy` are Tesla's when the entry has a cloud backup, else empty.
+**Cloud only:** `availability` stays `offline` (it follows the gateway), `battery` isn't published, `power` and `energy` carry `source: cloud` (the energy from [Tesla's history](entities.md#energy-from-the-cloud); `battery_net` stays empty), and no events are sent. When the entry reads the gateway through Tesla's cloud, `availability` is `online`, `battery` and the events are published (the dispatch and off-grid ones with the cloud command options on), and `source` is `relay`. On a signed connection without the customer login, the lifetime counters in `energy` are Tesla's when the entry has a cloud backup, else empty.
 
 A retained message is only sent again when something in it changed.
 
@@ -50,7 +50,7 @@ JSON. Every payload has `schema` (1), `ts` (when it was sent, UTC) and, except e
 
 **settings**: `operation_mode`, `backup_reserve`, `grid_charging`, `grid_export`, `site_limits`, `storm_watch` (with a cloud backup) and `settings_source` (`local`, `cloud` or `mixed`).
 
-**status**: `alert_level`, `alerts` (the active alert codes, as the **Active alerts** sensor: kept through a reading that came without alert data), `network` (the gateway's internet connection), `firmware_version`, `health` (Setup health), `dispatch` (`active`, `power_watts`, `ends`, `freeze`; signed connection only) and `outage`.
+**status**: `alert_level`, `alerts` (the active alert codes, as the **Active alerts** sensor: kept through a reading that came without alert data), `network` (the gateway's internet connection), `firmware_version`, `health` (Setup health), `dispatch` (`active`, `power_watts`, `ends`, `freeze`; signed connection, or cloud only with battery commands through Tesla's cloud) and `outage`.
 
 **event/alert**: `kind` (`raised` or `cleared`), `alert`, `severity`, `description`. The other events carry the same data as the [Home Assistant events](events.md).
 
@@ -73,7 +73,7 @@ Publish a JSON object to `<base>/cmd/<command>`. Each runs the same code as the 
 | `set_grid_export` | `rule`: `battery_ok`, `pv_only` or `never` |
 | `dispatch` | as [`dispatch_battery_power`](actions.md): `power_watts`, `duration_seconds`, optional `min_soc`, `max_soc` |
 | `freeze` | as [`freeze_battery`](actions.md#tesla_tedapifreeze_battery): `direction`, `duration_seconds`, optional `max_power_watts`, `min_soc`, `max_soc` |
-| `charge_to`, `discharge_to` | as the actions: `target_soc`, `power_watts`, `max_minutes` |
+| `charge_to`, `discharge_to` | as the actions: `target_soc`, `power_watts`, `max_minutes`; `discharge_to` also `follow_load` |
 | `resume`, `cancel_max_backup` | none |
 | `start_max_backup` | `duration_minutes` |
 
@@ -84,7 +84,7 @@ Optional in every command: `id` (sent back in the answer) and `token` (see below
  "message": "value must be at most 100 for dictionary value @ data['percent']", "schema": 1, "ts": "…"}
 ```
 
-`error` is `null` when it worked; otherwise `invalid_json`, `unknown_action`, `not_enabled`, `unauthorized`, `retained`, `invalid_arguments`, or the reason the integration gives (for example `settings_need_control`).
+`error` is `null` when it worked; otherwise `invalid_json`, `unknown_action`, `not_enabled`, `unauthorized`, `retained`, `invalid_arguments`, `failed`, or the reason the integration gives (for example `settings_need_control`).
 
 **Who can send them:** anyone who can publish to your broker. Limit that with the broker's access rules (for example only your Home Assistant and your automation user may publish to `<base>/cmd/#`), and set a **Command secret**: then a command runs only with `"token": "<secret>"`. A retained command is never run: it would run again at every restart.
 

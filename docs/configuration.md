@@ -34,7 +34,7 @@ Select **Configure** on the integration. The menu offers:
 
 ### Settings
 
-The form is in four sections: **General** (polling, fast polling, restore, one device per Powerwall), **Alerts**, **Battery dispatch** and **Advanced** (Tesla tariff, cloud readings, reading the gateway through Tesla's cloud, diagnostics; collapsed).
+The form is in four sections: **General** (polling, fast polling, restore, one device per Powerwall), **Alerts**, **Battery dispatch** and **Advanced** (Tesla tariff, cloud readings, reading the gateway and going off-grid through Tesla's cloud, diagnostics; collapsed).
 
 | Option | Default | Range | What it does |
 |---|---|---|---|
@@ -54,7 +54,7 @@ The form is in four sections: **General** (polling, fast polling, restore, one d
 | **Tesla tariff (cloud)** | Off | | Adds the **Tesla tariff** sensor, the **Tariff buy price** / **Tariff sell price** sensors, the **Buy tariff** / **Sell tariff** calendars and the `get_tariff` / `set_tariff` actions. In the **Advanced** section (collapsed), and only there once a cloud backup is set up: first **Link a Tesla account** or **Sign in to Tesla Fleet or Teslemetry** from the **Configure** menu. See [Tesla tariff](tesla-tariff.md). |
 | **Read the gateway through Tesla's cloud** | Off | | Cloud-only entries with a registered key. The gateway itself is read through Tesla's cloud every 5 minutes, so the entry has the gateway's own entities (alerts, battery packs, firmware, phases…). Settings still go through the cloud backup; battery commands and going off-grid through Tesla's cloud have options of their own (**Battery commands through Tesla's cloud when the firmware refuses them**, **Go off-grid through Tesla's cloud**). On your own Tesla Fleet app each read is several requests to an endpoint Tesla doesn't document or price, so they may be billed. See [Cloud only](setup.md#d-cloud-only-no-local-connection). In the **Advanced** section. *Reloads the integration.* |
 | **Go off-grid through Tesla's cloud** | Off | | Cloud-only entries with **Read the gateway through Tesla's cloud** on. `go_off_grid`, `reconnect_grid` and their buttons send the command through Tesla's cloud with the registered key. The reconnect at the end of a run goes the same way, so it needs Tesla's cloud and your internet connection; the battery level that ends a run is read every 5 minutes. Not for curtailment runs, and it can't be turned off during a run. Tested on a Powerwall 3 (26.42.2), with the manual and the timed reconnect. Read [Safety](safety.md#going-off-grid) first. In the **Advanced** section. *Reloads the integration.* |
-| **Cloud readings while the gateway is unreachable** | Off | | While the gateway can't be reached, power, battery level, **Battery energy remaining**, and **Battery full capacity** use the cloud backup (attribute `source: cloud` and sample time `last_updated`, typically up to 1–5 minutes ago). **Grid status** and **Grid connected** can also use a recent cloud reading. See [Cloud backup](cloud-backup.md#how-it-behaves). Energy counters stay *unavailable*. Through Teslemetry or your own Tesla Fleet app the cloud is then read every minute, through the Owner API every 5 minutes: those calls count on your Teslemetry plan or Tesla developer account. In the **Advanced** section, once a cloud backup is set up. |
+| **Cloud readings while the gateway is unreachable** | Off | | While the gateway can't be reached, power, battery level, **Battery energy remaining**, and **Battery full capacity** use the cloud backup (attribute `source: cloud` and sample time `last_updated`, typically up to 1–5 minutes ago). **Grid status** and **Grid connected** can also use a recent cloud reading. See [Cloud backup](cloud-backup.md#how-it-behaves). Energy counters stay *unavailable*. Through Teslemetry or your own Tesla Fleet app the cloud is then read every minute, through the Owner API every 5 minutes: those calls count on your Teslemetry plan; on your own Tesla Fleet app Tesla doesn't charge for them. In the **Advanced** section, once a cloud backup is set up. |
 | **Gateway configuration in diagnostics** | Off | | Adds the gateway's own configuration to diagnostics downloads, with serial numbers, MAC addresses, location (the country, grid code and time zone stay), names, the tariff's plan and retailer, and credentials removed. Useful for bug reports. |
 
 > [!NOTE]
@@ -66,7 +66,7 @@ A signed connection needs a Tesla sign-in once, to register its key. After that 
 
 What stops working:
 
-- Storm Watch, the off-grid reserve, Wall Connectors and the Tesla tariff. Their entities are removed; their history is kept.
+- Storm Watch, grid services, the off-grid reserve, Wall Connectors and the Tesla tariff. Their entities are removed; their history is kept.
 - Changing settings while Home Assistant can't reach the gateway.
 - Registering a new key needs a Tesla sign-in again; you can remove it again afterwards ([below](#when-the-powerwall-stops-accepting-home-assistant)).
 
@@ -79,8 +79,8 @@ To keep the sign-in but not use it, choose **Configure → Cloud backup → None
 | Field | |
 |---|---|
 | **Gateway address** | The gateway's address on your home network. You rarely need this: a new address is picked up by itself through DHCP discovery once the gateway's MAC address is known. |
-| **Gateway password** | The whole QR-sticker password (upper case). Most gateways only use its last 5 characters, so those alone work too; some need the whole password. On a Backup Gateway 1 (part number `1118431-…`) it's usually the Legacy password set in the Tesla One app, not the sticker password. See [Which password?](setup.md#which-password) |
-| **Signed connection without the customer login** | For a gateway that refuses the login when you don't have its customer password. Signed only; the **Customer password** field is then ignored, and the [sensors made from the energy counters](entities.md) aren't created. Untick it to use the login again. See [Which password?](setup.md#which-password) |
+| **Gateway password** | The whole QR-sticker password (upper case). Most gateways only use its last 5 characters for the customer login, but enter the whole password: some gateways need it, and so does the Wi-Fi connection. On a Backup Gateway 1 (part number `1118431-…`) it's usually the Legacy password set in the Tesla One app, not the sticker password. See [Which password?](setup.md#which-password) |
+| **Signed connection without the customer login** | For a gateway that refuses the login when you don't have its customer password. Signed only; the **Customer password** field is then ignored, and the [sensors made from the energy counters](entities.md) aren't created (with a cloud backup, the lifetime and today ones come from Tesla's history). Untick it to use the login again. See [Which password?](setup.md#which-password) |
 | **Customer password** (optional) | Only if the gateway's customer login password was changed and no longer matches the sticker, or the gateway no longer takes its default password (some do since firmware 24.36). Used as it is for that login; the sticker password is still needed for the Powerwall's Wi-Fi, and is checked at the Wi-Fi fallback address if you enter one and it answers. Leave it empty otherwise. |
 | **Use Tesla's cloud only** | Only with a cloud backup. Stops using the local connection; see [Cloud only](setup.md#d-cloud-only-no-local-connection). Not while an off-grid run started here is on. |
 | **RSA private key file** | Full path to the key on the Home Assistant host, for example `/config/tesla_tedapi/tedapi_rsa_private.pem`. Giving a key switches a Wi-Fi password entry to signed. Leave it empty for the Wi-Fi password connection. |
@@ -105,7 +105,8 @@ On a signed connection, if the gateway keeps refusing the password (3 polls in a
 
 - **Enter the gateway password again**,
 - **Register the key again** (Tesla account, Tesla Fleet or Teslemetry sign-in), or
-- **Upload a different key**.
+- **Upload a different key**, or
+- **Sign in to Tesla Fleet or Teslemetry again** (when the entry has that sign-in).
 
 When it's the key that's refused (the password still works), the prompt says so and offers a new key first. Meanwhile the settings keep working through the cloud backup, if you have one, and with a **Wi-Fi fallback address** the readings come over the Powerwall's own Wi-Fi, read-only.
 

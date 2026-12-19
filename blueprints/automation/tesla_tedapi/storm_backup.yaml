@@ -6,7 +6,8 @@ blueprint:
     grid if solar isn't enough, and holds it. When the warning clears, the max
     backup ends. Any entity that is on while you want a full battery works,
     for example a calendar with planned outages. It doesn't need Tesla's Storm
-    Watch. Needs a signed connection.
+    Watch. Needs a signed connection, or cloud only with battery commands
+    through Tesla's cloud.
   domain: automation
   source_url: https://github.com/cnapagoda/ha-powerwall-tedapi/blob/main/blueprints/automation/tesla_tedapi/storm_backup.yaml
   input:
