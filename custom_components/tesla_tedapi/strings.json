@@ -511,6 +511,9 @@
       "grid_services_active": {
         "name": "Grid services active"
       },
+      "vpp_event_active": {
+        "name": "VPP event active"
+      },
       "backup_capable": {
         "name": "Backup capable"
       },
@@ -688,6 +691,9 @@
       },
       "vpp_backup_reserve": {
         "name": "VPP backup reserve"
+      },
+      "vpp_event": {
+        "name": "VPP event"
       },
       "inverter_ambient_temperature": {
         "name": "Inverter ambient temperature"

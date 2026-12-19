@@ -289,6 +289,12 @@ CLOUD_HISTORY_SECONDS = 300
 # history category, which Tesla hasn't priced.
 CLOUD_BACKUP_TIME_SECONDS = 300
 CLOUD_OUTAGES_SECONDS = 3600
+# Tesla's VPP programs answer (#62) is read with the other cloud-only values,
+# every 30 minutes, and every 5 minutes from 15 minutes before an event until
+# it ends: Tesla starts and ends events by the minute and may end one early.
+VPP_SECONDS = 1800
+VPP_EVENT_SECONDS = 300
+VPP_LEAD_SECONDS = 900
 # Tesla tariff (cloud, optional): read every 6 hours.
 TARIFF_SECONDS = 6 * 3600
 # After a write, the tariff is read back after these waits (at 0, 1, 3, 7, 15

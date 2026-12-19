@@ -4,12 +4,13 @@ shown whenever Tesla reports grid services at all, and the diagnostics
 download carries Tesla's VPP programs answer, to learn its shape."""
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
 
 from homeassistant.core import HomeAssistant
 
 from custom_components.tesla_tedapi.diagnostics import REDACTED, async_get_config_entry_diagnostics
+from custom_components.tesla_tedapi.vpp import vpp_event_soon, vpp_status, vpp_time
 
 from .conftest import DIN, TESLEMETRY, FakePowerwall
 from .test_cloud_only import _live
@@ -51,45 +52,65 @@ async def test_diagnostics_carry_the_vpp_programs(hass: HomeAssistant, fake_powe
     assert DIN not in str(diagnostics)
 
 
-# The fields an enrolled site's answer has (#62, shaggyblue 2026-12-18); the
-# values here are made up.
-ENROLLED = {
-    "enrollment_application_id": "A1B2C3",
-    "program_name": "Example Power Connected Solutions",
-    "program_type": "voluntary_participation_vpp", "program_sub_type": "vpp2.0",
-    "participation_state": "participating",
-    "program_verbiage": {"program_settings_description": "Example Power pays you", "vpp_tour_subtitle": "Example",
-                         "program_learn_more_url": "https://example.com/example-power/vpp"},
-    "events": [{"start": "2026-12-18T14:00:00Z", "end": "2026-12-18T16:00:00Z", "opted_in": True,
-                "active_watch_event_opted_in": True,
-                "dispatches": [{"dispatch_time": "2026-12-17T19:30:47.023Z", "dispatch_start": "2026-12-18T14:00:00Z",
-                                "dispatch_end": "2026-12-18T16:00:00Z", "dispatch_status": 2, "dispatch_type": 5,
-                                "event_type": 3, "event_dispatch_state": "not_active",
-                                "event_dispatch_priority": "storm_watch",
-                                "vpp_backup_reserve_min": 20, "vpp_backup_reserve_max": 100,
+# An enrolled site's answer, in the shape Tesla sent it before and during an
+# event (#62, shaggyblue 2026-12-17/18): the dispatch state is the program's,
+# every time is {"seconds", "nanos"}. The values here are made up.
+EVENT_START = 1797602400  # 2026-12-18 14:00 UTC
+
+
+def _enrolled(state: str = "not_active", start: int = EVENT_START, hours: int = 2) -> dict:
+    return {
+        "programs": [{
+            "program_id": "0f8e2c4a-1b3d-4e5f-9a7b-6c5d4e3f2a10",
+            "program_name": "Example Power Connected Solutions",
+            "program_type": "voluntary_participation_vpp", "program_sub_type": "vpp2.0",
+            "participation_state": "participating", "plan_type": 0,
+            "enrollment_application_id": "A1B2C3",
+            "program_verbiage": {"program_settings_description": "Example Power pays you",
+                                 "vpp_tour_subtitle": "Example",
+                                 "program_learn_more_url": "https://example.com/example-power/vpp"},
+            "program_options": {"vpp_backup_reserve_min": 20, "vpp_backup_reserve_max": 100,
+                                "notification_toggles": {"vpp_event_scheduled": True}},
+            "event_dispatch_state": state,
+            "active_watch_event_id": "0f8e2c4a-1b3d-4e5f-9a7b-6c5d4e3f2a11",
+            "active_watch_event_opted_in": True,
+            "event_dispatch_priority": "storm_watch",
+            "events": [{
+                "watch_event_id": "0f8e2c4a-1b3d-4e5f-9a7b-6c5d4e3f2a11", "event_type": 3,
+                "start": {"seconds": start}, "end": {"seconds": start + hours * 3600}, "opted_in": True,
+                "dispatches": [{"watch_event_id": "0f8e2c4a-1b3d-4e5f-9a7b-6c5d4e3f2a11",
                                 "dispatch_uuid": "0f8e2c4a-1b3d-4e5f-9a7b-6c5d4e3f2a1b",
+                                "dispatch_time": {"seconds": start - 66553, "nanos": 23000000},
+                                "dispatch_start": {"seconds": start}, "dispatch_end": {"seconds": start + hours * 3600},
+                                "dispatch_status": 2, "dispatch_type": 5,
                                 "note": "Free text From The Utility",
-                                "ref": "0f8e2c4a-1b3d-4e5f-9a7b-6c5d4e3f2a1c"}]}],
-}
+                                "ref": "0f8e2c4a-1b3d-4e5f-9a7b-6c5d4e3f2a1c"}],
+            }],
+        }],
+        "partners": [{"name": "Some Installer Pty Ltd"}, {"name": "Example Power"}],
+    }
 
 
 async def test_diagnostics_vpp_programs_keep_only_codes_times_and_numbers(hass: HomeAssistant,
                                                                          fake_powerwall) -> None:
-    FakePowerwall.programs = ENROLLED
+    FakePowerwall.programs = _enrolled()
     entry = await _setup(hass, {**V1R, **ACCOUNT})
-    programs = (await async_get_config_entry_diagnostics(hass, entry))["vpp_programs"]["owner_api"]
-    for key in ("enrollment_application_id", "program_name", "program_verbiage"):
-        assert programs[key] == REDACTED
-    assert "example" not in str(programs).lower() and "A1B2C3" not in str(programs)
-    assert {k: programs[k] for k in ("program_type", "program_sub_type", "participation_state")} == {
-        "program_type": "voluntary_participation_vpp", "program_sub_type": "vpp2.0",
-        "participation_state": "participating"}
-    event = programs["events"][0]
+    answer = (await async_get_config_entry_diagnostics(hass, entry))["vpp_programs"]["owner_api"]
+    program, sent = answer["programs"][0], _enrolled()["programs"][0]
+    # Ids (a UUID is one under any field name: shaggyblue, rc2), names, links, text.
+    for key in ("program_id", "program_name", "enrollment_application_id", "program_verbiage",
+                "active_watch_event_id"):
+        assert program[key] == REDACTED
+    assert "example" not in str(answer).lower() and "A1B2C3" not in str(answer) and "0f8e2c4a" not in str(answer)
+    assert answer["partners"] == [{"name": REDACTED}, {"name": REDACTED}]
+    for key in ("program_type", "program_sub_type", "participation_state", "event_dispatch_state",
+                "event_dispatch_priority", "program_options", "active_watch_event_opted_in"):
+        assert program[key] == sent[key]
+    event, sent_event = program["events"][0], sent["events"][0]
     dispatch = event.pop("dispatches")[0]
-    assert event == {k: v for k, v in ENROLLED["events"][0].items() if k != "dispatches"}
-    # A UUID is an id under any field name (shaggyblue, rc2).
-    assert dispatch == {**ENROLLED["events"][0]["dispatches"][0], "note": REDACTED, "dispatch_uuid": REDACTED,
-                        "ref": REDACTED}
+    assert event == {**{k: v for k, v in sent_event.items() if k != "dispatches"}, "watch_event_id": REDACTED}
+    assert dispatch == {**sent_event["dispatches"][0], "watch_event_id": REDACTED, "dispatch_uuid": REDACTED,
+                        "note": REDACTED, "ref": REDACTED}
 
 
 async def test_diagnostics_vpp_programs_refused_and_through_the_fleet_api(hass: HomeAssistant, fake_powerwall,
@@ -111,3 +132,127 @@ async def test_no_cloud_backup_no_vpp_programs(hass: HomeAssistant, fake_powerwa
     entry = await _setup(hass, WIFI)
     await _refresh(hass, entry)
     assert "vpp_programs" not in await async_get_config_entry_diagnostics(hass, entry)
+
+
+def _at(text: str) -> datetime:
+    return datetime.fromisoformat(text).replace(tzinfo=UTC)
+
+
+def test_vpp_status_follows_the_dispatch_state_not_the_window() -> None:
+    assert vpp_status({"programs": [], "partners": []}, _at("2026-12-18T00:00")) is None
+    assert vpp_status(None, _at("2026-12-18T00:00")) is None
+    # Scheduled, the hold running since the dispatch time.
+    status = vpp_status(_enrolled(), _at("2026-12-18T02:24"))
+    assert status == {"event_active": False, "dispatch_state": "not_active", "participation_state": "participating",
+                      "program_type": "voluntary_participation_vpp", "priority": "storm_watch",
+                      "event": {"start": _at("2026-12-18T14:00"), "end": _at("2026-12-18T16:00"),
+                                "hold_start": _at("2026-12-17T19:30:47"), "opted_in": True}}
+    # Running.
+    assert vpp_status(_enrolled("active"), _at("2026-12-18T14:03"))["event_active"] is True
+    # Ended early: Tesla says not_active inside the window, then drops the event.
+    assert vpp_status(_enrolled(), _at("2026-12-18T14:55"))["event_active"] is False
+    ended = _enrolled()
+    ended["programs"][0]["events"] = []
+    assert vpp_status(ended, _at("2026-12-18T15:32"))["event"] is None
+    # An event that has ended isn't the next one.
+    assert vpp_status(_enrolled(), _at("2026-12-18T16:00"))["event"] is None
+    # Not a list of objects: skipped.
+    odd = _enrolled()
+    odd["programs"][0]["events"].insert(0, "soon")
+    odd["programs"].append("other")
+    assert vpp_status(odd, _at("2026-12-18T02:24"))["event"]["start"] == _at("2026-12-18T14:00")
+
+
+def test_vpp_times_as_tesla_sends_them() -> None:
+    assert vpp_time({"seconds": EVENT_START, "nanos": 5}) == _at("2026-12-18T14:00")
+    assert vpp_time(EVENT_START) == _at("2026-12-18T14:00")
+    assert vpp_time("2026-12-18T09:00:00-05:00") == _at("2026-12-18T14:00")
+    for value in (None, True, "2026-12-18T09:00:00", "soon", {"nanos": 1}, 1e20):
+        assert vpp_time(value) is None
+    assert not vpp_event_soon(None, _at("2026-12-18T14:00"), 900)
+
+
+async def test_vpp_entities_through_an_event(hass: HomeAssistant, fake_powerwall, freezer) -> None:
+    freezer.move_to(_at("2026-12-18T02:24"))
+    FakePowerwall.programs = _enrolled()
+    entry = await _setup(hass, {**V1R, **ACCOUNT})
+    active, event = _eid(hass, "binary_sensor", "vpp_event_active"), _eid(hass, "sensor", "vpp_event")
+    assert hass.states.get(active).state == "off"
+    assert hass.states.get(active).attributes["event_dispatch_state"] == "not_active"
+    state = hass.states.get(event)
+    assert state.state == "2026-12-18T14:00:00+00:00"
+    assert state.attributes["end"] == "2026-12-18T16:00:00+00:00"
+    assert state.attributes["hold_start"] == "2026-12-17T19:30:47+00:00"
+    assert state.attributes["opted_in"] is True
+
+    coordinator = entry.runtime_data.coordinator
+    owner = next(b for b in coordinator.backends if b.name == "owner_api")
+
+    def reads() -> int:
+        return sum(request.endswith("/programs") for request in FakePowerwall.cloud_requests)
+
+    def read_ago(minutes: float) -> None:
+        # The read runs in an executor thread, where freezegun leaves the
+        # monotonic clock alone: age the last read instead.
+        owner.vpp = (owner.vpp[0] - minutes * 60, owner.vpp[1])
+
+    async def step(minutes: float) -> None:
+        freezer.tick(timedelta(minutes=minutes))
+        read_ago(minutes)
+        await _refresh(hass, entry)
+
+    # Far from the event: every 30 minutes.
+    before = reads()
+    await step(10)
+    assert reads() == before
+    await step(30)
+    assert reads() == before + 1
+    # From 15 minutes before it: every 5 minutes.
+    freezer.move_to(_at("2026-12-18T13:44"))
+    await step(1)
+    assert reads() == before + 1
+    await step(5)
+    assert reads() == before + 2
+    FakePowerwall.programs = _enrolled("active")
+    await step(5)
+    assert hass.states.get(active).state == "on"
+    # Tesla ends it early: off within 5 minutes, the window notwithstanding.
+    FakePowerwall.programs = _enrolled()
+    await step(5)
+    assert hass.states.get(active).state == "off"
+    FakePowerwall.programs = {**_enrolled(), "programs": [{**_enrolled()["programs"][0], "events": []}]}
+    await step(5)
+    assert hass.states.get(event).state == "unknown"
+    # The cloud doesn't answer: the last answer stays.
+    FakePowerwall.programs = None
+    await step(31)
+    assert hass.states.get(active).state == "off"
+    assert hass.states.get(active).attributes["participation_state"] == "participating"
+
+
+async def test_no_vpp_program_no_entities(hass: HomeAssistant, fake_powerwall, fleet) -> None:
+    FakePowerwall.programs = {"programs": [], "partners": []}
+    entry = await _setup(hass, {**V1R, **ACCOUNT})
+    await _refresh(hass, entry)
+    assert _eid(hass, "binary_sensor", "vpp_event_active") is None
+    assert _eid(hass, "sensor", "vpp_event") is None
+
+
+async def test_vpp_endpoint_missing_is_not_asked_again(hass: HomeAssistant, fake_powerwall) -> None:
+    entry = await _setup(hass, {**V1R, **ACCOUNT})  # programs None: HTTP 404
+    asked = sum(request.endswith("/programs") for request in FakePowerwall.cloud_requests)
+    assert asked == 1
+    owner = next(b for b in entry.runtime_data.coordinator.backends if b.name == "owner_api")
+    assert owner.vpp_unsupported
+    owner.vpp = (owner.vpp[0] - 7200, None)
+    await _refresh(hass, entry)
+    assert sum(request.endswith("/programs") for request in FakePowerwall.cloud_requests) == asked
+    assert _eid(hass, "binary_sensor", "vpp_event_active") is None
+
+
+async def test_vpp_through_the_fleet_api_cloud_only(hass: HomeAssistant, fake_powerwall, fleet, freezer) -> None:
+    freezer.move_to(_at("2026-12-18T14:03"))
+    fleet.programs = _enrolled("active")
+    with patch.object(FakePowerwall, "_site_power", _live):
+        await _setup_fleet(hass, {"connection_mode": "cloud", "scan_interval": 30, **TESLEMETRY})
+    assert hass.states.get(_eid(hass, "binary_sensor", "vpp_event_active")).state == "on"

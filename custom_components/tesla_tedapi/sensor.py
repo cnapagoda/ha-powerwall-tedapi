@@ -37,7 +37,14 @@ from .cloud import CLOUD_ENERGY_EXTRAS, ENERGY_KEYS, LIVE_READINGS, shown_grid_s
 from .const import CONNECTION_PATHS, DOMAIN, PATH_CLOUD, PATH_NONE
 from .coordinator import ENERGY_COUNTERS, TedapiConfigEntry, TedapiCoordinator
 from .daily import day_start
-from .entity import AddConfigEntryEntitiesCallback, TedapiCloudEntity, TedapiEntity, add_when_reported, unit_device
+from .entity import (
+    AddConfigEntryEntitiesCallback,
+    TedapiCloudEntity,
+    TedapiEntity,
+    add_vpp_once,
+    add_when_reported,
+    unit_device,
+)
 from .firmware import split_version
 from .flows import FLOWS
 from .outages import month_start
@@ -1282,6 +1289,7 @@ async def async_setup_entry(
             ("vpp_backup_reserve_reported",
              lambda: CloudValueSensor(coordinator, "vpp_backup_reserve", "vpp_backup_reserve")),
         ])
+        add_vpp_once(entry, coordinator, lambda: async_add_entities([VppEventSensor(coordinator)]))
         # Wall Connectors come from the cloud backup's live status: added when
         # one first shows up, also while the gateway can't be reached.
         connectors: set[str] = set()
@@ -1414,6 +1422,39 @@ class CloudValueSensor(TedapiCloudEntity, SensorEntity):
     @property
     def native_value(self) -> Any:
         return self.extras.get(self._value_key)
+
+
+class VppEventSensor(TedapiEntity, SensorEntity):
+    """When the current or next VPP event starts, from Tesla's VPP programs
+    answer (#62); unknown when none is scheduled. hold_start is when Tesla
+    started keeping the battery for it (it may hold it from the day before),
+    end when the event is scheduled to end (Tesla may end it earlier: see
+    VPP event active)."""
+
+    _attr_translation_key = "vpp_event"
+    _attr_device_class = SensorDeviceClass.TIMESTAMP
+
+    def __init__(self, coordinator: TedapiCoordinator) -> None:
+        super().__init__(coordinator, "vpp_event")
+
+    @property
+    def _event(self) -> dict[str, Any]:
+        return (self.data.get("vpp") or {}).get("event") or {}
+
+    @property
+    def available(self) -> bool:
+        return super().available and bool(self.data.get("vpp"))
+
+    @property
+    def native_value(self) -> datetime | None:
+        start: datetime | None = self._event.get("start")
+        return start
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        event = self._event
+        return {"end": _iso(event.get("end")), "hold_start": _iso(event.get("hold_start")),
+                "opted_in": event.get("opted_in")}
 
 
 class ConnectionPathSensor(TedapiEntity, SensorEntity):

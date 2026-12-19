@@ -511,6 +511,9 @@
       "grid_services_active": {
         "name": "Usługi sieciowe aktywne"
       },
+      "vpp_event_active": {
+        "name": "Zdarzenie VPP aktywne"
+      },
       "backup_capable": {
         "name": "Zasilanie awaryjne możliwe"
       },
@@ -688,6 +691,9 @@
       },
       "vpp_backup_reserve": {
         "name": "Rezerwa awaryjna VPP"
+      },
+      "vpp_event": {
+        "name": "Zdarzenie VPP"
       },
       "inverter_ambient_temperature": {
         "name": "Temperatura otoczenia falownika"

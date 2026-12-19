@@ -149,6 +149,9 @@ from .const import (
     TARIFF_READBACK_ONCE_SECONDS,
     TARIFF_READBACK_WAITS,
     TARIFF_SECONDS,
+    VPP_EVENT_SECONDS,
+    VPP_LEAD_SECONDS,
+    VPP_SECONDS,
     app_soc,
     cloud_choice,
 )
@@ -161,6 +164,7 @@ from .outages import OutageTracker
 from .privacy import scrub
 from .readtimes import ReadTimes, is_timeout
 from .texts import texts as shared_texts
+from .vpp import vpp_event_soon, vpp_status
 from .wear import CapacityTrend
 
 if TYPE_CHECKING:
@@ -944,6 +948,9 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.cloud_counters = CloudEnergy()
         # Cloud only: Tesla's last backup history answer (the grid outages).
         self._cloud_outages: dict[str, Any] | None = None
+        # Tesla's last VPP programs answer, and what it said (vpp.vpp_status).
+        self._vpp_answer: dict[str, Any] | None = None
+        self._vpp: dict[str, Any] | None = None
         self._store: Store[dict[str, Any]] = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}")
         # Network status, site limits, calibration delay and registered keys
         # (aiopytedapi, async).
@@ -1991,6 +1998,9 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     values = {}
                 if values:
                     values["updated"] = dt_util.utcnow().isoformat()
+                    # As Tesla sent them (#62: an event ran while they said nothing).
+                    _LOGGER.debug("%s grid services: enabled %s, active %s", backend.label,
+                                  values.get("grid_services_enabled"), values.get("grid_services_active"))
                 backend.extras = (now, values)
             if any(v is not None for v in values.values()):
                 return {**values, "backend": backend.name}
@@ -2853,6 +2863,7 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         await self._async_cloud_live(data)
         await self._async_cloud_energy(data)
         await self._async_cloud_outages(data)
+        await self._async_cloud_vpp(data)
         now = time.monotonic()
         check_due = self._tariff_check_at is not None and now >= self._tariff_check_at
         if self.tariff_enabled and (check_due or self._tariff_at is None or now - self._tariff_at >= TARIFF_SECONDS):
@@ -3094,6 +3105,48 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 backend.outages = (now, history if isinstance((history or {}).get("events"), list) else None)
             if backend.outages[1] is not None:
                 return backend.outages[1]
+        return None
+
+    async def _async_cloud_vpp(self, data: dict[str, Any]) -> None:
+        """Tesla's VPP programs answer: whether an event is running, and the
+        current or next one (vpp.vpp_status). The last answer stays while the
+        cloud doesn't give one."""
+        if not self.backends:
+            return
+        answer = await self.hass.async_add_executor_job(self._cloud_programs)
+        if answer is not None:
+            self._vpp_answer = answer
+        status = vpp_status(self._vpp_answer, dt_util.utcnow())
+        if status != self._vpp:
+            event = (status or {}).get("event") or {}
+            _LOGGER.debug("VPP programs: %s, event_dispatch_state %s, event %s to %s, hold from %s",
+                          "a program" if status else "no program", (status or {}).get("dispatch_state"),
+                          event.get("start"), event.get("end"), event.get("hold_start"))
+        self._vpp = status
+        data["vpp"] = status
+
+    def _cloud_programs(self) -> dict[str, Any] | None:
+        """Tesla's VPP programs answer from the first backup (in order) that
+        gives one, read at most every VPP_SECONDS, and every VPP_EVENT_SECONDS
+        from VPP_LEAD_SECONDS before an event until it ends; None when none
+        does. A backup without the endpoint (HTTP 404) isn't asked again."""
+        soon = vpp_event_soon(self._vpp, dt_util.utcnow(), VPP_LEAD_SECONDS)
+        seconds = VPP_EVENT_SECONDS if soon else VPP_SECONDS
+        for backend in self.backends:
+            if backend.failing or backend.vpp_unsupported:
+                continue
+            now = time.monotonic()
+            if backend.vpp is None or now - backend.vpp[0] >= seconds:
+                answer = None
+                try:
+                    answer = backend.get_client().get_programs()
+                except Exception as err:  # noqa: BLE001
+                    backend.vpp_unsupported = getattr(err, "status", None) == 404
+                    _LOGGER.debug("%s VPP programs read failed: %s", backend.label, scrub(err))
+                backend.vpp = (now, answer if isinstance(answer, dict)
+                               and isinstance(answer.get("programs"), list) else None)
+            if backend.vpp[1] is not None:
+                return backend.vpp[1]
         return None
 
     async def _async_cloud_energy(self, data: dict[str, Any]) -> None:

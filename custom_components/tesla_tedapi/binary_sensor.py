@@ -11,7 +11,13 @@ from .alerts import describe
 from .cloud import shown_grid_status
 from .coordinator import TedapiConfigEntry, TedapiCoordinator
 from .dispatch import DispatchSession
-from .entity import AddConfigEntryEntitiesCallback, TedapiCloudEntity, TedapiEntity, add_when_reported
+from .entity import (
+    AddConfigEntryEntitiesCallback,
+    TedapiCloudEntity,
+    TedapiEntity,
+    add_vpp_once,
+    add_when_reported,
+)
 from .off_grid import OffGridSession
 
 # Coordinator-based: no limit on parallel updates.
@@ -72,6 +78,7 @@ async def async_setup_entry(
              lambda: CloudStateSensor(coordinator, "permission_to_operate", "permission_to_operate",
                                       diagnostic=True)),
         ])
+        add_vpp_once(entry, coordinator, lambda: async_add_entities([VppEventActiveSensor(coordinator)]))
 
 
 class GridConnectedSensor(TedapiEntity, BinarySensorEntity):
@@ -241,6 +248,36 @@ class CloudStateSensor(TedapiCloudEntity, BinarySensorEntity):
     def is_on(self) -> bool | None:
         value = self.extras.get(self._value_key)
         return bool(value) if value is not None else None
+
+
+class VppEventActiveSensor(TedapiEntity, BinarySensorEntity):
+    """On while Tesla runs a VPP event on the site's battery, as its VPP
+    programs answer says (event_dispatch_state, #62): Tesla's live status
+    doesn't say so. Read every 30 minutes, every 5 around an event."""
+
+    _attr_translation_key = "vpp_event_active"
+
+    def __init__(self, coordinator: TedapiCoordinator) -> None:
+        super().__init__(coordinator, "vpp_event_active")
+
+    @property
+    def _vpp(self) -> dict[str, Any]:
+        return self.data.get("vpp") or {}
+
+    @property
+    def available(self) -> bool:
+        return super().available and bool(self._vpp)
+
+    @property
+    def is_on(self) -> bool:
+        return bool(self._vpp.get("event_active"))
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        vpp = self._vpp
+        return {"event_dispatch_state": vpp.get("dispatch_state"),
+                "participation_state": vpp.get("participation_state"),
+                "program_type": vpp.get("program_type"), "priority": vpp.get("priority")}
 
 
 class RemoteServiceSensor(TedapiEntity, BinarySensorEntity):

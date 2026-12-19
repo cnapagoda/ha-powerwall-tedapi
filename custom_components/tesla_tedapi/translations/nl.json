@@ -511,6 +511,9 @@
       "grid_services_active": {
         "name": "Netdiensten actief"
       },
+      "vpp_event_active": {
+        "name": "VPP-gebeurtenis actief"
+      },
       "backup_capable": {
         "name": "Back-up mogelijk"
       },
@@ -688,6 +691,9 @@
       },
       "vpp_backup_reserve": {
         "name": "VPP back-upreserve"
+      },
+      "vpp_event": {
+        "name": "VPP-gebeurtenis"
       },
       "inverter_ambient_temperature": {
         "name": "Omgevingstemperatuur omvormer"

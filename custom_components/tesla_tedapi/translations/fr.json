@@ -511,6 +511,9 @@
       "grid_services_active": {
         "name": "Services du réseau électrique actifs"
       },
+      "vpp_event_active": {
+        "name": "Événement VPP actif"
+      },
       "backup_capable": {
         "name": "Secours possible"
       },
@@ -688,6 +691,9 @@
       },
       "vpp_backup_reserve": {
         "name": "Réserve de secours VPP"
+      },
+      "vpp_event": {
+        "name": "Événement VPP"
       },
       "inverter_ambient_temperature": {
         "name": "Température ambiante de l'onduleur"

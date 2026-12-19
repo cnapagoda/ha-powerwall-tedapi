@@ -411,7 +411,9 @@ async def test_backup_time_and_outages_from_tesla(hass: HomeAssistant, fake_powe
                                         "grid_outage_time_month": "1.6"}
         assert entry.runtime_data.coordinator.data["outages"]["total_count"] == 7
         requests = list(FakePowerwall.cloud_requests)
-        assert requests == ["GET api/1/energy_sites/42/backup_time_remaining", "history backup month"]
+        # (and the VPP programs, once: refused here, so not asked again)
+        assert requests == ["GET api/1/energy_sites/42/backup_time_remaining", "history backup month",
+                            "GET api/1/energy_sites/42/programs"]
 
         # Not read again at every poll: 5 minutes, and an hour.
         await _refresh(hass, entry)
@@ -423,7 +425,7 @@ async def test_backup_time_and_outages_from_tesla(hass: HomeAssistant, fake_powe
         for backend in entry.runtime_data.coordinator.backends:
             backend.backup_time = backend.outages = None
         await _refresh(hass, entry)
-        assert len(FakePowerwall.cloud_requests) == 4
+        assert len(FakePowerwall.cloud_requests) == 5
         backup = hass.states.get(_eid(hass, "sensor", "backup_time_remaining"))
         assert backup.state != "61.63" and "basis" not in backup.attributes
         assert _outage_states(hass)["grid_outages_month"] == "1"
@@ -435,7 +437,7 @@ async def test_backup_time_and_outages_from_tesla(hass: HomeAssistant, fake_powe
         await _refresh(hass, entry)
         coordinator = entry.runtime_data.coordinator
         assert await hass.async_add_executor_job(coordinator._cloud_backup_time) is None
-        assert len(FakePowerwall.cloud_requests) == 4
+        assert len(FakePowerwall.cloud_requests) == 5
 
 
 async def test_no_backup_history_makes_no_outage_sensors(hass: HomeAssistant, fake_powerwall) -> None:
@@ -451,7 +453,8 @@ async def test_a_local_entry_never_asks_tesla_for_them(hass: HomeAssistant, fake
     FakePowerwall.backup_history, _ = _backup_history()
     entry = await _setup(hass, {**V1R, **ACCOUNT})
     await _refresh(hass, entry)
-    assert FakePowerwall.cloud_requests == []
+    # Only the VPP programs (#62; refused here, so asked once).
+    assert FakePowerwall.cloud_requests == ["GET api/1/energy_sites/42/programs"]
     assert "source" not in hass.states.get(_eid(hass, "sensor", "last_grid_outage")).attributes
 
 

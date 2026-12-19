@@ -267,6 +267,8 @@ The experimental **On-grid solar curtailment** switch works the same way (`switc
 | Backup capable ☁️🩺 | `binary_sensor.powerwall_tedapi_backup_capable` | Whether the site can power the house in an outage, as Tesla reports it. |
 | Permission to operate ☁️🩺 | `binary_sensor.powerwall_tedapi_permission_to_operate` | The site's permission to operate (commissioned, allowed to export), where Tesla reports it. |
 | VPP backup reserve ☁️🩺 | `sensor.powerwall_tedapi_vpp_backup_reserve` | %. The battery level a grid services program keeps back during its events, where Tesla reports it. |
+| VPP event active ☁️ | `binary_sensor.powerwall_tedapi_vpp_event_active` | On while Tesla runs a VPP event on the battery, from Tesla's VPP programs. Made once Tesla lists a program for the site. |
+| VPP event ☁️ | `sensor.powerwall_tedapi_vpp_event` | When the current or next VPP event starts. Attributes: `end`, `hold_start` (when Tesla started keeping the battery for it), `opted_in`. Made once Tesla lists a program for the site. |
 | Tesla tariff 🩺 | `sensor.powerwall_tedapi_tesla_tariff` | Only with the **Tesla tariff (cloud)** option. See [Tesla tariff](tesla-tariff.md). |
 
 Cloud states come from the cloud backup every 30 minutes. Their `cloud_backend` attribute says which.

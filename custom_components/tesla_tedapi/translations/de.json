@@ -511,6 +511,9 @@
       "grid_services_active": {
         "name": "Netzdienste aktiv"
       },
+      "vpp_event_active": {
+        "name": "VPP-Ereignis aktiv"
+      },
       "backup_capable": {
         "name": "Notstromfähig"
       },
@@ -688,6 +691,9 @@
       },
       "vpp_backup_reserve": {
         "name": "VPP-Notstromreserve"
+      },
+      "vpp_event": {
+        "name": "VPP-Ereignis"
       },
       "inverter_ambient_temperature": {
         "name": "Wechselrichter-Umgebungstemperatur"

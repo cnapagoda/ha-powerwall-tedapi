@@ -109,6 +109,11 @@ class CloudBackend:
     # monotonic time of the read, good or failed.
     backup_time: tuple[float, float | None] | None = None
     outages: tuple[float, dict[str, Any] | None] | None = None
+    # Tesla's VPP programs answer (None when it gave none), with the monotonic
+    # time of the read; vpp_unsupported once it answered HTTP 404 (the Fleet
+    # API has no such endpoint): not asked again until a reload.
+    vpp: tuple[float, dict[str, Any] | None] | None = None
+    vpp_unsupported: bool = False
     # When that live status was read (UTC).
     live_at: datetime | None = None
     # That live status had no usable grid state (see CLOUD_GRID_RETRY_SECONDS).
