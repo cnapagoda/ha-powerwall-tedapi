@@ -149,8 +149,7 @@ from .const import (
     TARIFF_READBACK_ONCE_SECONDS,
     TARIFF_READBACK_WAITS,
     TARIFF_SECONDS,
-    VPP_EVENT_SECONDS,
-    VPP_LEAD_SECONDS,
+    VPP_ENROLLED_SECONDS,
     VPP_SECONDS,
     app_soc,
     cloud_choice,
@@ -164,7 +163,7 @@ from .outages import OutageTracker
 from .privacy import scrub
 from .readtimes import ReadTimes, is_timeout
 from .texts import texts as shared_texts
-from .vpp import vpp_event_soon, vpp_status
+from .vpp import vpp_status
 from .wear import CapacityTrend
 
 if TYPE_CHECKING:
@@ -3117,6 +3116,10 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if answer is not None:
             self._vpp_answer = answer
         status = vpp_status(self._vpp_answer, dt_util.utcnow())
+        if status and status["event_active"] and status["event"] is None and self._vpp:
+            # Tesla drops the event from its answer a few minutes before it
+            # stops reporting it active (#62): the running one stays shown.
+            status = {**status, "event": self._vpp.get("event")}
         if status != self._vpp:
             event = (status or {}).get("event") or {}
             _LOGGER.debug("VPP programs: %s, event_dispatch_state %s, event %s to %s, hold from %s",
@@ -3127,11 +3130,10 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     def _cloud_programs(self) -> dict[str, Any] | None:
         """Tesla's VPP programs answer from the first backup (in order) that
-        gives one, read at most every VPP_SECONDS, and every VPP_EVENT_SECONDS
-        from VPP_LEAD_SECONDS before an event until it ends; None when none
-        does. A backup without the endpoint (HTTP 404) isn't asked again."""
-        soon = vpp_event_soon(self._vpp, dt_util.utcnow(), VPP_LEAD_SECONDS)
-        seconds = VPP_EVENT_SECONDS if soon else VPP_SECONDS
+        gives one, read at most every VPP_SECONDS, and every
+        VPP_ENROLLED_SECONDS while it lists a program for the site; None when
+        none does. A backup without the endpoint (HTTP 404) isn't asked again."""
+        seconds = VPP_ENROLLED_SECONDS if self._vpp else VPP_SECONDS
         for backend in self.backends:
             if backend.failing or backend.vpp_unsupported:
                 continue

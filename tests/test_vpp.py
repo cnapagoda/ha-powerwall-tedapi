@@ -10,7 +10,7 @@ from unittest.mock import patch
 from homeassistant.core import HomeAssistant
 
 from custom_components.tesla_tedapi.diagnostics import REDACTED, async_get_config_entry_diagnostics
-from custom_components.tesla_tedapi.vpp import vpp_event_soon, vpp_status, vpp_time
+from custom_components.tesla_tedapi.vpp import vpp_status, vpp_time
 
 from .conftest import DIN, TESLEMETRY, FakePowerwall
 from .test_cloud_only import _live
@@ -169,7 +169,6 @@ def test_vpp_times_as_tesla_sends_them() -> None:
     assert vpp_time("2026-12-18T09:00:00-05:00") == _at("2026-12-18T14:00")
     for value in (None, True, "2026-12-18T09:00:00", "soon", {"nanos": 1}, 1e20):
         assert vpp_time(value) is None
-    assert not vpp_event_soon(None, _at("2026-12-18T14:00"), 900)
 
 
 async def test_vpp_entities_through_an_event(hass: HomeAssistant, fake_powerwall, freezer) -> None:
@@ -201,27 +200,28 @@ async def test_vpp_entities_through_an_event(hass: HomeAssistant, fake_powerwall
         read_ago(minutes)
         await _refresh(hass, entry)
 
-    # Far from the event: every 30 minutes.
+    # A program listed for the site: every 5 minutes, also far from an event
+    # (one can come with 30 seconds' notice).
     before = reads()
-    await step(10)
+    await step(3)
     assert reads() == before
-    await step(30)
+    await step(3)
     assert reads() == before + 1
-    # From 15 minutes before it: every 5 minutes.
-    freezer.move_to(_at("2026-12-18T13:44"))
-    await step(1)
-    assert reads() == before + 1
-    await step(5)
-    assert reads() == before + 2
+    freezer.move_to(_at("2026-12-18T14:01"))
     FakePowerwall.programs = _enrolled("active")
     await step(5)
     assert hass.states.get(active).state == "on"
-    # Tesla ends it early: off within 5 minutes, the window notwithstanding.
-    FakePowerwall.programs = _enrolled()
+    # Tesla drops the event while it still reports it active: it stays shown.
+    no_events = {**_enrolled(), "programs": [{**_enrolled("active")["programs"][0], "events": []}]}
+    FakePowerwall.programs = no_events
+    await step(5)
+    assert hass.states.get(active).state == "on"
+    assert hass.states.get(event).state == "2026-12-18T14:00:00+00:00"
+    # Then it ends: off within 5 minutes.
+    ended = {**no_events["programs"][0], "event_dispatch_state": "not_active"}
+    FakePowerwall.programs = {**no_events, "programs": [ended]}
     await step(5)
     assert hass.states.get(active).state == "off"
-    FakePowerwall.programs = {**_enrolled(), "programs": [{**_enrolled()["programs"][0], "events": []}]}
-    await step(5)
     assert hass.states.get(event).state == "unknown"
     # The cloud doesn't answer: the last answer stays.
     FakePowerwall.programs = None
@@ -236,6 +236,15 @@ async def test_no_vpp_program_no_entities(hass: HomeAssistant, fake_powerwall, f
     await _refresh(hass, entry)
     assert _eid(hass, "binary_sensor", "vpp_event_active") is None
     assert _eid(hass, "sensor", "vpp_event") is None
+    # No program: read every 30 minutes only.
+    owner = next(b for b in entry.runtime_data.coordinator.backends if b.name == "owner_api")
+    asked = sum(request.endswith("/programs") for request in FakePowerwall.cloud_requests)
+    owner.vpp = (owner.vpp[0] - 600, owner.vpp[1])
+    await _refresh(hass, entry)
+    assert sum(request.endswith("/programs") for request in FakePowerwall.cloud_requests) == asked
+    owner.vpp = (owner.vpp[0] - 1200, owner.vpp[1])
+    await _refresh(hass, entry)
+    assert sum(request.endswith("/programs") for request in FakePowerwall.cloud_requests) == asked + 1
 
 
 async def test_vpp_endpoint_missing_is_not_asked_again(hass: HomeAssistant, fake_powerwall) -> None:

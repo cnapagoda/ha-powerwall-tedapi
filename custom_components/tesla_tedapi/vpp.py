@@ -61,13 +61,3 @@ def vpp_status(answer: Any, now: datetime) -> dict[str, Any] | None:
         "event": event,
     }
 
-
-def vpp_event_soon(status: dict[str, Any] | None, now: datetime, lead_seconds: float) -> bool:
-    """A VPP event is running, or one starts within lead_seconds and hasn't
-    ended: the programs answer is then read more often."""
-    if not status:
-        return False
-    if status.get("event_active"):
-        return True
-    event: dict[str, Any] | None = status.get("event")
-    return event is not None and (event["start"] - now).total_seconds() <= lead_seconds and now < event["end"]
