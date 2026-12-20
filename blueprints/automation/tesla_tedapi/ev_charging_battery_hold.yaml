@@ -1,0 +1,163 @@
+blueprint:
+  name: Powerwall - keep the battery out of car charging
+  description: >-
+    Without this, the Powerwall empties itself into your car when the car
+    charges without enough solar. While the charger draws more than a
+    threshold, this freezes the battery with `tesla_tedapi.freeze_battery`
+    (charge only): it doesn't discharge, so the car, and the house with it,
+    runs from solar and the grid. Surplus solar still charges the battery.
+    When the car stops charging, the battery is handed back.
+
+
+    It reads the charger's power from this integration's **Wall Connector
+    power** sensor, or from any power sensor of your charger or car. A battery
+    dispatch that is already running is left alone; the freeze starts when it
+    ends. Turn the automation off to let the battery charge the car. Needs a
+    signed connection.
+
+
+    Use at your own risk: dispatching the battery may affect your Powerwall
+    warranty, which may cover unlimited cycles only for self-consumption,
+    time-based control and backup.
+  domain: automation
+  source_url: https://github.com/cnapagoda/ha-powerwall-tedapi/blob/main/blueprints/automation/tesla_tedapi/ev_charging_battery_hold.yaml
+  input:
+    powerwall:
+      name: Powerwall
+      selector:
+        config_entry:
+          integration: tesla_tedapi
+    charger_power:
+      name: Charger power
+      description: >-
+        The power the car charges with, in W or kW: this integration's **Wall
+        Connector power**, or a power sensor of your charger or car. With
+        more than one, their sum counts.
+      selector:
+        entity:
+          domain: sensor
+          device_class: power
+          multiple: true
+    threshold:
+      name: The car is charging above
+      default: 1000
+      selector:
+        number:
+          min: 100
+          max: 22000
+          step: 100
+          unit_of_measurement: W
+          mode: box
+    start_after:
+      name: Freeze the battery after
+      description: How long the charger must draw more than that.
+      default: 1
+      selector:
+        number:
+          min: 0
+          max: 30
+          unit_of_measurement: min
+    stop_after:
+      name: Hand the battery back after
+      description: >-
+        How long the charger must draw less than that. Ignores short pauses
+        in the charge.
+      default: 5
+      selector:
+        number:
+          min: 0
+          max: 60
+          unit_of_measurement: min
+    dispatch_active:
+      name: Powerwall Dispatch active
+      selector:
+        entity:
+          integration: tesla_tedapi
+          domain: binary_sensor
+    fine_tuning:
+      name: Fine tuning
+      collapsed: true
+      input:
+        freeze_minutes:
+          name: Freeze for
+          description: >-
+            Renewed while the car charges. The longest the battery stays
+            frozen when the automation is turned off during a charge.
+          default: 30
+          selector:
+            number:
+              min: 15
+              max: 240
+              unit_of_measurement: min
+
+mode: queued
+max: 5
+
+trigger_variables:
+  chargers: !input charger_power
+  threshold: !input threshold
+
+variables:
+  dispatch_entity: !input dispatch_active
+  freeze_minutes: !input freeze_minutes
+  car_charging: &charging >-
+    {% set drawn = namespace(watts=0) %}
+    {% for entity in ([chargers] if chargers is string else chargers) %}
+      {% set drawn.watts = drawn.watts + states(entity) | float(0)
+         * (1000 if state_attr(entity, 'unit_of_measurement') == 'kW' else 1) %}
+    {% endfor %}
+    {{ drawn.watts > threshold }}
+  # A charge-only freeze runs: this automation's, as far as it can tell.
+  frozen: "{{ is_state(dispatch_entity, 'on') and state_attr(dispatch_entity, 'freeze') == 'charge_only' }}"
+  ending: "{{ frozen and as_timestamp(state_attr(dispatch_entity, 'ends'), 0) - now().timestamp() < 600 }}"
+
+triggers:
+  - trigger: template
+    id: charging
+    value_template: *charging
+    for:
+      minutes: !input start_after
+  - trigger: template
+    id: stopped
+    value_template: >-
+      {% set drawn = namespace(watts=0) %}
+      {% for entity in ([chargers] if chargers is string else chargers) %}
+        {% set drawn.watts = drawn.watts + states(entity) | float(0)
+           * (1000 if state_attr(entity, 'unit_of_measurement') == 'kW' else 1) %}
+      {% endfor %}
+      {{ drawn.watts <= threshold }}
+    for:
+      minutes: !input stop_after
+  # Another dispatch ended while the car charges.
+  - trigger: state
+    id: free
+    entity_id: !input dispatch_active
+    to: "off"
+    for:
+      seconds: 10
+  # Renews the freeze, and starts it for a car that was charging already.
+  - trigger: time_pattern
+    id: tick
+    minutes: /5
+
+actions:
+  - choose:
+      - conditions:
+          - condition: template
+            value_template: "{{ car_charging and (is_state(dispatch_entity, 'off') or ending) }}"
+        sequence:
+          - action: tesla_tedapi.freeze_battery
+            continue_on_error: true
+            data:
+              config_entry_id: !input powerwall
+              direction: charge_only
+              duration_seconds: "{{ freeze_minutes | int * 60 }}"
+      - conditions:
+          - condition: trigger
+            id: stopped
+          - condition: template
+            value_template: "{{ frozen and not car_charging }}"
+        sequence:
+          - action: tesla_tedapi.resume_battery_operation
+            data:
+              config_entry_id: !input powerwall

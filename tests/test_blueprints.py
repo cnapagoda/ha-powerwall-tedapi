@@ -681,6 +681,109 @@ async def test_solar_surplus_ev_charging_starts_a_sleeping_car(hass: HomeAssista
     assert len(calls["turn_on"]) == 1
 
 
+CHARGER, CHARGER_2 = "sensor.wall_connector_power", "sensor.second_charger_power"
+FROZEN = {"power_watts": 0, "freeze": "charge_only"}
+
+
+async def _hold(hass: HomeAssistant, freezer, power: str = "0", **inputs) -> dict:
+    """The automation that keeps the battery out of car charging, with a
+    stand-in charger power sensor."""
+    freezer.move_to("2026-11-16T00:01:00+00:00")  # clear of the 5-minute trigger
+    calls = _calls(hass, DOMAIN, "freeze_battery", "resume_battery_operation")
+    hass.states.async_set(CHARGER, power, {"unit_of_measurement": "W"})
+    await _automation(hass, "ev_charging_battery_hold.yaml", {
+        "powerwall": "entry1", "charger_power": [CHARGER], "dispatch_active": DISPATCH, **inputs})
+    return calls
+
+
+async def _minutes(hass: HomeAssistant, freezer, minutes: float) -> None:
+    freezer.tick(timedelta(minutes=minutes))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+
+
+def _freeze_ends(minutes: float) -> dict:
+    return {**FROZEN, "ends": (dt_util.utcnow() + timedelta(minutes=minutes)).isoformat()}
+
+
+@pytest.mark.parametrize("expected_lingering_timers", [True])  # the 5-minute trigger
+async def test_ev_charging_battery_hold(hass: HomeAssistant, blueprint_dir, freezer) -> None:
+    calls = await _hold(hass, freezer)
+    await _set(hass, CHARGER, "7200", {"unit_of_measurement": "W"})
+    assert calls["freeze_battery"] == []  # not before a minute
+    await _minutes(hass, freezer, 1.5)
+    assert [c.data for c in calls["freeze_battery"]] == [
+        {"config_entry_id": "entry1", "direction": "charge_only", "duration_seconds": 1800}]
+
+    # Renewed once it has less than 10 minutes left, while the car charges.
+    await _set(hass, DISPATCH, "on", _freeze_ends(30))
+    await _minutes(hass, freezer, 5)
+    assert len(calls["freeze_battery"]) == 1
+    await _set(hass, DISPATCH, "on", _freeze_ends(9))
+    await _minutes(hass, freezer, 5)
+    assert len(calls["freeze_battery"]) == 2
+
+    # A short pause in the charge doesn't end it; five minutes below does.
+    await _set(hass, DISPATCH, "on", _freeze_ends(30))
+    await _set(hass, CHARGER, "40", {"unit_of_measurement": "W"})
+    await _minutes(hass, freezer, 2)
+    await _set(hass, CHARGER, "7100", {"unit_of_measurement": "W"})
+    await _minutes(hass, freezer, 4)
+    assert calls["resume_battery_operation"] == []
+    await _set(hass, CHARGER, "40", {"unit_of_measurement": "W"})
+    await _minutes(hass, freezer, 5.5)
+    assert [c.data for c in calls["resume_battery_operation"]] == [{"config_entry_id": "entry1"}]
+    assert len(calls["freeze_battery"]) == 2
+
+
+@pytest.mark.parametrize("expected_lingering_timers", [True])
+async def test_ev_charging_battery_hold_leaves_another_dispatch_alone(hass: HomeAssistant, blueprint_dir,
+                                                                      freezer) -> None:
+    calls = await _hold(hass, freezer, start_after=0)
+    await _set(hass, DISPATCH, "on", {"power_watts": 5000, "freeze": None})
+    await _set(hass, CHARGER, "7200", {"unit_of_measurement": "W"})
+    await _minutes(hass, freezer, 5)
+    assert calls["freeze_battery"] == []
+    # The car stops meanwhile: the other dispatch isn't ended.
+    await _set(hass, CHARGER, "0", {"unit_of_measurement": "W"})
+    await _minutes(hass, freezer, 6)
+    assert calls["resume_battery_operation"] == []
+    # It ends while the car charges again: the freeze starts 10 seconds later.
+    await _set(hass, CHARGER, "7200", {"unit_of_measurement": "W"})
+    assert calls["freeze_battery"] == []
+    await _set(hass, DISPATCH, "off")
+    await _minutes(hass, freezer, 0.5)
+    assert len(calls["freeze_battery"]) == 1
+
+
+@pytest.mark.parametrize("expected_lingering_timers", [True])
+async def test_ev_charging_battery_hold_car_already_charging(hass: HomeAssistant, blueprint_dir, freezer) -> None:
+    """Two chargers, one in kW: their sum counts. A car that charged before
+    the automation started is seen at the next 5-minute check."""
+    hass.states.async_set(CHARGER_2, "0.7", {"unit_of_measurement": "kW"})
+    calls = await _hold(hass, freezer, power="600", charger_power=[CHARGER, CHARGER_2], threshold=1200,
+                        freeze_minutes=60)
+    assert calls["freeze_battery"] == []
+    await _minutes(hass, freezer, 5)
+    assert [c.data["duration_seconds"] for c in calls["freeze_battery"]] == [3600]
+    await _set(hass, DISPATCH, "on", _freeze_ends(60))
+    await _set(hass, CHARGER_2, "0.5", {"unit_of_measurement": "kW"})  # 1100 W together
+    await _minutes(hass, freezer, 5.5)
+    assert len(calls["resume_battery_operation"]) == 1
+
+
+@pytest.mark.parametrize("expected_lingering_timers", [True])
+async def test_ev_charging_battery_hold_charger_unavailable(hass: HomeAssistant, blueprint_dir, freezer) -> None:
+    calls = await _hold(hass, freezer, charger_power=CHARGER, stop_after=2)
+    await _set(hass, CHARGER, "11000", {"unit_of_measurement": "W"})
+    await _minutes(hass, freezer, 1.5)
+    assert len(calls["freeze_battery"]) == 1
+    await _set(hass, DISPATCH, "on", _freeze_ends(30))
+    await _set(hass, CHARGER, "unavailable")
+    await _minutes(hass, freezer, 2.5)
+    assert len(calls["resume_battery_operation"]) == 1
+
+
 async def test_problem_alert(hass: HomeAssistant, blueprint_dir) -> None:
     calls = _calls(hass, "notify", "my_phone")
     hass.states.async_set(PROBLEM, "off", {"problems": []})

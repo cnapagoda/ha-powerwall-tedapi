@@ -33,6 +33,7 @@ The price blueprints work with any price sensor (Amber, Octopus, Nord Pool, Tibb
 |---|---|---|
 | **Run a load on surplus solar** | Turns a load on while the battery is nearly full and the house still exports, and off when the house imports or the battery falls below a level. | [![Import](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fcnapagoda%2Fha-powerwall-tedapi%2Fblob%2Fv2.8.0%2Fblueprints%2Fautomation%2Ftesla_tedapi%2Fsolar_surplus_load.yaml) |
 | **Charge a car on surplus solar** | Sets your car's or charger's charging current from the solar the house would otherwise export, through the car or charger integration you already use. The Powerwall is filled first, up to a level you choose, and doesn't feed the car. | [![Import](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fcnapagoda%2Fha-powerwall-tedapi%2Fblob%2Fv2.13.0%2Fblueprints%2Fautomation%2Ftesla_tedapi%2Fsolar_surplus_ev_charging.yaml) |
+| **Keep the battery out of car charging** ⚠️ | While your charger draws more than a threshold, freezes the battery so it doesn't discharge into the car; hands it back when the car stops charging. Needs a signed connection. | [![Import](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fcnapagoda%2Fha-powerwall-tedapi%2Fblob%2Fv2.13.0%2Fblueprints%2Fautomation%2Ftesla_tedapi%2Fev_charging_battery_hold.yaml) |
 | **Problem alert** | A notification when the **Problem** sensor turns on, with what the Powerwall reports, and when it clears. | [![Import](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fcnapagoda%2Fha-powerwall-tedapi%2Fblob%2Fv2.8.0%2Fblueprints%2Fautomation%2Ftesla_tedapi%2Fproblem_alert.yaml) |
 | **Connection alert** | A notification when Home Assistant hasn't reached the gateway for a while, or the gateway has lost its home-network internet and runs on cellular, and when it's back. | [![Import](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fcnapagoda%2Fha-powerwall-tedapi%2Fblob%2Fv2.8.3%2Fblueprints%2Fautomation%2Ftesla_tedapi%2Fconnection_alert.yaml) |
 | **Calibration alert** | A notification when the Powerwall starts calibrating its battery, with a button to postpone it (where the firmware allows) and one to let it run. Needs the Companion app for the buttons and a signed connection to postpone. | [![Import](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fcnapagoda%2Fha-powerwall-tedapi%2Fblob%2Fv2.9.1%2Fblueprints%2Fautomation%2Ftesla_tedapi%2Fcalibration_alert.yaml) |
@@ -258,6 +259,24 @@ It doesn't change the Powerwall. A stop condition also turns off a load you swit
 | Powerwall Dispatch active (optional) | | `binary_sensor.powerwall_tedapi_dispatch_active`: nothing is changed during a battery dispatch (a freeze doesn't count). |
 
 It doesn't change the Powerwall, and it sends no commands to a car itself: your car's or charger's integration does. While the automation is on it also slows down and stops a charge you started yourself when there is no surplus; turn it off to charge from the grid. Give it the car's charging sensor under **Only while the car is plugged in**, so a full car isn't asked to charge again. On a cloud-only entry the readings arrive minutes apart, so the current follows the sun that slowly. Tested against stand-in entities, not yet on a car: watch the first sunny day.
+
+</details>
+
+<details>
+<summary><b>Keep the battery out of car charging</b></summary>
+
+| Input | Default | |
+|---|---|---|
+| Powerwall | | The integration entry. |
+| Charger power | | The power the car charges with, in W or kW: a **Wall Connector power** sensor of this integration, or a power sensor of your charger or car. With more than one, their sum counts. |
+| The car is charging above | 1000 W | |
+| Freeze the battery after | 1 min | How long the charger must draw more than that. |
+| Hand the battery back after | 5 min | How long the charger must draw less than that. Ignores short pauses in the charge. |
+| Powerwall Dispatch active | | `binary_sensor.powerwall_tedapi_dispatch_active`. |
+| *Fine tuning* (collapsed): | | |
+| Freeze for | 30 min | Renewed while the car charges. The longest the battery stays frozen when the automation is turned off during a charge. |
+
+It uses [`freeze_battery`](actions.md#tesla_tedapifreeze_battery) with `charge_only`: the battery doesn't discharge, so the house runs from solar and the grid too while the car charges, and surplus solar still charges the battery. A battery dispatch that is already running is left alone; the freeze starts when it ends. When the car stops charging it ends a charge-only freeze, also one started elsewhere (Predbat's freeze charging, the button). While the automation is on, a freeze you stop yourself during a charge starts again: turn the automation off to let the battery charge the car. It pairs with **Charge a car on surplus solar**, which leaves a freeze alone. Tested against stand-in entities, not yet with a car charging.
 
 </details>
 
