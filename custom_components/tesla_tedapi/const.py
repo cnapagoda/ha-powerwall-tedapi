@@ -236,6 +236,11 @@ DROPPABLE_SETTINGS = {
     "grid_export": ("customer_preferred_export_rule", "battery_ok"),
     "grid_charging": ("disallow_charge_from_grid_with_solar_installed", True),
 }
+# Time-Based Control's strategy in the gateway's config (strategy.TOU_mode):
+# the Tesla app's Cost Saving and Balanced. One chosen here is written back
+# when the gateway's config no longer has it, like the settings above.
+TOU_STRATEGY = "tou_strategy"
+TOU_STRATEGIES = ("economic", "balanced")
 # Experimental: Tesla's on-grid solar curtailment flag in the gateway's site_info.
 SOLAR_CURTAILMENT_KEY = "on_grid_solar_curtailment_enabled"
 # A restore of each setting is written at most this often; after a failed

@@ -210,6 +210,7 @@ These need a signed connection or a cloud backup ⚙️. **Operation mode**, **G
 | **Grid export mode** ⚙️ | `select.powerwall_tedapi_grid_export_mode` | `battery_ok` (*Battery & Solar*), `pv_only` (*Solar only*), `never` (*Disabled*). |
 | **Backup reserve** ⚙️ | `number.powerwall_tedapi_backup_reserve` | 0–100 %, Tesla app scale. Through the cloud, Tesla caps it at 80 %. |
 | **Grid charging** ⚙️ | `switch.powerwall_tedapi_grid_charging` | Allow charging from the grid. |
+| **Time-Based Control strategy** 🔑🔍 | `select.powerwall_tedapi_time_based_control_strategy` | `economic` (*Cost saving*), `balanced` (*Balanced*): how Time-Based Control weighs savings against keeping energy for the house. *Unknown* while the Powerwall holds another value. |
 | On-grid solar curtailment (experimental) 🔑🚫 | `switch.powerwall_tedapi_on_grid_solar_curtailment_experimental` | Tesla's `on_grid_solar_curtailment_enabled` flag in the gateway's configuration; its exact effect isn't known. Not tested on a real Powerwall: enable it only to experiment, and watch the solar output. |
 | **Storm Watch** ☁️ | `switch.powerwall_tedapi_storm_watch` | Tesla's Storm Watch service. |
 | Off-grid vehicle charging reserve ☁️ | `number.powerwall_tedapi_off_grid_vehicle_charging_reserve` | Battery kept for the house when charging a vehicle during an outage. |
@@ -253,7 +254,7 @@ sequence:
 
 The experimental **On-grid solar curtailment** switch works the same way (`switch.turn_on` / `switch.turn_off`) once you enable the entity.
 
-**Grid export mode** and **Grid charging** also have `missing_on_powerwall`, `restored_count` and `last_restored`. See [Dropped settings](dropped-settings.md).
+**Grid export mode**, **Grid charging** and **Time-Based Control strategy** also have `missing_on_powerwall`, `restored_count` and `last_restored`. See [Dropped settings](dropped-settings.md).
 
 ## Backup, dispatch and cloud states
 

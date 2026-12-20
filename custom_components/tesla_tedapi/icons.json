@@ -93,6 +93,9 @@
       },
       "grid_export": {
         "default": "mdi:transmission-tower-export"
+      },
+      "tou_strategy": {
+        "default": "mdi:scale-balance"
       }
     },
     "sensor": {

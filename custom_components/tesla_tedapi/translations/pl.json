@@ -599,6 +599,13 @@
           "pv_only": "Tylko fotowoltaika",
           "never": "Wyłączone"
         }
+      },
+      "tou_strategy": {
+        "name": "Strategia sterowania czasowego",
+        "state": {
+          "economic": "Oszczędność kosztów",
+          "balanced": "Zrównoważona"
+        }
       }
     },
     "sensor": {

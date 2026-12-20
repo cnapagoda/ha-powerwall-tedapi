@@ -151,6 +151,7 @@ from .const import (
     TARIFF_READBACK_ONCE_SECONDS,
     TARIFF_READBACK_WAITS,
     TARIFF_SECONDS,
+    TOU_STRATEGY,
     VPP_ENROLLED_SECONDS,
     VPP_SECONDS,
     app_soc,
@@ -860,7 +861,8 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         # Settings the gateway drops from its config now and then (export rule,
         # grid charging): the last value set or seen, written back when missing.
-        self.wanted: dict[str, Any] = dict.fromkeys(DROPPABLE_SETTINGS)
+        # Also Time-Based Control's strategy, once it was chosen here.
+        self.wanted: dict[str, Any] = dict.fromkeys((*DROPPABLE_SETTINGS, TOU_STRATEGY))
         # A charge dispatch turned Grid charging on (option "Turn on grid
         # charging for a charge", 2.9.0): it's turned off again when the
         # dispatch ends, also after a restart. Cleared when anyone else
@@ -873,8 +875,8 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # The last Grid charging value written from Home Assistant, and when
         # (monotonic): a reading can lag a write by a few seconds.
         self._grid_charging_written: tuple[bool, float] | None = None
-        self.restores: dict[str, int] = dict.fromkeys(DROPPABLE_SETTINGS, 0)
-        self.last_restored: dict[str, datetime | None] = dict.fromkeys(DROPPABLE_SETTINGS)
+        self.restores: dict[str, int] = dict.fromkeys((*DROPPABLE_SETTINGS, TOU_STRATEGY), 0)
+        self.last_restored: dict[str, datetime | None] = dict.fromkeys((*DROPPABLE_SETTINGS, TOU_STRATEGY))
         self._restore_at: dict[str, float] = {}
         # How long to wait before the next restore of each setting: the
         # minimum, doubled after each failed restore (2.11.0).
@@ -1323,7 +1325,8 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             raise WrongGateway("the gateway at this address is a different Powerwall")
 
         control = self._read_control(pw) if self.control_enabled else {}
-        site_info = self._read_site_info(pw) if self.control_enabled else None
+        config = self._read_config(pw) if self.control_enabled else None
+        site_info = config["site_info"] if config is not None else None
         missing = self._check_dropped(pw, control, site_info) if site_info is not None and not readonly else {}
         soe_value = round(soe, 1) if isinstance(soe, (int, float)) else None
 
@@ -1359,6 +1362,7 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "solar_curtailment": bool(site_info.get(SOLAR_CURTAILMENT_KEY)) if site_info is not None else None,
             # Import and export limits, from the same config read.
             "site_limits": SiteLimits.from_site_info(site_info).to_dict() if site_info is not None else None,
+            **self._check_tou_strategy(pw, config, readonly),
         }
 
     @staticmethod
@@ -1464,16 +1468,15 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return answers
 
     @staticmethod
-    def _read_site_info(pw: Any) -> dict[str, Any] | None:
-        """The gateway's own config ("site_info"), or None if it can't be read.
-        No config at all (the gateway is stalled) is "can't be read", not
-        "every setting dropped"."""
+    def _read_config(pw: Any) -> dict[str, Any] | None:
+        """The gateway's own config (with its "site_info"), or None if it
+        can't be read. No config at all (the gateway is stalled) is "can't be
+        read", not "every setting dropped"."""
         try:
             config = pw.get_config()
         except Exception:  # noqa: BLE001
             return None
-        site_info = config.get("site_info") if isinstance(config, dict) else None
-        return site_info if isinstance(site_info, dict) else None
+        return config if isinstance(config, dict) and isinstance(config.get("site_info"), dict) else None
 
     def _check_dropped(self, pw: Any, control: dict[str, Any], site_info: dict[str, Any]) -> dict[str, bool]:
         """Which settings in DROPPABLE_SETTINGS are missing from the gateway's
@@ -1500,35 +1503,65 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if wanted is None or wanted == default:
             return False  # nothing set, or the same as the default
         control[key] = wanted
-        name = key.replace("_", " ")
+        setter = pw.set_grid_export if key == "grid_export" else pw.set_grid_charging
+        return not self._restore(key, key.replace("_", " "), wanted, lambda: setter(wanted))
+
+    def _restore(self, key: str, name: str, wanted: Any, write: Callable[[], Any]) -> bool:
+        """Write a setting the gateway dropped back (the restore option, a
+        signed connection), at most once per wait. True when it was written."""
         last = self._restore_at.get(key)
         wait = self._restore_wait.get(key, RESTORE_MIN_SECONDS)
-        if (self.restore_settings and self._conn_mode == MODE_V1R
+        if not (self.restore_settings and self._conn_mode == MODE_V1R
                 and (last is None or time.monotonic() - last >= wait)):
-            self._restore_at[key] = time.monotonic()
-            setter = pw.set_grid_export if key == "grid_export" else pw.set_grid_charging
-            try:
-                ok = self._write_ok(setter(wanted))
-            except Exception as err:  # noqa: BLE001
-                ok = False
-                _LOGGER.debug("Restoring %s failed: %s", name, err)
-            if ok:
-                self.restores[key] += 1
-                self.last_restored[key] = dt_util.utcnow()
-                self._restore_wait[key] = RESTORE_MIN_SECONDS
-                # Normal: the gateway drops these about hourly. Only a failed
-                # restore is worth a warning.
-                _LOGGER.info("The Powerwall dropped its %s setting; restored it to %s", name, wanted)
-                return False
-            # A gateway that refuses the write (firmware that no longer takes
-            # it from this key, say) isn't asked again every two minutes: the
-            # wait doubles each time, up to an hour. The warning once per
-            # streak; the retries at info level.
-            self._restore_wait[key] = min(wait * 2, RESTORE_MAX_SECONDS)
-            log = _LOGGER.warning if wait == RESTORE_MIN_SECONDS else _LOGGER.info
-            log("The Powerwall dropped its %s setting; restoring %s failed, next try in %d minutes",
-                name, wanted, self._restore_wait[key] // 60)
-        return True
+            return False
+        self._restore_at[key] = time.monotonic()
+        try:
+            ok = self._write_ok(write())
+        except Exception as err:  # noqa: BLE001
+            ok = False
+            _LOGGER.debug("Restoring %s failed: %s", name, err)
+        if ok:
+            self.restores[key] += 1
+            self.last_restored[key] = dt_util.utcnow()
+            self._restore_wait[key] = RESTORE_MIN_SECONDS
+            # Normal: the gateway drops these about hourly. Only a failed
+            # restore is worth a warning.
+            _LOGGER.info("The Powerwall dropped its %s setting; restored it to %s", name, wanted)
+            return True
+        # A gateway that refuses the write (firmware that no longer takes
+        # it from this key, say) isn't asked again every two minutes: the
+        # wait doubles each time, up to an hour. The warning once per
+        # streak; the retries at info level.
+        self._restore_wait[key] = min(wait * 2, RESTORE_MAX_SECONDS)
+        log = _LOGGER.warning if wait == RESTORE_MIN_SECONDS else _LOGGER.info
+        log("The Powerwall dropped its %s setting; restoring %s failed, next try in %d minutes",
+            name, wanted, self._restore_wait[key] // 60)
+        return False
+
+    def _check_tou_strategy(self, pw: Any, config: dict[str, Any] | None, readonly: bool) -> dict[str, Any]:
+        """Time-Based Control's strategy in the gateway's config (signed
+        connection). One that was chosen here and is gone from the config is
+        shown as chosen and written back, like the settings the gateway drops
+        (_check_setting); one never chosen here is left alone."""
+        strategy = config.get("strategy") if config is not None and self.local_commands else None
+        value = strategy.get("TOU_mode") if isinstance(strategy, dict) else None
+        if isinstance(value, str) and value:
+            if self.wanted[TOU_STRATEGY] is not None:
+                self.wanted[TOU_STRATEGY] = value  # changed elsewhere since: that one counts now
+            return {TOU_STRATEGY: value, f"{TOU_STRATEGY}_missing": False}
+        wanted = self.wanted[TOU_STRATEGY]
+        if wanted is None or config is None or not self.local_commands:
+            return {TOU_STRATEGY: None, f"{TOU_STRATEGY}_missing": False}
+        restored = not readonly and self._restore(TOU_STRATEGY, "Time-Based Control strategy", wanted,
+                                                  lambda: self._write_tou_strategy(pw, wanted))
+        return {TOU_STRATEGY: wanted, f"{TOU_STRATEGY}_missing": not restored}
+
+    @staticmethod
+    def _write_tou_strategy(pw: Any, strategy: str) -> bool:
+        """Write the strategy to the gateway's config. The gateway stores any
+        text it is given, so the library reads the config back: False when
+        the value read back isn't the one written."""
+        return pw.set_tou_strategy(strategy).confirmed is not False
 
     def _take_energy(self, key: str, value: Any) -> None:
         """Keep a lifetime counter reading (Wh) if it's plausible: positive and
@@ -1837,6 +1870,30 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     async def async_set_solar_curtailment(self, enabled: bool) -> None:
         await self.hass.async_add_executor_job(self._set_solar_curtailment, enabled)
+        await self.async_request_refresh()
+
+    def _set_tou_strategy(self, strategy: str) -> None:
+        """Time-Based Control's strategy, in the gateway's config over the
+        signed connection only (the cloud backups have no write for it)."""
+        pw = self._pw
+        if pw is None or getattr(pw, "tedapi_mode", None) != "v1r":
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="command_needs_v1r")
+        try:
+            ok = self._write_tou_strategy(pw, strategy)
+            self._note_command(TOU_STRATEGY, ok=ok)
+            if not ok:
+                _LOGGER.warning("Time-Based Control strategy: the Powerwall didn't keep %s", strategy)
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.warning("Time-Based Control strategy write error: %s", scrub(err))
+            self._note_command(TOU_STRATEGY, err)
+            ok = False
+        if not ok:
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="write_failed")
+        self.wanted[TOU_STRATEGY] = strategy
+        _LOGGER.info("Time-Based Control strategy set to %s (local)", strategy)
+
+    async def async_set_tou_strategy(self, strategy: str) -> None:
+        await self.hass.async_add_executor_job(self._set_tou_strategy, strategy)
         await self.async_request_refresh()
 
     def _set_storm_watch(self, enabled: bool) -> None:
@@ -2637,6 +2694,7 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         stored = await self._store.async_load() or {}
         self.wanted["grid_export"] = stored.get("export_wanted")
         self.wanted["grid_charging"] = stored.get("grid_charging_wanted")
+        self.wanted[TOU_STRATEGY] = stored.get("tou_strategy_wanted")
         self.grid_charging_by_dispatch = stored.get("grid_charging_by_dispatch") is True
         before = stored.get("reserve_by_dispatch")
         self.reserve_by_dispatch = (int(before) if isinstance(before, (int, float)) and not isinstance(before, bool)
@@ -2686,6 +2744,7 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     def _state_to_save(self) -> dict[str, Any]:
         return {"export_wanted": self.wanted["grid_export"],
                 "grid_charging_wanted": self.wanted["grid_charging"],
+                "tou_strategy_wanted": self.wanted[TOU_STRATEGY],
                 "grid_charging_by_dispatch": self.grid_charging_by_dispatch,
                 "reserve_by_dispatch": self.reserve_by_dispatch,
                 "remote_service_opened": self.remote_service_opened,
@@ -2913,7 +2972,7 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._track_remote_service(data)
         self._check_cloud_writes(data)
         self._sync_cloud_issue()
-        for key in DROPPABLE_SETTINGS:
+        for key in (*DROPPABLE_SETTINGS, TOU_STRATEGY):
             data[f"{key}_restores"] = self.restores[key]
             data[f"{key}_last_restored"] = self.last_restored[key]
         data["health"] = await self._async_health(data)

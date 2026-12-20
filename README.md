@@ -17,7 +17,7 @@ Monitoring and control of a Tesla Powerwall from Home Assistant: locally through
 - **Where your energy goes:** solar, battery and grid flows in kWh, what the Powerwall uses itself, battery round-trip efficiency and a long-term capacity trend.
 - **Phase and meter detail:** voltage per phase and the gateway's meter readings, where the gateway reports them.
 - **Several Powerwalls:** optionally one device per Powerwall and Expansion Pack, linked to the gateway. A follower Powerwall that can't be read is still listed.
-- **Control from your local network:** operation mode, backup reserve, grid charging and grid export.
+- **Control from your local network:** operation mode, backup reserve, grid charging, grid export and the Time-Based Control strategy.
 - **Battery dispatch:** charge or discharge at a set power, to a target level, or one way only, for price-based automations. Or discharge only as much as the house uses, without exporting (`discharge_to` with `follow_load`). Use the actions [`tesla_tedapi.dispatch_battery_power`, `freeze_battery`, `charge_to` and `discharge_to`](https://github.com/cnapagoda/ha-powerwall-tedapi/blob/main/docs/actions.md#battery-dispatch-start-here).
 - **Backup tools:** start a max backup, follow Storm Watch, test your backup by going off-grid with an automatic reconnect.
 - **Dashboard buttons:** stop a battery dispatch, hold the battery, start or cancel a max backup, postpone a calibration or reconnect to the grid with one press.

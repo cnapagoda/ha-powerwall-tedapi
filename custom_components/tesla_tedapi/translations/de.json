@@ -599,6 +599,13 @@
           "pv_only": "Nur Solar",
           "never": "Deaktiviert"
         }
+      },
+      "tou_strategy": {
+        "name": "Strategie der zeitbasierten Steuerung",
+        "state": {
+          "economic": "Kosten sparen",
+          "balanced": "Ausgewogen"
+        }
       }
     },
     "sensor": {

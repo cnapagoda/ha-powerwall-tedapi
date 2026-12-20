@@ -17,6 +17,8 @@ It reads the gateway's own settings on every poll. When a value you set (or the 
 
 A value that is the same as Tesla's default is left alone, and nothing is written over a Wi-Fi password connection or for a cloud-only entry.
 
+A **Time-Based Control strategy** you chose in Home Assistant is written back the same way if it goes missing, with the same attributes. One you never changed here is left alone.
+
 ## Attributes
 
 On **Grid export mode** and **Grid charging**:

@@ -599,6 +599,13 @@
           "pv_only": "Solaire uniquement",
           "never": "Désactivé"
         }
+      },
+      "tou_strategy": {
+        "name": "Stratégie du contrôle selon l'horaire",
+        "state": {
+          "economic": "Économies",
+          "balanced": "Équilibré"
+        }
       }
     },
     "sensor": {

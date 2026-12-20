@@ -99,6 +99,8 @@ class FakePowerwall:
     login_required = False
     # on_grid_solar_curtailment_enabled: kept in site_info only while on.
     curtailment = False
+    # strategy.TOU_mode in the gateway's config (None: the config has none).
+    tou_strategy: str | None = None
     config_writes_ok = True
     grid = "UP"
     # Grid commands: answered by the gateway, and the contactor actually moves.
@@ -168,8 +170,9 @@ class FakePowerwall:
             site_info["disallow_charge_from_grid_with_solar_installed"] = FakePowerwall.grid_charging_disallow
         if FakePowerwall.curtailment:
             site_info["on_grid_solar_curtailment_enabled"] = True
+        strategy = {"strategy": {"TOU_mode": FakePowerwall.tou_strategy}} if FakePowerwall.tou_strategy else {}
         return {"site_info": site_info, "default_real_mode": "self_consumption",
-                "battery_blocks": FakePowerwall.battery_blocks}
+                "battery_blocks": FakePowerwall.battery_blocks, **strategy}
 
     def _write_config(self, updates):
         """pypowerwall's signed read-modify-write of config.json."""
@@ -352,6 +355,18 @@ class FakePowerwall:
         if self.mode == "local":
             FakePowerwall.export_rule = mode
         return {"ok": True}
+
+    def set_tou_strategy(self, strategy, verify=True):
+        """aiopytedapi's verified config write: what the gateway held, what
+        was asked and what it holds now."""
+        from aiopytedapi import ConfigChange, ConfigValueChange
+
+        self.writes.append(("tou_strategy", strategy))
+        before = FakePowerwall.tou_strategy
+        if FakePowerwall.config_writes_ok:
+            FakePowerwall.tou_strategy = strategy
+        return ConfigChange((ConfigValueChange("strategy.TOU_mode", before, strategy, FakePowerwall.tou_strategy),),
+                            written=True, verified=verify)
 
     def dispatch_battery_power(self, power_watts, duration_seconds):
         self.dispatches.append((power_watts, duration_seconds))
@@ -604,6 +619,7 @@ def fake_powerwall():
     FakePowerwall.battery_blocks = []
     FakePowerwall.login_required = False
     FakePowerwall.curtailment = False
+    FakePowerwall.tou_strategy = None
     FakePowerwall.config_writes_ok = True
     FakePowerwall.grid = "UP"
     FakePowerwall.contactor_answers = True
