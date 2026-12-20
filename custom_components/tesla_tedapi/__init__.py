@@ -568,6 +568,9 @@ async def async_remove_entry(hass: HomeAssistant, entry: TedapiConfigEntry) -> N
     # Unload leaves this one, so Ignore survives a reload. Removing the entry
     # is when it goes.
     ir.async_delete_issue(hass, DOMAIN, f"powerwall_follower_hidden_{entry.entry_id}")
+    for domain, issue_id in list(ir.async_get(hass).issues):
+        if domain == DOMAIN and issue_id.startswith(f"battery_capacity_drop_{entry.entry_id}_"):
+            ir.async_delete_issue(hass, DOMAIN, issue_id)
     if entry.options.get(CONF_MQTT_PUBLISH):
         from .mqtt_bridge import async_clear, base_topic  # noqa: PLC0415
 

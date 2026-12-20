@@ -1731,6 +1731,10 @@
     "wrong_gateway": {
       "title": "Une autre Powerwall répond à l'adresse de {name}",
       "description": "La passerelle à l'adresse définie pour {name} est une autre Powerwall (son identifiant ne correspond pas), par exemple après que le routeur a donné l'adresse à un autre appareil. Rien n'est lu depuis elle ni envoyé vers elle. Indiquez la bonne adresse dans **Reconfigurer** (une adresse fixe ou une réservation DHCP pour la passerelle l'évite). Cet avis disparaît dès que la passerelle de {name} y répond à nouveau."
+    },
+    "battery_capacity_drop": {
+      "title": "Une batterie Powerwall a soudainement perdu de la capacité",
+      "description": "La capacité totale de **{name}** est passée de {before} kWh à {after} kWh ({percent}% de moins) en un jour ou deux. Une batterie perd normalement 1 à 3% par an : ce n'est donc pas un vieillissement ordinaire, mais peut-être une limite fixée par Tesla ou un défaut de la batterie.\n\nVérifiez la batterie dans l'application Tesla et contactez Tesla ou votre installateur si cela persiste. Cet avis disparaît de lui-même quand la capacité est revenue."
     }
   },
   "selector": {

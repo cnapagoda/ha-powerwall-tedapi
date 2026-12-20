@@ -1731,6 +1731,10 @@
     "wrong_gateway": {
       "title": "Otra Powerwall responde en la dirección de {name}",
       "description": "La puerta de enlace en la dirección configurada para {name} es otra Powerwall (su identificador no coincide), por ejemplo después de que el router diera la dirección a otro dispositivo. No se lee nada de ella ni se le envía nada. Pon la dirección correcta en **Reconfigurar** (una dirección fija o una reserva DHCP para la puerta de enlace lo evita). Este aviso desaparece cuando la puerta de enlace de {name} vuelve a responder allí."
+    },
+    "battery_capacity_drop": {
+      "title": "Una batería Powerwall ha perdido capacidad de repente",
+      "description": "La capacidad total de **{name}** ha bajado de {before} kWh a {after} kWh ({percent}% menos) en uno o dos días. Una batería pierde normalmente entre un 1 y un 3% al año, así que no es el envejecimiento habitual: puede ser un límite fijado por Tesla o un fallo de la batería.\n\nRevisa la batería en la app de Tesla y contacta con Tesla o con tu instalador si sigue así. Este aviso desaparece solo cuando la capacidad vuelve."
     }
   },
   "selector": {

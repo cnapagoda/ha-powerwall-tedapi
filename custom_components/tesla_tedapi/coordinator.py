@@ -40,6 +40,7 @@ from homeassistant.util import dt as dt_util
 from . import gateway, phases as phases_mod, tariff as tariff_mod, tesla_cloud
 from .alerts import (
     GRID_ALERTS,
+    HELD_ALERTS,
     HELD_FOR,
     SEVERITY_FAULT,
     AlertChange,
@@ -164,7 +165,7 @@ from .privacy import scrub
 from .readtimes import ReadTimes, is_timeout
 from .texts import texts as shared_texts
 from .vpp import vpp_status
-from .wear import CapacityTrend
+from .wear import CapacityDrops, CapacityTrend
 
 if TYPE_CHECKING:
     from .dispatch import DispatchSession
@@ -886,6 +887,8 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.grid_check = GridCheck()
         self.flows = EnergyFlows(self._scan_interval(entry).total_seconds())
         self.capacity_trend = CapacityTrend()
+        self.capacity_drops = CapacityDrops()
+        self._drop_issues: set[str] = set()
         # Fast polling: the last full read (as fetched) and when (monotonic).
         # Between full reads only power, battery level and grid status are
         # read and laid over it.
@@ -2636,6 +2639,12 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.grid_check.restore(stored.get("grid_check") or {})
         self.flows.restore(stored.get("flows") or {})
         self.capacity_trend.restore(stored.get("capacity_trend") or {})
+        self.capacity_drops.restore(stored.get("capacity_drops") or {})
+        # Repairs a reload left showing: known again, so they clear when the
+        # capacity is back. After a restart they are raised again instead.
+        self._drop_issues = {issue_id for (domain, issue_id), issue in ir.async_get(self.hass).issues.items()
+                             if domain == DOMAIN and issue.active
+                             and issue_id.startswith(f"battery_capacity_drop_{self.config_entry.entry_id}_")}
         self.cloud_counters.restore(stored.get("cloud_energy") or {})
         answered = stored.get("wifi_fallback_answered")
         self._fallback_answered = answered if isinstance(answered, str) else None
@@ -2671,6 +2680,7 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 "grid_check": self.grid_check.as_dict(),
                 "flows": self.flows.as_dict(),
                 "capacity_trend": self.capacity_trend.as_dict(),
+                "capacity_drops": self.capacity_drops.as_dict(),
                 "cloud_energy": self.cloud_counters.as_dict(),
                 "pack_names": dict(self._pack_names),
                 "wifi_fallback_answered": self._fallback_answered,
@@ -3259,6 +3269,35 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 and isinstance(full, (int, float)) and not isinstance(full, bool)):
             self.capacity_trend.update(dt_util.now().date(), full / packs, packs)
         data["capacity_trend"] = self.capacity_trend.summary()
+        self._track_capacity_drops(data)
+
+    def _track_capacity_drops(self, data: dict[str, Any]) -> None:
+        """A repair for a pack whose full capacity fell suddenly, until it is
+        back. Full reads only, and not while the battery calibrates: its
+        capacity is being measured then. Left in place on unload, so Ignore
+        survives a reload; it goes with the config entry."""
+        packs = data.get("packs") or {}
+        calibrating = any(alert in self.alerts.since for alert in HELD_ALERTS)
+        if data.get("local_ok") and data.get("full_read", True) and packs and not calibrating:
+            self.capacity_drops.update(dt_util.now(), {sn: pack.get("full_kwh") for sn, pack in packs.items()})
+        dropped = self.capacity_drops.dropped()
+        prefix = f"battery_capacity_drop_{self.config_entry.entry_id}_"
+        for serial, drop in dropped.items():
+            if (issue_id := prefix + serial) in self._drop_issues:
+                continue
+            name = (packs.get(serial) or {}).get("name") or self._pack_names.get(serial) or DEFAULT_MODEL
+            _LOGGER.warning("%s: the full capacity of %s fell from %.2f to %.2f kWh", self._log_name, name,
+                            drop["from"], drop["to"])
+            self._drop_issues.add(issue_id)
+            ir.async_create_issue(
+                self.hass, DOMAIN, issue_id, is_fixable=False, severity=ir.IssueSeverity.WARNING,
+                translation_key="battery_capacity_drop",
+                translation_placeholders={"name": name, "before": f"{drop['from']:.1f}", "after": f"{drop['to']:.1f}",
+                                          "percent": str(round((1 - drop["to"] / drop["from"]) * 100))})
+        for issue_id in [known for known in self._drop_issues if known.removeprefix(prefix) not in dropped]:
+            _LOGGER.info("%s: a battery's full capacity is back", self._log_name)
+            self._drop_issues.discard(issue_id)
+            ir.async_delete_issue(self.hass, DOMAIN, issue_id)
 
     @callback
     def _sync_device(self) -> None:

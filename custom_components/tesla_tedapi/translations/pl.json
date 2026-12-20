@@ -1731,6 +1731,10 @@
     "wrong_gateway": {
       "title": "Pod adresem {name} odpowiada inny Powerwall",
       "description": "Brama pod adresem ustawionym dla {name} to inny Powerwall (jego identyfikator się nie zgadza), na przykład po tym, jak router przydzielił adres innemu urządzeniu. Nic nie jest z niej odczytywane ani do niej wysyłane. Ustaw właściwy adres w **Ponowna konfiguracja** (stały adres lub rezerwacja DHCP dla bramy temu zapobiega). To powiadomienie zniknie, gdy własna brama {name} znów tam odpowie."
+    },
+    "battery_capacity_drop": {
+      "title": "Bateria Powerwall nagle straciła pojemność",
+      "description": "Pełna pojemność **{name}** spadła z {before} kWh do {after} kWh (o {percent}% mniej) w ciągu jednego lub dwóch dni. Bateria traci zwykle od 1 do 3% rocznie, więc to nie jest zwykłe starzenie: może to być limit ustawiony przez Teslę albo usterka baterii.\n\nSprawdź baterię w aplikacji Tesla i skontaktuj się z Teslą lub instalatorem, jeśli tak zostanie. To powiadomienie zniknie samo, gdy pojemność wróci."
     }
   },
   "selector": {
