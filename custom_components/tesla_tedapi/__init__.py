@@ -91,7 +91,9 @@ CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 # backup), by the key in their unique id ("<DIN>_<key>"). Once the entry no
 # longer makes them, they're removed from the entity registry rather than
 # left unavailable (2.9.0); their history stays in the recorder.
-CLOUD_ONLY_KEYS = frozenset({"storm_watch", "storm_watch_active", "grid_services_active", "off_grid_reserve"})
+CLOUD_ONLY_KEYS = frozenset({"storm_watch", "storm_watch_active", "grid_services_active", "off_grid_reserve",
+                             "backup_capable", "permission_to_operate", "vpp_backup_reserve", "vpp_event_active",
+                             "vpp_event"})
 CLOUD_ONLY_PREFIXES = ("wall_connector_",)
 TARIFF_KEYS = frozenset({"tesla_tariff", "tariff_buy_price", "tariff_sell_price", "buy_tariff", "sell_tariff"})
 CONTROL_KEYS = frozenset({"backup_reserve", "grid_charging", "operation_mode", "grid_export"})

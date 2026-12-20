@@ -66,7 +66,7 @@ A signed connection needs a Tesla sign-in once, to register its key. After that 
 
 What stops working:
 
-- Storm Watch, grid services, the off-grid reserve, Wall Connectors and the Tesla tariff. Their entities are removed; their history is kept.
+- Storm Watch, grid services, VPP events, the off-grid reserve, Wall Connectors and the Tesla tariff, and what only Tesla reports about the site (**Backup capable**, **Permission to operate**). Their entities are removed; their history is kept.
 - Changing settings while Home Assistant can't reach the gateway.
 - Registering a new key needs a Tesla sign-in again; you can remove it again afterwards ([below](#when-the-powerwall-stops-accepting-home-assistant)).
 

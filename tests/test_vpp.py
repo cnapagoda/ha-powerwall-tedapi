@@ -8,7 +8,9 @@ from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
 
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
 
+from custom_components.tesla_tedapi.const import DOMAIN
 from custom_components.tesla_tedapi.diagnostics import REDACTED, async_get_config_entry_diagnostics
 from custom_components.tesla_tedapi.vpp import vpp_status, vpp_time
 
@@ -228,6 +230,27 @@ async def test_vpp_entities_through_an_event(hass: HomeAssistant, fake_powerwall
     await step(31)
     assert hass.states.get(active).state == "off"
     assert hass.states.get(active).attributes["participation_state"] == "participating"
+
+
+async def test_vpp_entities_go_with_the_cloud_backup(hass: HomeAssistant, fake_powerwall) -> None:
+    """2.13.0: without a cloud backup the VPP entities, and the site's
+    cloud-reported states, are removed like Storm Watch, not left unavailable."""
+    FakePowerwall.programs = _enrolled()
+    entry = await _setup(hass, {**V1R, **ACCOUNT})
+    # Reported by Tesla on an earlier load.
+    seen = (("binary_sensor", "backup_capable"), ("binary_sensor", "permission_to_operate"),
+            ("sensor", "vpp_backup_reserve"))
+    for platform, key in seen:
+        er.async_get(hass).async_get_or_create(platform, DOMAIN, f"{DIN}_{key}", config_entry=entry)
+    cloud = (*seen, ("binary_sensor", "vpp_event_active"), ("sensor", "vpp_event"))
+    assert all(_eid(hass, platform, key) for platform, key in cloud)
+
+    hass.config_entries.async_update_entry(entry, options={"cloud_backends": "none"})
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert not entry.runtime_data.coordinator.cloud_enabled
+    assert not any(_eid(hass, platform, key) for platform, key in cloud)
+    assert _eid(hass, "sensor", "battery_level")  # the local entities stay
 
 
 async def test_no_vpp_program_no_entities(hass: HomeAssistant, fake_powerwall, fleet) -> None:
