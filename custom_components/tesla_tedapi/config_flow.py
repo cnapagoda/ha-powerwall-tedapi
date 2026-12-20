@@ -82,6 +82,7 @@ from .const import (
     CONF_FLEET_TOKEN,
     CONF_FULL_PASSWORD_LOGIN,
     CONF_GW_PWD,
+    CONF_HIDE_FOLLOWER_ISSUE,
     CONF_HOST,
     CONF_MACS,
     CONF_MQTT_BASE_TOPIC,
@@ -89,6 +90,7 @@ from .const import (
     CONF_MQTT_COMMANDS,
     CONF_MQTT_PUBLISH,
     CONF_MQTT_SECRET,
+    CONF_OFF_GRID_CLOUD,
     CONF_OWNERS_AUTHPATH,
     CONF_OWNERS_EMAIL,
     CONF_POWER_INTERVAL,
@@ -548,7 +550,7 @@ class TeslaLoginMixin:
                     self._login = tesla_cloud.start_login()
             else:
                 if not self._sites:
-                    return self.async_abort(reason="no_sites")  # type: ignore[attr-defined]
+                    return self.async_abort(reason="no_sites")  # type: ignore[attr-defined,no-any-return]
                 await self.hass.async_add_executor_job(
                     tesla_cloud.save_token, self._token, self._folder, self._email)
                 matching = [s for s in self._sites if self._din and s.din == self._din]
@@ -562,7 +564,7 @@ class TeslaLoginMixin:
 
     def _login_form(self, errors: dict[str, str]) -> ConfigFlowResult:
         assert self._login
-        return self.async_show_form(  # type: ignore[attr-defined]
+        return self.async_show_form(  # type: ignore[attr-defined,no-any-return]
             step_id="login",
             data_schema=vol.Schema({vol.Required(CONF_CALLBACK): str}),
             description_placeholders={"url": self._login.url},
@@ -574,14 +576,14 @@ class TeslaLoginMixin:
             site = next(s for s in self._sites if str(s.site_id) == user_input[CONF_SITE])
             return await self._async_site_chosen(site)
         options = [SelectOptionDict(value=str(s.site_id), label=f"{s.name} ({s.din})") for s in self._sites]
-        return self.async_show_form(  # type: ignore[attr-defined]
+        return self.async_show_form(  # type: ignore[attr-defined,no-any-return]
             step_id="site",
             data_schema=vol.Schema({vol.Required(CONF_SITE): SelectSelector(SelectSelectorConfig(options=options))}),
         )
 
     async def _async_site_chosen(self, site: tesla_cloud.EnergySite) -> ConfigFlowResult:
         if self._din and site.din and site.din != self._din:
-            return self.async_abort(reason="wrong_powerwall")  # type: ignore[attr-defined]
+            return self.async_abort(reason="wrong_powerwall")  # type: ignore[attr-defined,no-any-return]
         # Kept for entries made before 2.2; new entries pass the site id directly.
         await self.hass.async_add_executor_job(tesla_cloud.save_site, self._folder, site.site_id)
         return await self._async_logged_in(site)
@@ -627,7 +629,7 @@ class TedapiConfigFlow(TeslaLoginMixin, config_entry_oauth2_flow.AbstractOAuth2F
         self._fleet_cancel = False
         self._made_key: str | None = None
         self._key_state: int | None = None
-        self._verify_task: asyncio.Task | None = None
+        self._verify_task: asyncio.Task[Any] | None = None
         self._din: str | None = None
         self._found: list[dict[str, str]] = []
         self._data: dict[str, Any] = {}
@@ -1454,7 +1456,7 @@ class TedapiConfigFlow(TeslaLoginMixin, config_entry_oauth2_flow.AbstractOAuth2F
                     )
             current.update(user_input)
 
-        schema = vol.Schema({
+        fields: dict[Any, Any] = {
             vol.Required(CONF_HOST, default=current.get(CONF_HOST, DEFAULT_HOST_WIFI)): str,
             vol.Required(CONF_GW_PWD, default=current.get(CONF_GW_PWD, "") or ""): PASSWORD,
             # Suggested, not defaults: clearing either field must stick.
@@ -1467,8 +1469,8 @@ class TedapiConfigFlow(TeslaLoginMixin, config_entry_oauth2_flow.AbstractOAuth2F
             vol.Optional(CONF_NO_CUSTOMER_LOGIN, default=bool(current.get(
                 CONF_NO_CUSTOMER_LOGIN, not current.get(CONF_CUSTOMER_LOGIN, True)))): bool,
             **({vol.Optional(CONF_CLOUD_ONLY, default=False): bool} if can_cloud else {}),
-        })
-        return self.async_show_form(step_id="reconfigure", data_schema=schema, errors=errors)
+        }
+        return self.async_show_form(step_id="reconfigure", data_schema=vol.Schema(fields), errors=errors)
 
 
 class TedapiOptionsFlow(TeslaLoginMixin, OptionsFlow):
@@ -1535,6 +1537,7 @@ class TedapiOptionsFlow(TeslaLoginMixin, OptionsFlow):
     async def async_step_settings(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """The settings, in sections (general, alerts, dispatch, advanced).
         Saved flat in the options, as before."""
+        errors: dict[str, str] = {}
         if user_input is not None:
             flat = {key: value for name in SETTINGS_SECTIONS
                     for key, value in (user_input.get(name) or {}).items()}
@@ -1544,7 +1547,16 @@ class TedapiOptionsFlow(TeslaLoginMixin, OptionsFlow):
                 # schema with a plain function in it.
                 value = int(flat[CONF_POWER_INTERVAL] or 0)
                 flat[CONF_POWER_INTERVAL] = 0 if value <= 0 else max(MIN_POWER_INTERVAL, value)
-            return self.async_create_entry(data={**self.config_entry.options, **flat})
+            runtime = getattr(self.config_entry, "runtime_data", None)
+            off_grid = getattr(runtime, "off_grid", None)
+            if (self.config_entry.data.get(CONF_CONNECTION_MODE) == MODE_CLOUD
+                    and off_grid is not None and off_grid.state is not None
+                    and not (flat.get(CONF_CLOUD_RELAY) and flat.get(CONF_OFF_GRID_CLOUD))):
+                # Cloud only, off-grid on a run started here: without these
+                # two options nothing here could reconnect the house.
+                errors = {"base": "off_grid_cloud_run_on"}
+            else:
+                return self.async_create_entry(data={**self.config_entry.options, **flat})
         opts = self.config_entry.options
         scan = opts.get(CONF_SCAN_INTERVAL, self.config_entry.data.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL))
 
@@ -1558,18 +1570,22 @@ class TedapiOptionsFlow(TeslaLoginMixin, OptionsFlow):
         # The cloud relay: a cloud-only entry that has a registered key.
         relay = (cloud and self.config_entry.data.get(CONF_CONNECTION_MODE) == MODE_CLOUD
                  and bool(self.config_entry.data.get(CONF_RSA_KEY_PATH)))
-        # Battery commands through Tesla's cloud: a signed entry with a cloud backup.
-        dispatch_cloud = (cloud and self.config_entry.data.get(CONF_CONNECTION_MODE) == MODE_V1R
+        # Battery commands through Tesla's cloud: a signed entry with a cloud
+        # backup, or a cloud-only entry with a registered key (the relay).
+        dispatch_cloud = (cloud and self.config_entry.data.get(CONF_CONNECTION_MODE) in (MODE_V1R, MODE_CLOUD)
                           and bool(self.config_entry.data.get(CONF_RSA_KEY_PATH)))
         advanced: dict[Any, Any] = {
             **({vol.Required(CONF_TESLA_TARIFF, default=opts.get(CONF_TESLA_TARIFF, False)): bool,
                 vol.Required(CONF_CLOUD_READINGS, default=opts.get(CONF_CLOUD_READINGS, False)): bool}
                if cloud else {}),
-            **({vol.Required(CONF_CLOUD_RELAY, default=opts.get(CONF_CLOUD_RELAY, False)): bool} if relay else {}),
+            **({vol.Required(CONF_CLOUD_RELAY, default=opts.get(CONF_CLOUD_RELAY, False)): bool,
+                vol.Required(CONF_OFF_GRID_CLOUD, default=opts.get(CONF_OFF_GRID_CLOUD, False)): bool}
+               if relay else {}),
             vol.Required(CONF_DIAGNOSTICS_GATEWAY, default=opts.get(CONF_DIAGNOSTICS_GATEWAY, False)): bool,
         }
         return self.async_show_form(
             step_id="settings",
+            errors=errors,
             data_schema=vol.Schema({
                 vol.Required("general"): section(vol.Schema({
                     vol.Required(CONF_SCAN_INTERVAL, default=scan): vol.All(
@@ -1584,6 +1600,7 @@ class TedapiOptionsFlow(TeslaLoginMixin, OptionsFlow):
                     vol.Required(CONF_PROBLEM_MINUTES, default=opts.get(
                         CONF_PROBLEM_MINUTES, DEFAULT_PROBLEM_MINUTES)): vol.All(
                             box(1, 240, 1, "min"), vol.Coerce(int)),
+                    vol.Required(CONF_HIDE_FOLLOWER_ISSUE, default=opts.get(CONF_HIDE_FOLLOWER_ISSUE, False)): bool,
                 }), {"collapsed": False}),
                 vol.Required("dispatch"): section(vol.Schema({
                     vol.Required(CONF_DISPATCH_FLOOR_RESERVE, default=opts.get(
@@ -1641,7 +1658,7 @@ class TedapiOptionsFlow(TeslaLoginMixin, OptionsFlow):
                 if secret:
                     options[CONF_MQTT_SECRET] = secret
                 return self.async_create_entry(data=options)
-        base = opts.get(CONF_MQTT_BASE_TOPIC)
+        base = opts.get(CONF_MQTT_BASE_TOPIC) or ""
         if not base:
             base, n = DEFAULT_MQTT_BASE_TOPIC, 1
             while base in others:

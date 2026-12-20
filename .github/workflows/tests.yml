@@ -17,4 +17,5 @@ jobs:
           python-version: "3.13"
       - run: pip install -r requirements_test.txt
       - run: ruff check .
+      - run: mypy
       - run: pytest -q --cov=custom_components.tesla_tedapi --cov-report=term-missing:skip-covered

@@ -20,12 +20,14 @@ The integration adds these actions (formerly called *services*). Try them in **D
 | [`delay_battery_calibration`](#tesla_tedapidelay_battery_calibration) | Signed | Postpone the next battery calibration. |
 | [`remove_registered_key`](#tesla_tedapiremove_registered_key) | Signed | Remove a key registered with the gateway. |
 
+A cloud-only entry that reads the gateway through Tesla's cloud can send the battery dispatch and max backup actions with **Battery commands through Tesla's cloud** on, and `go_off_grid` / `reconnect_grid` with **Go off-grid through Tesla's cloud** on ([Configuration](configuration.md#options-configure)).
+
 > [!WARNING]
 > Battery dispatch and going off-grid change how your house is powered and may affect your warranty. Read [Safety](safety.md) first.
 
 ## Battery dispatch: start here
 
-Charging or discharging on command is done with actions, not with a switch or a setting. Powerwall 3 firmware 27.2.0 refuses battery dispatch and resume from a registered key (*operation not granted*); settings, max backup and going off-grid still work, and a repair says so while it lasts. With **Battery commands through Tesla's cloud when the firmware refuses them** on (Configure → Battery dispatch) and **Remote Service Access** on in the Tesla app (Settings → Manage Access), every battery command still runs: the refused command goes through Tesla's cloud with the same key, in 5-minute chunks renewed every 2½ minutes, and **Dispatch active** shows `via_cloud: true` (see [Troubleshooting](troubleshooting.md)):
+Charging or discharging on command is done with actions, not with a switch or a setting. Powerwall 3 firmware 27.2.0 refuses battery dispatch and resume from a registered key (*operation not granted*); settings, max backup and going off-grid still work, and a repair says so while it lasts. With **Battery commands through Tesla's cloud when the firmware refuses them** on (Configure → Settings → Battery dispatch), every battery command still runs (the integration opens **Remote Service Access** for it when it's off in the Tesla app): the refused command goes through Tesla's cloud with the same key, in 5-minute chunks renewed every 2½ minutes, and **Dispatch active** shows `via_cloud: true` (see [Troubleshooting](troubleshooting.md)):
 
 ```yaml
 action: tesla_tedapi.dispatch_battery_power
@@ -74,7 +76,7 @@ data:
   max_soc: 90
 ```
 
-**Response** (optional): the dispatch as **Dispatch active** shows it (`active`, `power_watts`, `started`, `ends`, `min_soc`, `max_soc`, `target_soc`, `freeze`, `max_power_watts`), plus the gateway's `response`.
+**Response** (optional): the dispatch as **Dispatch active** shows it (`active`, `power_watts`, `started`, `ends`, `min_soc`, `max_soc`, `target_soc`, `freeze`, `max_power_watts`, `fallback`, `via_cloud`), plus the gateway's `response`.
 
 ---
 
@@ -124,6 +126,7 @@ Charge or discharge at a set power until **Battery level** reaches `target_soc`,
 | `target_soc` | Yes | 1–100 %. |
 | `power_watts` | Yes | 100–30,000 W, **without a sign**: the action decides the direction. The same limits apply as for `dispatch_battery_power`. |
 | `max_minutes` | Yes | 1–1440. |
+| `follow_load` | No | `discharge_to` only. Discharge only what the home uses beyond solar, up to `power_watts`, so the battery doesn't export; it holds while solar covers the home. Default `false` (a fixed power). |
 | `config_entry_id` | No | Only with several Powerwalls. |
 
 ```yaml
@@ -144,6 +147,16 @@ data:
   max_minutes: 60
 ```
 
+```yaml
+# Run the home from the battery down to 40 %, up to 5 kW, without exporting
+action: tesla_tedapi.discharge_to
+data:
+  target_soc: 40
+  power_watts: 5000
+  max_minutes: 180
+  follow_load: true
+```
+
 `charge_to` charges from solar and, if **Grid charging** is on (or the option **Turn on grid charging for a charge**), from the grid. `discharge_to` overrides the export setting, so the battery may export.
 
 **When the firmware refuses battery commands** (Powerwall 3 firmware 27.2.0, *operation not granted*): with the option **Backup reserve when the firmware refuses dispatch** on, `charge_to` still works, through the backup reserve. The reserve is set to `target_soc` and put back to its earlier value when the target is reached, `max_minutes` pass, `resume_battery_operation` is called or Home Assistant restarts; the Powerwall charges at its own rate, not at `power_watts`, from the grid only if **Grid charging** is on (or the option turns it on). **Dispatch active** shows `fallback: reserve`. If someone changes the reserve meanwhile (the Tesla app, say), the dispatch ends with reason `settings_changed` and the reserve stays as they set it. `discharge_to` has no equivalent and stays refused: to export at a set time, use the [Tesla tariff](tesla-tariff.md) and Time-Based Control. With **Battery commands through Tesla's cloud when the firmware refuses them** on, the cloud path is tried first: `charge_to`, `discharge_to` and `dispatch_battery_power` all run, at `power_watts`, and the reserve only steps in when Tesla's cloud can't carry the command either.
@@ -157,6 +170,8 @@ End a dispatch now and hand the battery back to the Powerwall's normal mode. It 
 ```yaml
 action: tesla_tedapi.resume_battery_operation
 ```
+
+**Response** (optional): the gateway's `response`.
 
 ---
 
@@ -204,7 +219,7 @@ The same command as *Go off-grid* in the Tesla app: the Powerwall opens its grid
 | `confirm` | Yes | Must be `true`. |
 | `duration_minutes` | No | 1–1440 (24 hours). Reconnect after this long. |
 | `min_soc` | No | Reconnect when **Battery level** falls to this. Default: the backup reserve. |
-| `curtailment` | No | `true`: a last-resort way to limit solar on the Powerwall's own inputs, which off-grid only produce what the house and battery take. Such a run reconnects at 40 % (or the backup reserve, if higher) unless `min_soc` is given, at midnight, and once the daily limit is used up. Try Grid export *never* first; see [Safety](safety.md#going-off-grid). |
+| `curtailment` | No | `true`: a last-resort way to limit solar on the Powerwall's own inputs, which off-grid only produce what the house and battery take. Such a run reconnects at 40 % (or the backup reserve, if higher) unless `min_soc` is given, at midnight, and once the daily limit is used up. Try Grid export *never* first; see [Safety](safety.md#going-off-grid). Signed connection only. |
 | `daily_limit_minutes` | No | With `curtailment`: off-grid time for curtailment allowed per day, 1–1440. Default 360 (6 hours). |
 | `config_entry_id` | No | Only with several Powerwalls. |
 
@@ -288,7 +303,7 @@ A one-off copy of the battery charged and discharged history of two energy senso
 | `net` | `false` | Copy into **Battery energy charged (net)** and **Battery energy discharged (net)** instead, for example after switching the Energy dashboard to them. |
 | `config_entry_id` | | Only with several Powerwalls. |
 
-The response's `summary` lists, per sensor, the `source`, the number of `hours`, the `kwh`, the period (`from`, `to`) and where it joins (`join`).
+The response has, per sensor (`battery_energy_charged`, `battery_energy_discharged`), the `source`, the number of `hours`, the `kwh`, the period (`from`, `to`) and where it joins (`join`).
 
 ```yaml
 # Check first (dry_run is the default); run again with dry_run: false to import

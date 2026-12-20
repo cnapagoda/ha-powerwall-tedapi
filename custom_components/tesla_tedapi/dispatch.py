@@ -43,6 +43,7 @@ from .const import (
     DISPATCH_CLOUD_RENEW_SECONDS,
     DISPATCH_DEFAULT_WATTS,
     DISPATCH_FALLBACK_SETTLE_SECONDS,
+    DISPATCH_FALLBACK_STALE_SECONDS,
     DISPATCH_FRESH_READ_SECONDS,
     DISPATCH_GRID_RETRY_SECONDS,
     DISPATCH_MAX_FAILURES,
@@ -100,9 +101,13 @@ class DispatchState:
     freeze: str | None = None
     cap: float = 0.0
     # "reserve": the firmware refused the command, so this session runs
-    # through the backup reserve (option); fallback_at is when it was written.
+    # through the backup reserve (option); fallback_at is when it was written,
+    # fallback_cloud whether through Tesla's cloud, and fallback_stale the
+    # reserve values from before it (a late reading still shows one).
     fallback: str | None = None
     fallback_at: float = 0.0
+    fallback_cloud: bool = False
+    fallback_stale: frozenset[int] = frozenset()
 
 
 class DispatchSession:
@@ -179,9 +184,14 @@ class DispatchSession:
 
     def _limit_hit(self, state: DispatchState) -> str | None:
         """The limit a charge or discharge has reached. A freeze doesn't end
-        at its limit: it holds there (_freeze_power)."""
+        at its limit: it holds there (_freeze_power), unless it's
+        discharge_to following the home's use, which ends at its target."""
         soc = self._soc()
-        if soc is None or state.freeze is not None:
+        if soc is None:
+            return None
+        if state.freeze is not None:
+            if state.target and state.min_soc is not None and soc <= state.min_soc:
+                return "min_soc"
             return None
         if state.power_watts > 0 and state.min_soc is not None and soc <= state.min_soc:
             return "min_soc"
@@ -192,7 +202,7 @@ class DispatchSession:
     def _chunk_seconds(self) -> int:
         """How long one command covers: longer through Tesla's cloud, where
         each renewal is a cloud request."""
-        return DISPATCH_CLOUD_CHUNK_SECONDS if self.coordinator.dispatch_via_cloud else DISPATCH_CHUNK_SECONDS
+        return DISPATCH_CLOUD_CHUNK_SECONDS if self.coordinator.commands_via_cloud else DISPATCH_CHUNK_SECONDS
 
     def _chunk(self, state: DispatchState) -> int:
         left = (state.ends - dt_util.utcnow()).total_seconds()
@@ -205,7 +215,7 @@ class DispatchSession:
         """Locally a command is renewed at every tick. Through Tesla's cloud
         only every DISPATCH_CLOUD_RENEW_SECONDS, or half the command's length
         if that's shorter, so a failed renewal still has ticks to retry."""
-        if not self.coordinator.dispatch_via_cloud or self._sent_at is None:
+        if not self.coordinator.commands_via_cloud or self._sent_at is None:
             return True
         return time.monotonic() - self._sent_at >= min(DISPATCH_CLOUD_RENEW_SECONDS, self._sent_chunk / 2)
 
@@ -228,7 +238,7 @@ class DispatchSession:
             "fallback": s.fallback,
             # The commands go through Tesla's cloud while the firmware refuses
             # them locally (option).
-            "via_cloud": self.coordinator.dispatch_via_cloud,
+            "via_cloud": self.coordinator.commands_via_cloud,
         }
 
     # ---- control ----
@@ -337,7 +347,7 @@ class DispatchSession:
                             "commands from this key, so %s sets the reserve to %d%% (was %s%%) until %s and "
                             "puts it back when it ends", "the charge-only freeze" if freeze else "charge_to",
                             self._fallback_target(state), before, state.ends)
-        elif repeat and (freeze is not None or previous.power_watts == power_watts):
+        elif repeat and previous is not None and (freeze is not None or previous.power_watts == power_watts):
             _LOGGER.debug("Battery dispatch extended: %s until %s", freeze or f"{power_watts} W", state.ends)
         elif repeat:
             _LOGGER.info("Battery dispatch changed: %s W until %s", power_watts, state.ends)
@@ -360,7 +370,7 @@ class DispatchSession:
         """Hand the battery back to the Powerwall (also when no session is known,
         e.g. one started before a restart)."""
         had_session = self.state is not None
-        fallback = had_session and self.state.fallback is not None
+        fallback = self.state is not None and self.state.fallback is not None
         self._end(reason)
         if fallback:
             # Nothing was sent to resume from: the reserve goes back (_end).
@@ -401,9 +411,12 @@ class DispatchSession:
         await self._async_release_grid_charging()
 
     async def async_move_to(self, target_soc: float, power_watts: float, minutes: int,
-                            charge: bool) -> dict[str, Any]:
+                            charge: bool, follow_load: bool = False) -> dict[str, Any]:
         """Charge (or discharge) at power_watts until the battery reaches
-        target_soc, or for at most `minutes`."""
+        target_soc, or for at most `minutes`. A discharge with follow_load
+        covers what the home uses beyond solar instead, up to power_watts
+        (the discharge-only freeze, ending at the target), so the battery
+        doesn't export."""
         soc = self._soc()
         if soc is not None and (soc >= target_soc if charge else soc <= target_soc):
             raise ServiceValidationError(
@@ -411,6 +424,9 @@ class DispatchSession:
                 translation_domain=DOMAIN, translation_key="target_reached",
                 translation_placeholders={"soc": str(soc), "target": str(target_soc)},
             )
+        if follow_load and not charge:
+            return await self.async_start(0, minutes * 60, target_soc, None, target=True,
+                                          freeze="discharge_only", max_power=abs(power_watts))
         power = -abs(power_watts) if charge else abs(power_watts)
         return await self.async_start(power, minutes * 60,
                                       None if charge else target_soc,
@@ -485,6 +501,8 @@ class DispatchSession:
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="dispatch_fallback_no_reserve")
         state.fallback = "reserve"
         state.fallback_at = time.monotonic()
+        reading = int(reserve) if isinstance(reserve, (int, float)) and not isinstance(reserve, bool) else before
+        state.fallback_stale = frozenset({before, reading})
         if state.freeze is not None:
             state.power_watts = 0.0  # nothing is sent; the Powerwall holds the level itself
         if reserve == target:
@@ -497,6 +515,7 @@ class DispatchSession:
         self._fallback_starting = True
         try:
             await coordinator.async_set_reserve(target, by_dispatch=True)
+            state.fallback_cloud = "reserve" in coordinator.cloud_writes
         except HomeAssistantError as err:
             if previous is None or not previous.fallback:
                 coordinator.set_reserve_by_dispatch(None)  # nothing of ours was written
@@ -509,11 +528,18 @@ class DispatchSession:
     def _fallback_kept(self, state: DispatchState) -> bool:
         """Whether the reserve still holds the session's target. Someone else
         changing it (the Tesla app, a user) ends the session, and the value
-        isn't put back: the setting is theirs from now on."""
-        reserve = (self.coordinator.data or {}).get("reserve")
-        if (not isinstance(reserve, (int, float)) or isinstance(reserve, bool)
-                or time.monotonic() - state.fallback_at < DISPATCH_FALLBACK_SETTLE_SECONDS
-                or int(reserve) == self._fallback_target(state)):
+        isn't put back: the setting is theirs from now on. Through Tesla's
+        cloud a reading can be late: one that still shows a value from before
+        the write doesn't count for DISPATCH_FALLBACK_STALE_SECONDS."""
+        data = self.coordinator.data or {}
+        reserve = data.get("reserve")
+        if not isinstance(reserve, (int, float)) or isinstance(reserve, bool):
+            return True
+        elapsed = time.monotonic() - state.fallback_at
+        via_cloud = state.fallback_cloud or data.get("control_source") in ("cloud", "mixed")
+        if (elapsed < DISPATCH_FALLBACK_SETTLE_SECONDS or int(reserve) == self._fallback_target(state)
+                or (via_cloud and int(reserve) in state.fallback_stale
+                    and elapsed < DISPATCH_FALLBACK_STALE_SECONDS)):
             return True
         _LOGGER.warning("Battery dispatch ended: the backup reserve was changed to %s%% elsewhere, so it "
                         "isn't put back", reserve)
@@ -662,6 +688,8 @@ class DispatchSession:
         if state is not None and state.fallback:
             if self._fallback_kept(state) and self._limit_hit(state):
                 self.hass.async_create_task(self._async_stop_at_limit(state))
+        elif state is not None and state.freeze is not None and state.target and self._limit_hit(state):
+            self.hass.async_create_task(self._async_stop_at_limit(state))
         elif state is not None and state.freeze is not None:
             # Follow the reading at once if it moves the power enough, unless
             # a command is on its way (the next reading or renewal catches up).

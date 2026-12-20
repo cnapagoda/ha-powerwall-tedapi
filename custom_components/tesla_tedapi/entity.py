@@ -160,3 +160,19 @@ def add_when_reported(
 
     add_new()
     entry.async_on_unload(coordinator.async_add_listener(add_new))
+
+
+def add_vpp_once(entry: ConfigEntry, coordinator: TedapiCoordinator, add: Callable[[], None]) -> None:
+    """Call add once Tesla's VPP programs answer lists a program for the site
+    (#62); sites without one never get the VPP entities."""
+    added = False
+
+    @callback
+    def add_new() -> None:
+        nonlocal added
+        if not added and (coordinator.data or {}).get("vpp"):
+            added = True
+            add()
+
+    add_new()
+    entry.async_on_unload(coordinator.async_add_listener(add_new))

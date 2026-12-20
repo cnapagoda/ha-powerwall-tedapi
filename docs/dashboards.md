@@ -86,7 +86,7 @@ entities:
 
 ## Action buttons
 
-With a signed connection the integration has [buttons](entities.md#buttons) for its commands. Three of them end something: **Stop battery dispatch**, **Cancel max backup** and **Reconnect to the grid**. The simplest card lists them, each with a *Press* button:
+With a signed connection (or a cloud-only entry with its cloud command options on) the integration has [buttons](entities.md#buttons) for its commands. Three of them end something: **Stop battery dispatch**, **Cancel max backup** and **Reconnect to the grid**. The simplest card lists them, each with a *Press* button:
 
 ```yaml
 type: entities
@@ -150,10 +150,12 @@ card:
   type: markdown
   content: >-
     {% set e = 'binary_sensor.powerwall_tedapi_dispatch_active' %}
-    **Dispatch running:** {{ state_attr(e, 'power_watts') | int }} W
+    {% if is_state(e, 'on') %}
+    **Dispatch running:** {{ state_attr(e, 'power_watts') | int(0) }} W
     {%- if state_attr(e, 'freeze') %} ({{ state_attr(e, 'freeze') | replace('_', ' ') }}){% endif %}
-    until {{ as_timestamp(state_attr(e, 'ends')) | timestamp_custom('%H:%M') }}
+    until {{ as_timestamp(state_attr(e, 'ends'), 0) | timestamp_custom('%H:%M') }}
     {%- if state_attr(e, 'target_soc') %}, target {{ state_attr(e, 'target_soc') }} %{% endif %}.
+    {% endif %}
 ```
 
 ## Charge and export buttons
@@ -363,7 +365,7 @@ card:
     {% set icon = {'fault': '🔴', 'warning': '🟠', 'notice': '🔵', 'status': '⚪'} %}
     {% for a in state_attr('sensor.powerwall_tedapi_alerts', 'details') or []
        if a.severity != 'status' %}
-    {{ icon[a.severity] }} **{{ a.description }}** · since {{ as_timestamp(a.since) | timestamp_custom('%d %b %H:%M') }}
+    {{ icon[a.severity] }} **{{ a.description }}**{% if a.since %} · since {{ as_timestamp(a.since, 0) | timestamp_custom('%d %b %H:%M') }}{% endif %}
     {% endfor %}
 ```
 

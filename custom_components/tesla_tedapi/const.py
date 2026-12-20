@@ -22,6 +22,9 @@ CONF_SITE_ID = "site_id"
 CONF_RESTORE_EXPORT = "restore_export"
 CONF_STATUS_EVENTS = "status_alert_events"
 CONF_PROBLEM_MINUTES = "problem_minutes"
+# Stop the repair that a follower Powerwall 3 is missing from the readings.
+# Off by default: the repair is raised as before.
+CONF_HIDE_FOLLOWER_ISSUE = "hide_follower_issue"
 CONF_TESLA_TARIFF = "tesla_tariff"
 # Diagnostics include the gateway's own configuration (redacted). Off by default.
 CONF_DIAGNOSTICS_GATEWAY = "diagnostics_gateway_config"
@@ -59,14 +62,31 @@ CONF_DISPATCH_FALLBACK = "dispatch_reserve_fallback"
 # How long after writing the reserve a different reading means someone else
 # changed it (the gateway may not show the write at once).
 DISPATCH_FALLBACK_SETTLE_SECONDS = 60
+# Through Tesla's cloud (the write or the reading) a new reserve can show up
+# much later: until then a reading of the value from before the write is
+# taken as late, not as someone else's change.
+DISPATCH_FALLBACK_STALE_SECONDS = 1200
 # Firmware that refuses battery commands from the key (#52): with this on, a
 # refused dispatch or resume is sent again through Tesla's cloud (the
 # device_command relay of aiopytedapi, with the same key), which the gateway
 # takes while Remote Service Access is on in the Tesla app (2.11.0; off by
-# default: every command is then a cloud request, billed on a Tesla Fleet app).
+# default: every command is then a cloud request, which may be billed on a
+# Tesla Fleet app: Tesla doesn't document or price device_command).
 CONF_DISPATCH_CLOUD = "dispatch_cloud_relay"
+# A cloud-only entry that reads the gateway through Tesla's cloud (the cloud
+# relay) can go off-grid and reconnect through it too (2.12.0; off by default:
+# the reconnect at the end of a run then depends on Tesla's cloud).
+CONF_OFF_GRID_CLOUD = "off_grid_cloud_relay"
 # How often the gateway's Remote Service Access state is read (s).
 REMOTE_SERVICE_SECONDS = 300
+# Before a battery command goes through Tesla's cloud the state is read again,
+# unless the last read is at most this old (s).
+REMOTE_SERVICE_FRESH_SECONDS = 60
+# Remote Service Access is opened for this long when it's off and a battery
+# command has to go through Tesla's cloud (s), and opened again when the
+# integration's own window has less than REMOTE_SERVICE_REOPEN_SECONDS left.
+REMOTE_SERVICE_OPEN_SECONDS = 1800
+REMOTE_SERVICE_REOPEN_SECONDS = 300
 DISPATCH_STALE_MINUTES_MIN = 1
 DISPATCH_STALE_MINUTES_MAX = 5
 # Which cloud backup to use and in what order (one of CLOUD_CHOICES).
@@ -93,6 +113,7 @@ def valid_base_topic(topic: str) -> bool:
 # end a running battery dispatch). Any other change reloads it.
 LIVE_OPTIONS = frozenset({
     CONF_SCAN_INTERVAL, CONF_RESTORE_EXPORT, CONF_STATUS_EVENTS, CONF_PROBLEM_MINUTES,
+    CONF_HIDE_FOLLOWER_ISSUE,
     CONF_DISPATCH_FLOOR_RESERVE, CONF_DISPATCH_MAX_WATTS, CONF_DIAGNOSTICS_GATEWAY, CONF_CLOUD_READINGS,
     CONF_DISPATCH_STALE_MINUTES, CONF_DISPATCH_GRID_CHARGING, CONF_DISPATCH_FALLBACK, CONF_DISPATCH_CLOUD,
 })
@@ -178,7 +199,7 @@ PATH_NONE = "none"
 PATH_RELAY = "relay"
 CONNECTION_PATHS = [PATH_SIGNED, PATH_WIFI_FALLBACK, PATH_WIFI_PASSWORD, PATH_RELAY, PATH_CLOUD, PATH_NONE]
 # The gateway is read through the relay at most this often: each poll is
-# several requests through Tesla, billed on a Tesla Fleet app.
+# several requests through Tesla, which may be billed on a Tesla Fleet app.
 CLOUD_RELAY_SECONDS = 300
 
 # Defaults
@@ -249,7 +270,9 @@ OWNER_RENEW_RETRY_SECONDS = 300
 OWNER_EXTRAS_SECONDS = 1800
 # The site's live status from the cloud (Wall Connectors; power and battery
 # level while the gateway can't be reached) is read at most this often. Only
-# read when one of the two needs it. The Owner API is rate limited.
+# read when one of the two needs it. The Fleet API (Teslemetry or the user's
+# own app, where Tesla doesn't charge for it) every minute; the Owner API is
+# rate limited.
 CLOUD_LIVE_SECONDS_FLEET = 60
 CLOUD_LIVE_SECONDS_OWNER = 300
 # A backend read only for the grid state (the one before it had none) whose
@@ -260,6 +283,17 @@ CLOUD_GRID_RETRY_SECONDS = 600
 # without the gateway's counters) is read at most this often: Tesla updates
 # it every few minutes, and the Owner API is rate limited.
 CLOUD_HISTORY_SECONDS = 300
+# Cloud only: Tesla's own backup time estimate is read at most this often, and
+# its backup history (the grid outages) hourly. Each is one more request: the
+# Owner API is rate limited, and on a Tesla Fleet app both are in the energy
+# history category, which Tesla hasn't priced.
+CLOUD_BACKUP_TIME_SECONDS = 300
+CLOUD_OUTAGES_SECONDS = 3600
+# Tesla's VPP programs answer (#62) is read every 30 minutes, and every 5
+# minutes while Tesla lists a program for the site: an event can come with 30
+# seconds' notice (#62, 19 Dec), and Tesla may end one early.
+VPP_SECONDS = 1800
+VPP_ENROLLED_SECONDS = 300
 # Tesla tariff (cloud, optional): read every 6 hours.
 TARIFF_SECONDS = 6 * 3600
 # After a write, the tariff is read back after these waits (at 0, 1, 3, 7, 15
@@ -353,6 +387,8 @@ OFF_GRID_BUTTON_MINUTES = 60
 OFF_GRID_BUTTON_MIN_SOC = 30
 CONTACTOR_WAIT_SECONDS = 90
 CONTACTOR_POLL_SECONDS = 5
+# Through Tesla's cloud each look is a cloud request: less often.
+CONTACTOR_CLOUD_POLL_SECONDS = 15
 # An automatic reconnect that fails is tried again this often.
 RECONNECT_RETRY_SECONDS = 60
 # Off-grid as last-resort solar curtailment (go_off_grid with curtailment,
@@ -414,6 +450,7 @@ ATTR_DAILY_LIMIT_MINUTES = "daily_limit_minutes"
 ATTR_CURTAILMENT_ONLY = "curtailment_only"
 ATTR_TARGET_SOC = "target_soc"
 ATTR_MAX_MINUTES = "max_minutes"
+ATTR_FOLLOW_LOAD = "follow_load"
 
 
 # The bottom of the battery (% of full) that the Tesla app hides: the

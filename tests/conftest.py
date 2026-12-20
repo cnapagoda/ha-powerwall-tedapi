@@ -10,9 +10,11 @@ from __future__ import annotations
 
 import asyncio
 import copy
+from datetime import timedelta
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import patch
+from urllib.parse import unquote
 
 import pytest
 
@@ -70,6 +72,8 @@ class FakePowerwall:
     tedapi_mode = "v1r"
     # Remote Service Access as the gateway reports it (None: not reported).
     remote_service: dict | None = {"isEnabled": False, "expiryTime": "2026-05-31T05:57:05Z", "sessionId": "1"}
+    # Remote Service Access opened or closed: (what, seconds, through the relay).
+    remote_service_calls: list[tuple[str, int, bool]] = []
     alert_list = ["SystemConnectedToGrid"]
     # The export rule in the gateway's own config (None = not set).
     export_rule: str | None = "pv_only"
@@ -108,6 +112,13 @@ class FakePowerwall:
     # Cloud energy history (calendar_history, kind energy): period -> entries
     # (Wh); None = Tesla doesn't answer it.
     history: dict[str, list[dict]] | None = None
+    # Cloud only, the Owner API: backup_time_remaining's answer and the backup
+    # history (calendar_history, kind backup); None: Tesla gives none.
+    backup_time: dict | None = None
+    # The Owner API's VPP programs answer (None: Tesla refuses the request).
+    programs: dict | None = None
+    backup_history: dict | None = None
+    cloud_requests: list[str] = []
 
     def __init__(self, host: str = "", cloudmode: bool = False, **kwargs: Any) -> None:
         self.kwargs = {"host": host, "cloudmode": cloudmode, **kwargs}
@@ -258,6 +269,22 @@ class FakePowerwall:
         grant = FakePowerwall.remote_service
         return {"system": {"supportMode": {"remoteService": dict(grant)}} if grant is not None else {}}
 
+    def open_remote_service_access(self, duration_seconds=1800):
+        from homeassistant.util import dt as dt_util  # noqa: PLC0415
+
+        expires = dt_util.utcnow().replace(microsecond=0) + timedelta(seconds=duration_seconds)
+        FakePowerwall.remote_service = {"isEnabled": True, "expiryTime": expires.isoformat(), "sessionId": "2"}
+        FakePowerwall.remote_service_calls.append(("open", duration_seconds, bool(self.kwargs.get("relay"))))
+        return SimpleNamespace(enabled=True, expires=expires)
+
+    def close_remote_service_access(self):
+        from homeassistant.util import dt as dt_util  # noqa: PLC0415
+
+        now = dt_util.utcnow().replace(microsecond=0)
+        FakePowerwall.remote_service = {"isEnabled": False, "expiryTime": now.isoformat(), "sessionId": ""}
+        FakePowerwall.remote_service_calls.append(("close", 0, bool(self.kwargs.get("relay"))))
+        return SimpleNamespace(enabled=False, expires=now)
+
     def alerts(self):
         return list(FakePowerwall.alert_list)
 
@@ -402,8 +429,23 @@ class FakeSite:
 
     def __init__(self, api, *, site_id=None, **kwargs: Any) -> None:
         self.api = api
+        api.request = self._request
         self.site_id = site_id or 42
         self.fake = FakePowerwall(cloudmode=True, siteid=site_id)
+
+    async def _request(self, method: str, path: str, **kwargs: Any) -> Any:
+        """The Owner API's own request, for what the site client has no call
+        for (backup_time_remaining)."""
+        from aiopytedapi.cloud import CloudError
+
+        FakePowerwall.cloud_requests.append(f"{method} {path}")
+        if path.endswith("/programs"):
+            if FakePowerwall.programs is None:
+                raise CloudError("Owner API HTTP 404", 404)
+            return {"response": FakePowerwall.programs}
+        if FakePowerwall.cloud_reads_fail or FakePowerwall.backup_time is None:
+            raise CloudError("Owner API HTTP 408", 408)
+        return {"response": FakePowerwall.backup_time}
 
     async def connect(self):
         return None
@@ -431,10 +473,20 @@ class FakeSite:
         """calendar_history: FakePowerwall.history[period] (Wh entries)."""
         from aiopytedapi.cloud import CloudResponseError, SiteHistory
 
-        self.fake.history_reads.append(period)
-        if FakePowerwall.cloud_reads_fail or FakePowerwall.history is None:
+        if kind == "backup":
+            FakePowerwall.cloud_requests.append(f"history backup {period}")
+            if FakePowerwall.cloud_reads_fail or FakePowerwall.backup_history is None:
+                raise CloudResponseError("the calendar_history answer has no events list")
+            raw = FakePowerwall.backup_history
+            return SiteHistory(kind, period, "UTC", tuple(raw.get("events") or ()), raw)
+        # A finished day (start given) answers FakePowerwall.history["YYYY-MM-DD"].
+        start = kwargs.get("start")
+        key = start.date().isoformat() if start is not None else period
+        self.fake.history_reads.append(key)
+        if (FakePowerwall.cloud_reads_fail or FakePowerwall.history is None
+                or (start is not None and key not in FakePowerwall.history)):
             raise CloudResponseError("the calendar_history answer is not an object")
-        series = tuple(FakePowerwall.history.get(period) or ())
+        series = tuple(FakePowerwall.history.get(key) or ())
         return SiteHistory(kind, period, "UTC", series, {"time_series": list(series)})
 
     async def get_live_status(self, force=False):
@@ -537,9 +589,13 @@ def fake_powerwall():
     FakePowerwall.soe = 52.5
     FakePowerwall.alert_list = ["SystemConnectedToGrid"]
     FakePowerwall.remote_service = {"isEnabled": False, "expiryTime": "2026-05-31T05:57:05Z", "sessionId": "1"}
+    FakePowerwall.remote_service_calls = []
     FakePowerwall.export_rule = "pv_only"
     FakePowerwall.grid_charging_disallow = True
     FakePowerwall.cloud_reads_fail = False
+    FakePowerwall.backup_time = FakePowerwall.backup_history = None
+    FakePowerwall.programs = None
+    FakePowerwall.cloud_requests = []
     FakePowerwall.non_export_configured = False
     FakePowerwall.storm_capable = True
     FakePowerwall.backup_events = {"manual_backup": None, "backup_events": []}
@@ -709,6 +765,12 @@ class FakeFleetServer:
         self.tariff: dict | None = None
         # calendar_history (kind energy): period -> time_series entries (Wh).
         self.history: dict[str, list[dict[str, Any]]] = {}
+        # backup_time_remaining's answer and the backup history (kind backup);
+        # None: the server answers without them.
+        self.backup_time: dict[str, Any] | None = None
+        self.backup_history: dict[str, Any] | None = None
+        # The VPP programs answer (not in Tesla's Fleet API documentation).
+        self.programs: dict[str, Any] | None = None
         self.fail: Exception | None = None
         self.hang = False
 
@@ -735,9 +797,17 @@ class FakeFleetServer:
             return {"response": {**self.info, **({"tariff_content_v2": self.tariff} if self.tariff else {})}}
         if path.endswith("/live_status"):
             return {"response": self.live}
+        if path.endswith("/backup_time_remaining"):
+            return {"response": self.backup_time}
+        if path.endswith("/programs"):
+            return {"response": self.programs}
         if "/calendar_history?" in path:
             query = dict(part.split("=", 1) for part in path.split("?", 1)[1].split("&"))
-            return {"response": {"period": query["period"], "time_series": self.history.get(query["period"], [])}}
+            if query["kind"] == "backup":
+                return {"response": self.backup_history}
+            # A finished day (start_date given) answers history["YYYY-MM-DD"].
+            key = unquote(query["start_date"])[:10] if "start_date" in query else query["period"]
+            return {"response": {"period": query["period"], "time_series": self.history.get(key, [])}}
         if path.endswith("/time_of_use_settings"):
             self.tariff = body["tou_settings"]["tariff_content_v2"]
         return {"response": {"code": 201, "message": "Updated"}}

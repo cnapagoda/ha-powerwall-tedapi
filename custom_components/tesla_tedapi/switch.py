@@ -28,7 +28,7 @@ async def async_setup_entry(
     coordinator = entry.runtime_data.coordinator
     if coordinator.control_enabled:
         async_add_entities([GridChargingSwitch(coordinator)])
-    if coordinator.dispatch_supported:
+    if coordinator.local_commands:
         async_add_entities([SolarCurtailmentSwitch(coordinator)])
     if coordinator.cloud_enabled:
         add_when_reported(entry, coordinator, async_add_entities,

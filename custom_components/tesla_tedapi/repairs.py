@@ -26,9 +26,9 @@ class CloudLoginRepairFlow(TeslaLoginMixin, RepairsFlow):
         if entry is None:
             return self.async_abort(reason="entry_gone")
         self._din = entry.unique_id
-        return await self.async_step_login()
+        return await self.async_step_login()  # type: ignore[return-value]
 
-    async def _async_logged_in(self, site: tesla_cloud.EnergySite) -> FlowResult:
+    async def _async_logged_in(self, site: tesla_cloud.EnergySite) -> FlowResult:  # type: ignore[override]
         entry = self.hass.config_entries.async_get_entry(self._entry_id)
         if entry is not None:
             self.hass.config_entries.async_update_entry(

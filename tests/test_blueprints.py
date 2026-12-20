@@ -260,6 +260,9 @@ async def test_dynamic_price_tariff(hass: HomeAssistant, blueprint_dir, freezer)
     half = now + timedelta(minutes=35)  # 06:30 UTC = 17:00 local
     buy = _amber(now, 7, 5, lambda k: 0.23) + _amber(half, 46, 30, lambda k: 0.30 + k / 100)
     sell = _amber(now, 7, 5, lambda k: 0.07) + _amber(half, 46, 30, lambda k: -0.02 if k < 3 else 0.10)
+    # An entry without a start or end time is skipped, not an error.
+    buy += [{"start_time": None, "end_time": half.isoformat(), "per_kwh": 9.0},
+            {"start_time": now.isoformat(), "end_time": None, "per_kwh": 9.0}]
     hass.states.async_set("sensor.amber_general_forecast", "0.23", {"forecasts": buy})
     hass.states.async_set("sensor.amber_feed_in_forecast", "0.07", {"forecasts": sell})
     from homeassistant.core import SupportsResponse  # noqa: PLC0415

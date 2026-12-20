@@ -1,3 +1,4 @@
 pytest-homeassistant-custom-component
-aiopytedapi[cloud]>=0.4.3,<0.5
+aiopytedapi[cloud]>=0.4.4,<0.5
 ruff
+mypy==2.4.1

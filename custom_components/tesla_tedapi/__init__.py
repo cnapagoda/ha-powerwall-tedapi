@@ -28,6 +28,7 @@ from .const import (
     ATTR_DURATION_MINUTES,
     ATTR_DURATION_SECONDS,
     ATTR_FINGERPRINT,
+    ATTR_FOLLOW_LOAD,
     ATTR_LIMIT_KW,
     ATTR_MAX_MINUTES,
     ATTR_MAX_POWER_WATTS,
@@ -42,6 +43,7 @@ from .const import (
     ATTR_TARGET_SOC,
     ATTR_TOU_SETTINGS,
     CALIBRATION_DELAY_MAX_HOURS,
+    CONF_DISPATCH_CLOUD,
     CONF_FLEET_SERVER,
     CONF_MACS,
     CONF_MQTT_PUBLISH,
@@ -123,6 +125,8 @@ MOVE_TO_SCHEMA = vol.Schema({
     vol.Required(ATTR_POWER_WATTS): vol.All(vol.Coerce(float), vol.Range(min=100, max=DISPATCH_MAX_WATTS)),
     vol.Required(ATTR_MAX_MINUTES): vol.All(vol.Coerce(int), vol.Range(min=1, max=DISPATCH_MAX_SECONDS // 60)),
 })
+# discharge_to may follow the home's use instead (power_watts is then the most).
+DISCHARGE_TO_SCHEMA = MOVE_TO_SCHEMA.extend({vol.Optional(ATTR_FOLLOW_LOAD, default=False): cv.boolean})
 RESUME_SCHEMA = vol.Schema({vol.Optional(ATTR_CONFIG_ENTRY_ID): cv.string})
 IMPORT_HISTORY_SCHEMA = vol.Schema({
     vol.Optional(ATTR_CONFIG_ENTRY_ID): cv.string,
@@ -217,7 +221,7 @@ def _session(hass: HomeAssistant, call: ServiceCall) -> DispatchSession:
 
 def _max_backup_coordinator(hass: HomeAssistant, call: ServiceCall) -> TedapiCoordinator:
     coordinator = _entry(hass, call).runtime_data.coordinator
-    if not coordinator.dispatch_supported:
+    if not coordinator.max_backup_supported:
         raise ServiceValidationError(
             "A max backup needs the signed (v1r) connection",
             translation_domain=DOMAIN, translation_key="max_backup_needs_v1r",
@@ -269,7 +273,8 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
     async def discharge_to(call: ServiceCall) -> ServiceResponse:
         return await _session(hass, call).async_move_to(
-            call.data[ATTR_TARGET_SOC], call.data[ATTR_POWER_WATTS], call.data[ATTR_MAX_MINUTES], charge=False)
+            call.data[ATTR_TARGET_SOC], call.data[ATTR_POWER_WATTS], call.data[ATTR_MAX_MINUTES], charge=False,
+            follow_load=call.data.get(ATTR_FOLLOW_LOAD, False))
 
     async def resume(call: ServiceCall) -> ServiceResponse:
         result = await _session(hass, call).async_stop()
@@ -347,7 +352,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
                                  supports_response=SupportsResponse.OPTIONAL)
     hass.services.async_register(DOMAIN, SERVICE_CHARGE_TO, charge_to, schema=MOVE_TO_SCHEMA,
                                  supports_response=SupportsResponse.OPTIONAL)
-    hass.services.async_register(DOMAIN, SERVICE_DISCHARGE_TO, discharge_to, schema=MOVE_TO_SCHEMA,
+    hass.services.async_register(DOMAIN, SERVICE_DISCHARGE_TO, discharge_to, schema=DISCHARGE_TO_SCHEMA,
                                  supports_response=SupportsResponse.OPTIONAL)
     hass.services.async_register(DOMAIN, SERVICE_IMPORT_BATTERY_HISTORY, import_battery_history,
                                  schema=IMPORT_HISTORY_SCHEMA, supports_response=SupportsResponse.OPTIONAL)
@@ -398,7 +403,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: TedapiConfigEntry) -> bo
     entry.runtime_data = TedapiRuntimeData(
         coordinator=coordinator,
         dispatch=DispatchSession(hass, coordinator) if coordinator.dispatch_supported else None,
-        off_grid=OffGridSession(hass, coordinator) if coordinator.dispatch_supported else None,
+        off_grid=OffGridSession(hass, coordinator) if coordinator.off_grid_supported else None,
         applied_data=dict(entry.data),
         applied_options=dict(entry.options),
     )
@@ -514,7 +519,10 @@ def reloads_on_update(entry: TedapiConfigEntry, data: Mapping[str, Any], options
         return False
     changed = {key for key in runtime.applied_options.keys() | options.keys()
                if runtime.applied_options.get(key) != options.get(key)}
-    return _without_token(data) != _without_token(runtime.applied_data) or not changed <= LIVE_OPTIONS
+    # Cloud only: battery commands through Tesla's cloud make the dispatch
+    # session, the max backup and their buttons, so that option reloads.
+    live = LIVE_OPTIONS - {CONF_DISPATCH_CLOUD} if runtime.coordinator.cloud_only else LIVE_OPTIONS
+    return _without_token(data) != _without_token(runtime.applied_data) or not changed <= live
 
 
 async def _async_options_updated(hass: HomeAssistant, entry: TedapiConfigEntry) -> None:
@@ -557,6 +565,9 @@ async def async_remove_entry(hass: HomeAssistant, entry: TedapiConfigEntry) -> N
     await Store(hass, 1, f"{DOMAIN}.{entry.entry_id}").async_remove()
     await off_grid_store(hass, entry.entry_id).async_remove()
     ir.async_delete_issue(hass, DOMAIN, f"mqtt_unavailable_{entry.entry_id}")
+    # Unload leaves this one, so Ignore survives a reload. Removing the entry
+    # is when it goes.
+    ir.async_delete_issue(hass, DOMAIN, f"powerwall_follower_hidden_{entry.entry_id}")
     if entry.options.get(CONF_MQTT_PUBLISH):
         from .mqtt_bridge import async_clear, base_topic  # noqa: PLC0415
 

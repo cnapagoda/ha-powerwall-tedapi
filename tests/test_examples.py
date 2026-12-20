@@ -15,6 +15,7 @@ import yaml
 
 from custom_components.tesla_tedapi import (
     DELAY_CALIBRATION_SCHEMA,
+    DISCHARGE_TO_SCHEMA,
     DISPATCH_SCHEMA,
     FREEZE_SCHEMA,
     MOVE_TO_SCHEMA,
@@ -28,7 +29,7 @@ DASHBOARDS_DOC = Path(__file__).parent.parent / "docs" / "dashboards.md"
 # The actions the dashboard buttons call, with the schema each must pass.
 BUTTON_SCHEMAS = {
     "charge_to": MOVE_TO_SCHEMA,
-    "discharge_to": MOVE_TO_SCHEMA,
+    "discharge_to": DISCHARGE_TO_SCHEMA,
     "freeze_battery": FREEZE_SCHEMA,
     "start_max_backup": START_MAX_BACKUP_SCHEMA,
     "delay_battery_calibration": DELAY_CALIBRATION_SCHEMA,
@@ -125,7 +126,7 @@ async def test_dashboard_slider_scripts(hass: HomeAssistant) -> None:
     (scripts,) = [block for block in _doc_yaml() if "powerwall_charge_to_level" in block]
     assert set(scripts) == {"powerwall_charge_to_level", "powerwall_export_to_level"}
     charge = async_mock_service(hass, DOMAIN, "charge_to", schema=MOVE_TO_SCHEMA)
-    export = async_mock_service(hass, DOMAIN, "discharge_to", schema=MOVE_TO_SCHEMA)
+    export = async_mock_service(hass, DOMAIN, "discharge_to", schema=DISCHARGE_TO_SCHEMA)
     hass.states.async_set("input_number.powerwall_button_level", "60.0")
     hass.states.async_set("input_number.powerwall_button_power", "4000.0")
     assert await async_setup_component(hass, "script", {"script": scripts})

@@ -171,7 +171,7 @@
           "rsa_key_path": "Full path to the private key file on the Home Assistant host, for example `/config/tesla_tedapi/tedapi_rsa_private.pem`. Leave empty to use the Wi-Fi password connection (read only).",
           "wifi_host": "The Powerwall's Wi-Fi hotspot address (usually `192.168.91.1`), used when the home-network address stops answering. Leave empty if Home Assistant can't reach the hotspot. Also used to read follower Powerwall 3s, which the signed connection can't reach over the home network.",
           "customer_password": "Only if the gateway's customer login password was changed and no longer matches the sticker (for example by an installer, or on an older firmware's web page). Used as it is for that login; leave empty to derive it from the gateway password.",
-          "cloud_only": "Stop using the local connection. Readings and settings then come through Tesla's cloud; battery dispatch, max backup, off-grid, alerts, energy counters and per-pack sensors stop working. The address, password and key stay saved: to go back, open Reconfigure again and submit the form.",
+          "cloud_only": "Stop using the local connection. Readings and settings then come through Tesla's cloud; battery dispatch, max backup, off-grid, alerts, energy counters and per-pack sensors stop working. With the key, the option **Read the gateway through Tesla's cloud** brings most of them back. The address, password and key stay saved: to go back, open Reconfigure again and submit the form.",
           "no_customer_login": "For a gateway that refuses its password here when you don't have its customer password (some gateways no longer take the default one). The signed connection then uses the key alone and never logs in; the customer password field is ignored. Without the login the gateway doesn't give its energy counters: the lifetime and daily energy sensors, Grid counter check, Own use energy and Battery round-trip efficiency aren't created."
         }
       },
@@ -318,11 +318,13 @@
             "name": "Alerts",
             "data": {
               "status_alert_events": "Alert events for status alerts too",
-              "problem_minutes": "Problem delay"
+              "problem_minutes": "Problem delay",
+              "hide_follower_issue": "Don't warn when a follower Powerwall 3 is missing"
             },
             "data_description": {
               "status_alert_events": "Status alerts such as \"Export limited\" describe normal operation and some come and go every few minutes; by default only notices, warnings and faults create Alert events.",
-              "problem_minutes": "How long a warning or fault must last before the Problem sensor turns on and a repair is raised."
+              "problem_minutes": "How long a warning or fault must last before the Problem sensor turns on and a repair is raised.",
+              "hide_follower_issue": "Stops the repair that a follower Powerwall 3 is missing from the readings. Turn this on when Home Assistant can't reach the Powerwall's own Wi-Fi, so that notice isn't raised. Off: the repair is shown as before. A cloud-only entry never shows it."
             }
           },
           "dispatch": {
@@ -341,7 +343,7 @@
               "dispatch_stale_minutes": "A charge or discharge is only started or renewed on a battery level at most this old (1–5 minutes, default 2; never less than 2½ polling intervals). During a dispatch the Powerwall ignores its backup reserve, and its limits are checked against this level: each extra minute lets a 10 kW dispatch run about 0.17 kWh further past a limit. Raise it only if a slow connection keeps pausing dispatches.",
               "dispatch_grid_charging": "A charge dispatch (also `charge_to`) turns on Grid charging if it's off, so it can draw from the grid, and turns it off again when the dispatch ends, unless it was changed in the meantime. Charging from the grid may cost money on your tariff.",
               "dispatch_reserve_fallback": "When the Powerwall's firmware refuses battery commands from this integration's key (Powerwall 3 firmware 27.2.0), `charge_to` and the charge-only freeze run through the backup reserve instead: it's set to the target level (100 % for a freeze) and put back when the dispatch ends, also after a restart. A charge then draws from the grid only if Grid charging is on (or the option above turns it on). `dispatch_battery_power`, `discharge_to` and the discharge-only freeze have no equivalent and stay refused.",
-              "dispatch_cloud_relay": "When the Powerwall's firmware refuses battery dispatch or resume from this integration's key (Powerwall 3 firmware 27.2.0), the same command is sent again through Tesla's cloud with that key (an undocumented relay), which the gateway takes while **Remote Service Access** is on in the Tesla app (Settings → Manage Access; it stays on for 30 days). Commands then cover 5 minutes and are renewed every 2½ minutes: about 24 cloud requests an hour, billed on a Tesla Fleet app, free through your Tesla account. A freeze follows the readings at those renewals only."
+              "dispatch_cloud_relay": "When the Powerwall's firmware refuses battery dispatch or resume from this integration's key (Powerwall 3 firmware 27.2.0), the same command is sent again through Tesla's cloud with that key (an undocumented relay), which the gateway takes while **Remote Service Access** is on in the Tesla app (Settings → Manage Access; it stays on for 30 days). While it's off, the integration opens it for 30 minutes at a time and closes it again when the commands end (for that time Tesla's support can reach the gateway too); a window you opened in the Tesla app is never changed. Commands then cover 5 minutes and are renewed every 2½ minutes: about 24 cloud requests an hour, free through your Tesla account; on your own Tesla Fleet app they go through an endpoint Tesla doesn't document or price, so they may be billed. A freeze follows the readings at those renewals only. Cloud only, with **Read the gateway through Tesla's cloud** on: every battery command goes this way (battery dispatch, `charge_to`, `discharge_to`, the freeze and its buttons), with its limits checked against a battery level up to 2½ polls (12½ minutes) old. A max backup is started and cancelled through Tesla's cloud too."
             }
           },
           "advanced": {
@@ -350,12 +352,14 @@
               "tesla_tariff": "Tesla tariff (cloud)",
               "cloud_readings": "Cloud readings while the gateway is unreachable",
               "cloud_relay": "Read the gateway through Tesla's cloud",
+              "off_grid_cloud_relay": "Go off-grid through Tesla's cloud",
               "diagnostics_gateway_config": "Gateway configuration in diagnostics"
             },
             "data_description": {
               "tesla_tariff": "Read the tariff Tesla uses for Time-Based Control from the cloud backup (sensors, calendars and get/set tariff actions). Cloud only.",
               "cloud_readings": "While the gateway can't be reached, show power, battery level and battery energy (remaining and full capacity) from the cloud backup instead (they carry the attribute `source: cloud` and can be a few minutes old). Grid status and Grid connected also use the cloud when a recent grid reading is available. Energy counters stay unavailable. Off: all readings are unavailable until the gateway answers.",
-              "cloud_relay": "Cloud only, with a registered key: the gateway itself is read through Tesla's cloud (an undocumented relay), every 5 minutes, read-only. Adds the gateway's own entities: alerts, battery packs, firmware, phases, inverter temperatures. On a Tesla Fleet app each read is several billed requests. Changes still go through the cloud backup. Reloads the integration.",
+              "cloud_relay": "Cloud only, with a registered key: the gateway itself is read through Tesla's cloud (an undocumented relay), every 5 minutes, read-only. Adds the gateway's own entities: alerts, battery packs, firmware, phases, inverter temperatures. On your own Tesla Fleet app each read is several requests to an endpoint Tesla doesn't document or price, so they may be billed. Changes still go through the cloud backup. Reloads the integration.",
+              "off_grid_cloud_relay": "Cloud only, with **Read the gateway through Tesla's cloud** on: `go_off_grid`, `reconnect_grid` and their buttons send the command through Tesla's cloud with the registered key. The reconnect at the end of a run goes the same way: while Tesla's cloud or your internet connection is down, Home Assistant can't reconnect the Powerwall (a repair says so, and it tries again every minute). The battery level that ends a run is read every 5 minutes. Not for curtailment runs. Reloads the integration.",
               "diagnostics_gateway_config": "Add the gateway's own configuration to diagnostics downloads, with serial numbers, location, names and credentials removed. Useful for bug reports."
             }
           },
@@ -395,7 +399,7 @@
           "cloud_backends": "Cloud backup"
         },
         "data_description": {
-          "cloud_backends": "Only the backups that are set up are offered. Fleet API calls count on your Tesla developer account or Teslemetry plan."
+          "cloud_backends": "Only the backups that are set up are offered. Teslemetry calls count on your Teslemetry plan. On your own Tesla Fleet app, Tesla doesn't charge for readings and site details."
         }
       },
       "login": {
@@ -447,7 +451,8 @@
       "invalid_token": "Tesla did not accept that refresh token. It may have expired or been used by another app: get a new one from your token app. The sign-in link has not changed.",
       "invalid_callback": "That is not a sign-in address from the link above. Paste the full `tesla://auth/callback?code=…` address from this link (an older link no longer works), or a refresh token. The link has not changed.",
       "invalid_base_topic": "Use letters, digits, _ and -, separated by / (no spaces, + or #, and no / at either end).",
-      "base_topic_in_use": "Another Powerwall already publishes under this base topic."
+      "base_topic_in_use": "Another Powerwall already publishes under this base topic.",
+      "off_grid_cloud_run_on": "The Powerwall is off-grid on a run started here, and only Tesla's cloud can reconnect it. Reconnect it first."
     },
     "abort": {
       "no_sites": "No Powerwall was found on this Tesla account. Sign in with the Tesla account that owns the Powerwall (the one that shows it in the Tesla app).",
@@ -469,6 +474,9 @@
         "state_attributes": {
           "expires": {
             "name": "Expires"
+          },
+          "opened_by_integration": {
+            "name": "Opened by the integration"
           }
         }
       },
@@ -502,6 +510,9 @@
       },
       "grid_services_active": {
         "name": "Grid services active"
+      },
+      "vpp_event_active": {
+        "name": "VPP event active"
       },
       "backup_capable": {
         "name": "Backup capable"
@@ -680,6 +691,9 @@
       },
       "vpp_backup_reserve": {
         "name": "VPP backup reserve"
+      },
+      "vpp_event": {
+        "name": "VPP event"
       },
       "inverter_ambient_temperature": {
         "name": "Inverter ambient temperature"
@@ -1012,6 +1026,18 @@
       "calibration_delays_left": {
         "name": "Calibration delays left"
       },
+      "pack_cell_temp_min": {
+        "name": "{pack} minimum cell temperature"
+      },
+      "unit_pack_cell_temp_min": {
+        "name": "Minimum cell temperature"
+      },
+      "pack_cell_temp_max": {
+        "name": "{pack} maximum cell temperature"
+      },
+      "unit_pack_cell_temp_max": {
+        "name": "Maximum cell temperature"
+      },
       "pack_inverter_power": {
         "name": "{pack} inverter power"
       },
@@ -1206,6 +1232,9 @@
     "curtailment_needs_v1r": {
       "message": "Solar curtailment needs the signed (v1r) connection to the gateway."
     },
+    "off_grid_curtailment_needs_v1r": {
+      "message": "Going off-grid for curtailment needs the signed (v1r) connection to the gateway."
+    },
     "tariff_needs_cloud": {
       "message": "The Tesla tariff needs a cloud backup (Owner API or Tesla Fleet)."
     },
@@ -1347,6 +1376,10 @@
         "max_minutes": {
           "name": "Time limit",
           "description": "Stop after this many minutes even if the target isn't reached (up to 24 hours)."
+        },
+        "follow_load": {
+          "name": "Follow the home's use",
+          "description": "Discharge only what the home uses beyond solar, up to the power above, so the battery doesn't export: it holds while solar covers the home. Default: off (a fixed power)."
         }
       }
     },
@@ -1652,11 +1685,11 @@
     },
     "battery_commands_not_granted": {
       "title": "Powerwall firmware refuses battery commands",
-      "description": "Firmware {firmware} refuses battery dispatch and resume from this integration's key (\"operation not granted\"). Battery dispatch, the freeze buttons and charging or discharging to a level don't work until Tesla allows them again; settings changes aren't affected. This clears when a battery command is accepted again or the firmware changes. With **Backup reserve when the firmware refuses dispatch** on (Configure → Battery dispatch), `charge_to` and the charge-only freeze still run, through the backup reserve. With **Battery commands through Tesla's cloud when the firmware refuses them** on, every battery command still runs, through Tesla's cloud, while Remote Service Access is on in the Tesla app."
+      "description": "Firmware {firmware} refuses battery dispatch and resume from this integration's key (\"operation not granted\"). Battery dispatch, the freeze buttons and charging or discharging to a level don't work until Tesla allows them again; settings changes aren't affected. This clears when a battery command is accepted again or the firmware changes. With **Backup reserve when the firmware refuses dispatch** on (Configure → Battery dispatch), `charge_to` and the charge-only freeze still run, through the backup reserve. With **Battery commands through Tesla's cloud when the firmware refuses them** on, every battery command still runs, through Tesla's cloud (Remote Service Access is opened for them when it's off)."
     },
     "remote_service_needed": {
       "title": "Remote Service Access is off",
-      "description": "The Powerwall's firmware refuses battery commands from this integration's key, and Tesla's cloud can't pass them on because Remote Service Access is off. Turn it on in the Tesla app: **Settings → Manage Access → Remote Service Access** (it stays on for 30 days). This clears once a command goes through, or the gateway reports it on."
+      "description": "The Powerwall's firmware refuses battery commands from this integration's key, and Tesla's cloud can't pass them on because Remote Service Access is off and couldn't be opened from here. Turn it on in the Tesla app: **Settings → Manage Access → Remote Service Access** (it stays on for 30 days). This clears once a command goes through, or the gateway reports it on."
     },
     "powerwall_follower_hidden": {
       "title": "A Powerwall 3 is missing from the readings",

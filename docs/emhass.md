@@ -6,7 +6,7 @@
 
 ## Setup
 
-1. **Signed connection.** Battery dispatch needs the signed (v1r) connection; see [Setup](setup.md).
+1. **Signed connection.** Battery dispatch works best over the signed (v1r) connection; a cloud-only entry with battery commands through Tesla's cloud works too, each command a cloud request. See [Setup](setup.md).
 2. **In EMHASS's configuration:**
 
    | Setting | Value |

@@ -10,7 +10,7 @@ The integration fires these events on Home Assistant's event bus. Use them as au
 | [`tesla_tedapi_firmware_updated`](#tesla_tedapi_firmware_updated) | The gateway reports a new firmware version. |
 | [Alert event entity](#alert-event-entity) | The Powerwall raises or clears an alert. |
 
-They all come from the gateway's own readings: a [cloud-only](setup.md#d-cloud-only-no-local-connection) entry fires none of them and has no alert event entity, unless it reads the gateway through Tesla's cloud (then it has the alert, outage and firmware events; dispatch events need a local connection).
+They all come from the gateway's own readings: a [cloud-only](setup.md#d-cloud-only-no-local-connection) entry fires none of them and has no alert event entity, unless it reads the gateway through Tesla's cloud (then it has the alert, outage and firmware events, and the dispatch and off-grid events with its cloud command options on).
 
 To see events as they happen: **Developer tools → Events → Listen to events**, and enter the event type.
 
@@ -53,7 +53,7 @@ The **[Grid outage alert](automations.md#blueprints)** blueprint does this for y
 | `reason` | Why it ended (below). |
 | `power_watts` | The dispatch power (for a freeze, the last power sent). |
 | `battery_level` | **Battery level** when it ended. |
-| `freeze` | `charge_only` or `discharge_only` for a [freeze](actions.md#tesla_tedapifreeze_battery), otherwise empty. |
+| `freeze` | `charge_only` or `discharge_only` for a [freeze](actions.md#tesla_tedapifreeze_battery) (also `discharge_to` with `follow_load`), otherwise empty. |
 
 | `reason` | |
 |---|---|
@@ -62,9 +62,9 @@ The **[Grid outage alert](automations.md#blueprints)** blueprint does this for y
 | `min_soc` | A discharge reached `min_soc` (or the backup reserve). |
 | `settings_changed` | A dispatch running through the backup reserve (the firmware refuses battery commands; option) ended because the reserve was changed elsewhere. It isn't put back. |
 | `max_soc` | A charge reached `max_soc`. |
-| `stopped` | `resume_battery_operation` was called, or **Stop battery dispatch** was pressed. (A new dispatch that replaces a running one doesn't fire this event.) |
-| `connection_lost` | Three renewals in a row failed. The Powerwall returns to normal by itself within 2 minutes. |
-| `battery_level_unknown` | The gateway stopped giving a battery level, so the limits couldn't be checked. A charge or discharge isn't renewed once the level is 2 minutes old (or 2½ polling intervals, if longer), and ends when its last command has run out, 2 minutes later. A 0 W hold doesn't end this way. |
+| `stopped` | `resume_battery_operation` was called, **Stop battery dispatch** was pressed, or the MQTT `resume` command came. (A new dispatch that replaces a running one doesn't fire this event.) |
+| `connection_lost` | Three renewals in a row failed. The Powerwall returns to normal by itself within 2 minutes (5 when commands go through Tesla's cloud). |
+| `battery_level_unknown` | The gateway stopped giving a battery level, so the limits couldn't be checked. A charge or discharge isn't renewed once the level is 2 minutes old by default (**Battery level may be this old**, 1–5 minutes; or 2½ polling intervals, if longer), and ends when its last command has run out, up to 2 minutes later (5 through Tesla's cloud). A 0 W hold doesn't end this way. |
 | `unloaded` | The integration was unloaded or reloaded ([which changes reload it](configuration.md#settings)), or Home Assistant stopped or restarted. |
 
 ---

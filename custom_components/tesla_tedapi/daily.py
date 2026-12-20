@@ -205,5 +205,7 @@ class GridCheck:
         self.gaps = int(stored.get("gaps") or 0)
         self.phases = int(stored.get("phases") or 0)
         last = stored.get("last")
-        when = dt_util.parse_datetime(last[0]) if isinstance(last, list) and len(last) == 4 else None
-        self.last = (when, float(last[1]), float(last[2]), float(last[3])) if when else None
+        if isinstance(last, list) and len(last) == 4 and (when := dt_util.parse_datetime(last[0])):
+            self.last = (when, float(last[1]), float(last[2]), float(last[3]))
+        else:
+            self.last = None

@@ -94,6 +94,7 @@ CALLS = frozenset({
     "set_mode", "set_reserve", "set_grid_charging", "set_grid_export", "write_config",
     "get_backup_events", "schedule_max_backup", "cancel_max_backup", "go_off_grid", "reconnect_grid",
     "dispatch_battery_power", "resume_battery_operation", "get_device_controller",
+    "open_remote_service_access", "close_remote_service_access",
 })
 
 
@@ -120,7 +121,8 @@ class LocalPowerwall:
     @property
     def tedapi_mode(self) -> str:
         """"v1r" (signed) or "full" (the gateway Wi-Fi password, read-only)."""
-        return self._pw.tedapi_mode
+        mode: str = self._pw.tedapi_mode
+        return mode
 
     @property
     def lan_failed(self) -> bool:

@@ -165,6 +165,11 @@ discharge_to:
           max: 1440
           unit_of_measurement: min
           mode: box
+    follow_load:
+      required: false
+      default: false
+      selector:
+        boolean:
 resume_battery_operation:
   fields:
     config_entry_id:

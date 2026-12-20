@@ -171,7 +171,7 @@
           "rsa_key_path": "Pełna ścieżka do pliku klucza prywatnego na hoście Home Assistant, na przykład `/config/tesla_tedapi/tedapi_rsa_private.pem`. Zostaw puste, aby użyć połączenia hasłem Wi-Fi (tylko odczyt).",
           "wifi_host": "Adres hotspotu Wi-Fi Powerwall (zwykle `192.168.91.1`), używany, gdy adres w sieci domowej przestaje odpowiadać. Zostaw puste, jeśli Home Assistant nie ma dostępu do hotspotu. Służy też do odczytu podrzędnych Powerwall 3, których połączenie podpisane nie osiąga przez sieć domową.",
           "customer_password": "Tylko jeśli hasło logowania klienta bramy zostało zmienione i nie pasuje już do naklejki (na przykład przez instalatora lub na stronie internetowej starszego oprogramowania). Używane bez zmian do tego logowania; pozostaw puste, aby wyliczyć je z hasła bramy.",
-          "cloud_only": "Przestaje używać połączenia lokalnego. Odczyty i ustawienia przychodzą wtedy przez chmurę Tesli; sterowanie baterią, maksymalna rezerwa, praca poza siecią, alerty, liczniki energii i czujniki poszczególnych baterii przestają działać. Adres, hasło i klucz pozostają zapisane: aby wrócić, otwórz ponownie Zmień konfigurację i wyślij formularz.",
+          "cloud_only": "Przestaje używać połączenia lokalnego. Odczyty i ustawienia przychodzą wtedy przez chmurę Tesli; sterowanie baterią, maksymalna rezerwa, praca poza siecią, alerty, liczniki energii i czujniki poszczególnych baterii przestają działać. Z kluczem opcja **Odczyt bramy przez chmurę Tesli** przywraca większość z nich. Adres, hasło i klucz pozostają zapisane: aby wrócić, otwórz ponownie Zmień konfigurację i wyślij formularz.",
           "no_customer_login": "Dla bramy, która odrzuca tutaj swoje hasło, gdy nie masz hasła klienta (niektóre bramy nie przyjmują już domyślnego). Połączenie podpisane używa wtedy samego klucza i nigdy się nie loguje; pole hasła klienta jest ignorowane. Bez logowania brama nie podaje swoich liczników energii: czujniki energii całkowitej i dziennej, kontrola licznika sieci, energia zużyta przez Powerwall oraz sprawność baterii nie są tworzone."
         }
       },
@@ -318,11 +318,13 @@
             "name": "Alerty",
             "data": {
               "status_alert_events": "Zdarzenia alertów także dla alertów stanu",
-              "problem_minutes": "Opóźnienie problemu"
+              "problem_minutes": "Opóźnienie problemu",
+              "hide_follower_issue": "Nie ostrzegaj, gdy brakuje podrzędnej Powerwall 3"
             },
             "data_description": {
               "status_alert_events": "Alerty stanu, takie jak \"Export limited\", opisują normalną pracę, a niektóre pojawiają się i znikają co kilka minut; domyślnie zdarzenia alertów tworzą tylko powiadomienia, ostrzeżenia i usterki.",
-              "problem_minutes": "Jak długo ostrzeżenie lub usterka musi trwać, zanim czujnik Problem się włączy i zostanie zgłoszona naprawa."
+              "problem_minutes": "Jak długo ostrzeżenie lub usterka musi trwać, zanim czujnik Problem się włączy i zostanie zgłoszona naprawa.",
+              "hide_follower_issue": "Wyłącza naprawę o braku podrzędnej Powerwall 3 w odczytach. Włącz, gdy Home Assistant nie może połączyć się z własnym Wi-Fi Powerwalla, żeby to powiadomienie się nie pojawiało. Wyłączone: naprawa jest pokazywana jak dotychczas. Wpis tylko w chmurze nigdy jej nie pokazuje."
             }
           },
           "dispatch": {
@@ -341,7 +343,7 @@
               "dispatch_stale_minutes": "Ładowanie lub rozładowanie jest uruchamiane lub przedłużane tylko na poziomie baterii nie starszym niż ten (1–5 minut, domyślnie 2; nigdy mniej niż 2½ interwału odpytywania). Podczas sterowania Powerwall ignoruje swoją rezerwę zapasową, a jego limity są sprawdzane względem tego poziomu: każda minuta więcej pozwala sterowaniu 10 kW przekroczyć limit o około 0,17 kWh więcej. Zwiększ tylko, jeśli wolne połączenie ciągle wstrzymuje sterowanie.",
               "dispatch_grid_charging": "Sterowanie ładowaniem (także `charge_to`) włącza Ładowanie z sieci, jeśli jest wyłączone, aby móc ładować z sieci, i wyłącza je ponownie po zakończeniu sterowania, chyba że w międzyczasie zostało zmienione. Ładowanie z sieci może kosztować zależnie od taryfy.",
               "dispatch_reserve_fallback": "Gdy oprogramowanie Powerwalla odrzuca polecenia baterii od klucza tej integracji (Powerwall 3, oprogramowanie 27.2.0), `charge_to` i zamrożenie „tylko ładowanie” działają przez rezerwę awaryjną: jest ustawiana na poziom docelowy (100 % przy zamrożeniu) i przywracana po zakończeniu dispatchu, także po restarcie. Bateria ładuje się wtedy z sieci tylko, gdy ładowanie z sieci jest włączone (lub włącza je powyższa opcja). `dispatch_battery_power`, `discharge_to` i zamrożenie „tylko rozładowanie” nie mają odpowiednika i pozostają odrzucane.",
-              "dispatch_cloud_relay": "Gdy firmware Powerwalla odrzuca dispatch lub wznowienie baterii z klucza tej integracji (firmware 27.2.0 Powerwalla 3), to samo polecenie jest wysyłane ponownie przez chmurę Tesli z tym kluczem (nieudokumentowany przekaźnik), a bramka przyjmuje je, dopóki w aplikacji Tesla włączony jest **Zdalny dostęp serwisowy** (Ustawienia → Zarządzaj dostępem; pozostaje włączony 30 dni). Polecenia obejmują wtedy 5 minut i są odnawiane co 2½ minuty: około 24 żądań do chmury na godzinę, płatnych w aplikacji Tesla Fleet, bezpłatnych przez konto Tesla. Zamrożenie podąża za odczytami tylko przy tych odnowieniach."
+              "dispatch_cloud_relay": "Gdy firmware Powerwalla odrzuca dispatch lub wznowienie baterii z klucza tej integracji (firmware 27.2.0 Powerwalla 3), to samo polecenie jest wysyłane ponownie przez chmurę Tesli z tym kluczem (nieudokumentowany przekaźnik), a bramka przyjmuje je, dopóki w aplikacji Tesla włączony jest **Zdalny dostęp serwisowy** (Ustawienia → Zarządzaj dostępem; pozostaje włączony 30 dni). Gdy jest wyłączony, integracja otwiera go każdorazowo na 30 minut i zamyka ponownie, gdy polecenia się kończą (w tym czasie do bramki może też dotrzeć wsparcie Tesli); okno otwarte w aplikacji Tesla nigdy nie jest zmieniane. Polecenia obejmują wtedy 5 minut i są odnawiane co 2½ minuty: około 24 żądań do chmury na godzinę, bezpłatnych przez konto Tesla; we własnej aplikacji Tesla Fleet idą przez punkt końcowy, którego Tesla nie dokumentuje ani nie wycenia, więc mogą być płatne. Zamrożenie podąża za odczytami tylko przy tych odnowieniach. Tylko chmura, z włączoną opcją **Odczyt bramy przez chmurę Tesli**: każde polecenie baterii idzie tą drogą (dispatch baterii, `charge_to`, `discharge_to`, zamrożenie i jego przyciski), a jego limity są sprawdzane na poziomie baterii sprzed najwyżej 2½ odczytów (12½ minuty). Maksymalne zasilanie awaryjne też jest uruchamiane i anulowane przez chmurę Tesli."
             }
           },
           "advanced": {
@@ -350,12 +352,14 @@
               "tesla_tariff": "Taryfa Tesla (chmura)",
               "cloud_readings": "Odczyty z chmury, gdy brama jest nieosiągalna",
               "cloud_relay": "Odczyt bramy przez chmurę Tesli",
+              "off_grid_cloud_relay": "Odłączanie od sieci przez chmurę Tesli",
               "diagnostics_gateway_config": "Konfiguracja bramy w diagnostyce"
             },
             "data_description": {
               "tesla_tariff": "Odczytuj z kopii w chmurze taryfę, której Tesla używa do sterowania czasowego (czujniki, kalendarze i akcje odczytu/ustawienia). Tylko chmura.",
               "cloud_readings": "Gdy brama jest nieosiągalna, pokazuj moc, poziom i energię baterii (pozostałą i pełną pojemność) z kopii w chmurze (mają atrybut `source: cloud` i mogą mieć kilka minut). Stan sieci i Sieć podłączona również korzystają z kopii w chmurze, jeśli jest dostępny aktualny odczyt. Liczniki energii pozostają niedostępne. Wyłączone: wszystkie odczyty są niedostępne, dopóki brama nie odpowie.",
-              "cloud_relay": "Tylko chmura, z zarejestrowanym kluczem: sama brama jest odczytywana przez chmurę Tesli (nieudokumentowany przekaźnik), co 5 minut, tylko do odczytu. Dodaje własne encje bramy: alerty, pakiety baterii, firmware, fazy, temperatury falownika. W aplikacji Tesla Fleet każdy odczyt to kilka płatnych żądań. Zmiany nadal idą przez kopię w chmurze. Przeładowuje integrację.",
+              "cloud_relay": "Tylko chmura, z zarejestrowanym kluczem: sama brama jest odczytywana przez chmurę Tesli (nieudokumentowany przekaźnik), co 5 minut, tylko do odczytu. Dodaje własne encje bramy: alerty, pakiety baterii, firmware, fazy, temperatury falownika. We własnej aplikacji Tesla Fleet każdy odczyt to kilka żądań do punktu końcowego, którego Tesla nie dokumentuje ani nie wycenia; mogą być płatne. Zmiany nadal idą przez kopię w chmurze. Przeładowuje integrację.",
+              "off_grid_cloud_relay": "Tylko chmura, z włączoną opcją **Odczyt bramy przez chmurę Tesli**: `go_off_grid`, `reconnect_grid` i ich przyciski wysyłają polecenie przez chmurę Tesli z zarejestrowanym kluczem. Ponowne podłączenie na końcu sesji idzie tą samą drogą: dopóki chmura Tesli lub twoje połączenie z internetem nie działa, Home Assistant nie może ponownie podłączyć Powerwalla (informuje o tym naprawa, a próba jest ponawiana co minutę). Poziom baterii, który kończy sesję, jest odczytywany co 5 minut. Nie dla sesji ograniczania. Przeładowuje integrację.",
               "diagnostics_gateway_config": "Dodaj konfigurację bramy do pobieranej diagnostyki, bez numerów seryjnych, lokalizacji, nazw i danych logowania. Przydatne przy zgłaszaniu błędów."
             }
           },
@@ -395,7 +399,7 @@
           "cloud_backends": "Zapas w chmurze"
         },
         "data_description": {
-          "cloud_backends": "Oferowane są tylko skonfigurowane kopie. Wywołania Fleet API liczą się na koncie deweloperskim Tesli lub w planie Teslemetry."
+          "cloud_backends": "Oferowane są tylko skonfigurowane kopie. Wywołania Teslemetry liczą się w planie Teslemetry. We własnej aplikacji Tesla Fleet Tesla nie pobiera opłat za odczyty i dane lokalizacji."
         }
       },
       "login": {
@@ -447,7 +451,8 @@
       "invalid_token": "Tesla nie przyjęła tego tokenu odświeżania. Mógł wygasnąć albo zostać użyty przez inną aplikację: pobierz nowy z aplikacji do tokenów. Link logowania się nie zmienił.",
       "invalid_callback": "To nie jest adres logowania z linku powyżej. Wklej pełny adres `tesla://auth/callback?code=…` z tego linku (starszy link już nie działa) albo token odświeżania. Link się nie zmienił.",
       "invalid_base_topic": "Użyj liter, cyfr, _ i -, rozdzielonych / (bez spacji, + ani #, i bez / na początku lub końcu).",
-      "base_topic_in_use": "Inny Powerwall już publikuje pod tym tematem bazowym."
+      "base_topic_in_use": "Inny Powerwall już publikuje pod tym tematem bazowym.",
+      "off_grid_cloud_run_on": "Powerwall jest odłączony od sieci przez sesję uruchomioną tutaj i tylko chmura Tesli może go ponownie podłączyć. Najpierw podłącz go ponownie."
     },
     "abort": {
       "no_sites": "Na tym koncie Tesla nie znaleziono żadnej Powerwall. Zaloguj się na konto Tesla, do którego należy Powerwall (to, które pokazuje ją w aplikacji Tesla).",
@@ -469,6 +474,9 @@
         "state_attributes": {
           "expires": {
             "name": "Wygasa"
+          },
+          "opened_by_integration": {
+            "name": "Otwarty przez integrację"
           }
         }
       },
@@ -502,6 +510,9 @@
       },
       "grid_services_active": {
         "name": "Usługi sieciowe aktywne"
+      },
+      "vpp_event_active": {
+        "name": "Zdarzenie VPP aktywne"
       },
       "backup_capable": {
         "name": "Zasilanie awaryjne możliwe"
@@ -680,6 +691,9 @@
       },
       "vpp_backup_reserve": {
         "name": "Rezerwa awaryjna VPP"
+      },
+      "vpp_event": {
+        "name": "Zdarzenie VPP"
       },
       "inverter_ambient_temperature": {
         "name": "Temperatura otoczenia falownika"
@@ -1012,6 +1026,18 @@
       "calibration_delays_left": {
         "name": "Pozostałe odroczenia kalibracji"
       },
+      "pack_cell_temp_min": {
+        "name": "{pack} minimalna temperatura ogniw"
+      },
+      "unit_pack_cell_temp_min": {
+        "name": "Minimalna temperatura ogniw"
+      },
+      "pack_cell_temp_max": {
+        "name": "{pack} maksymalna temperatura ogniw"
+      },
+      "unit_pack_cell_temp_max": {
+        "name": "Maksymalna temperatura ogniw"
+      },
       "pack_inverter_power": {
         "name": "{pack} moc falownika"
       },
@@ -1206,6 +1232,9 @@
     "curtailment_needs_v1r": {
       "message": "Ograniczanie PV wymaga podpisanego (v1r) połączenia z bramą."
     },
+    "off_grid_curtailment_needs_v1r": {
+      "message": "Odłączenie od sieci w celu ograniczania wymaga podpisanego (v1r) połączenia z bramą."
+    },
     "tariff_needs_cloud": {
       "message": "Taryfa Tesla wymaga kopii w chmurze (Owner API lub Tesla Fleet)."
     },
@@ -1347,6 +1376,10 @@
         "max_minutes": {
           "name": "Limit czasu",
           "description": "Zatrzymaj po tylu minutach, nawet jeśli cel nie został osiągnięty (do 24 godzin)."
+        },
+        "follow_load": {
+          "name": "Podążaj za zużyciem domu",
+          "description": "Rozładowuj tylko tyle, ile dom zużywa ponad produkcję słoneczną, do mocy powyżej, aby bateria nie oddawała do sieci: trzyma, gdy słońce pokrywa dom. Domyślnie: wyłączone (stała moc)."
         }
       }
     },
@@ -1652,11 +1685,11 @@
     },
     "battery_commands_not_granted": {
       "title": "Oprogramowanie Powerwall odrzuca polecenia baterii",
-      "description": "Oprogramowanie {firmware} odrzuca sterowanie baterią i wznowienie z kluczem tej integracji („operation not granted”). Sterowanie baterią, przyciski zamrożenia oraz ładowanie lub rozładowanie do poziomu nie działają, dopóki Tesla znów na to nie pozwoli; zmiany ustawień działają normalnie. To powiadomienie zniknie, gdy polecenie baterii zostanie znów przyjęte lub zmieni się oprogramowanie. Z włączoną opcją **Rezerwa awaryjna, gdy oprogramowanie odrzuca dispatch** (Konfiguruj → Dispatch baterii) `charge_to` i zamrożenie „tylko ładowanie” nadal działają, przez rezerwę awaryjną. Z włączoną opcją **Polecenia baterii przez chmurę Tesli, gdy firmware je odrzuca** wszystkie polecenia baterii nadal działają, przez chmurę Tesli, dopóki w aplikacji Tesla włączony jest Zdalny dostęp serwisowy."
+      "description": "Oprogramowanie {firmware} odrzuca sterowanie baterią i wznowienie z kluczem tej integracji („operation not granted”). Sterowanie baterią, przyciski zamrożenia oraz ładowanie lub rozładowanie do poziomu nie działają, dopóki Tesla znów na to nie pozwoli; zmiany ustawień działają normalnie. To powiadomienie zniknie, gdy polecenie baterii zostanie znów przyjęte lub zmieni się oprogramowanie. Z włączoną opcją **Rezerwa awaryjna, gdy oprogramowanie odrzuca dispatch** (Konfiguruj → Dispatch baterii) `charge_to` i zamrożenie „tylko ładowanie” nadal działają, przez rezerwę awaryjną. Z włączoną opcją **Polecenia baterii przez chmurę Tesli, gdy firmware je odrzuca** wszystkie polecenia baterii nadal działają, przez chmurę Tesli (Zdalny dostęp serwisowy jest w tym celu otwierany, gdy jest wyłączony)."
     },
     "remote_service_needed": {
       "title": "Zdalny dostęp serwisowy jest wyłączony",
-      "description": "Firmware Powerwalla odrzuca polecenia baterii z klucza tej integracji, a chmura Tesli nie może ich przekazać, bo Zdalny dostęp serwisowy jest wyłączony. Włącz go w aplikacji Tesla: **Ustawienia → Zarządzaj dostępem → Zdalny dostęp serwisowy** (pozostaje włączony 30 dni). Znika, gdy polecenie przejdzie lub bramka zgłosi go jako włączony."
+      "description": "Firmware Powerwalla odrzuca polecenia baterii z klucza tej integracji, a chmura Tesli nie może ich przekazać, bo Zdalny dostęp serwisowy jest wyłączony i nie udało się go stąd otworzyć. Włącz go w aplikacji Tesla: **Ustawienia → Zarządzaj dostępem → Zdalny dostęp serwisowy** (pozostaje włączony 30 dni). Znika, gdy polecenie przejdzie lub bramka zgłosi go jako włączony."
     },
     "powerwall_follower_hidden": {
       "title": "Brak jednego Powerwall 3 w odczytach",

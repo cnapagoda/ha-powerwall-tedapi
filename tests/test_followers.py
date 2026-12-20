@@ -7,7 +7,7 @@ from unittest.mock import patch
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er, issue_registry as ir
 
-from custom_components.tesla_tedapi.const import DOMAIN
+from custom_components.tesla_tedapi.const import CONF_HIDE_FOLLOWER_ISSUE, DOMAIN
 from custom_components.tesla_tedapi.coordinator import (
     FOLLOWER_MISSING_POLLS,
     _battery_units,
@@ -246,6 +246,7 @@ async def test_hidden_follower_raises_a_repair_then_clears(hass: HomeAssistant, 
     await _poll(hass, entry, 2)
     issue = _issue(hass, entry)
     assert issue is not None and issue.translation_key == "powerwall_follower_hidden"
+    assert issue.is_persistent is False
     assert issue.translation_placeholders["count"] == "1"
     diagnostics = await async_get_config_entry_diagnostics(hass, entry)
     assert diagnostics["data"]["missing_powerwalls"] == 1  # a count, not the serial
@@ -271,7 +272,10 @@ async def test_follower_repair_on_the_wifi_password_connection(hass: HomeAssista
     entry = await _setup(hass, WIFI)
     await _poll(hass, entry, FOLLOWER_MISSING_POLLS)
     assert _issue(hass, entry).translation_key == "powerwall_follower_missing"
+    # Unload leaves it, so an Ignore survives a reload. Removing the entry deletes it.
     await hass.config_entries.async_unload(entry.entry_id)
+    assert _issue(hass, entry) is not None
+    await hass.config_entries.async_remove(entry.entry_id)
     assert _issue(hass, entry) is None
 
 
@@ -309,6 +313,112 @@ async def test_failed_vitals_read_is_not_a_missing_follower(hass: HomeAssistant,
     with patch.object(FakePowerwall, "vitals", side_effect=ConnectionError("gateway hiccup")):
         await _poll(hass, entry, FOLLOWER_MISSING_POLLS + 1)
         assert entry.runtime_data.coordinator.data["missing_powerwalls"] is None
+    assert _issue(hass, entry) is None
+
+
+async def test_failed_vitals_read_leaves_an_ignored_repair(hass: HomeAssistant, fake_powerwall) -> None:
+    """None means this reading can't tell. Deleting the repair there used to
+    raise it again, with a new created time, so Ignore did not stick."""
+    FakePowerwall.battery_blocks = BLOCKS
+    entry = await _setup(hass, V1R)
+    # Setup's first read counts. One short of the repair, then a failed vitals
+    # read, which must not reset that count.
+    await _poll(hass, entry, FOLLOWER_MISSING_POLLS - 2)
+    assert _issue(hass, entry) is None
+    with patch.object(FakePowerwall, "vitals", side_effect=ConnectionError("gateway hiccup")):
+        await _refresh(hass, entry)
+    assert _issue(hass, entry) is None
+    await _refresh(hass, entry)
+    issue = _issue(hass, entry)
+    created = issue.created
+    ir.async_ignore_issue(hass, DOMAIN, issue.issue_id, True)
+    with patch.object(FakePowerwall, "vitals", side_effect=ConnectionError("gateway hiccup")):
+        await _refresh(hass, entry)
+    kept = _issue(hass, entry)
+    assert kept is not None and kept.created == created and kept.dismissed_version is not None
+    await _poll(hass, entry, 2)
+    again = _issue(hass, entry)
+    assert again is not None and again.created == created and again.dismissed_version is not None
+
+
+async def test_ignore_survives_a_reload_until_the_followers_are_back(hass: HomeAssistant,
+                                                                     fake_powerwall) -> None:
+    FakePowerwall.battery_blocks = BLOCKS
+    entry = await _setup(hass, V1R)
+    await _poll(hass, entry, FOLLOWER_MISSING_POLLS)
+    issue = _issue(hass, entry)
+    created = issue.created
+    ir.async_ignore_issue(hass, DOMAIN, issue.issue_id, True)
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    kept = _issue(hass, entry)
+    assert kept is not None and kept.created == created and kept.dismissed_version is not None
+    assert kept.is_persistent is False
+    await _poll(hass, entry, FOLLOWER_MISSING_POLLS)
+    again = _issue(hass, entry)
+    assert again is not None and again.created == created and again.dismissed_version is not None
+    FakePowerwall.extra_packs = FOLLOWER_VITALS
+    await _refresh(hass, entry)
+    assert _issue(hass, entry) is None
+
+
+async def test_hide_follower_option_removes_the_repair(hass: HomeAssistant, fake_powerwall) -> None:
+    from homeassistant.data_entry_flow import FlowResultType  # noqa: PLC0415
+
+    FakePowerwall.battery_blocks = BLOCKS
+    entry = await _setup(hass, V1R)
+    await _poll(hass, entry, FOLLOWER_MISSING_POLLS)
+    assert _issue(hass, entry) is not None
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "settings"})
+    alerts = result["data_schema"].schema["alerts"].schema.schema
+    assert CONF_HIDE_FOLLOWER_ISSUE in {str(key) for key in alerts}
+    coordinator = entry.runtime_data.coordinator
+    with patch.object(hass.config_entries, "async_reload") as reload:
+        hass.config_entries.async_update_entry(
+            entry, options={**entry.options, CONF_HIDE_FOLLOWER_ISSUE: True})
+        await hass.async_block_till_done()
+        reload.assert_not_called()
+    assert entry.runtime_data.coordinator is coordinator
+    assert entry.options[CONF_HIDE_FOLLOWER_ISSUE] is True
+    assert _issue(hass, entry) is None
+    await _poll(hass, entry, FOLLOWER_MISSING_POLLS)
+    assert _issue(hass, entry) is None
+    # The settings form offers the switch, off unless chosen.
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {
+        "general": {}, "alerts": {CONF_HIDE_FOLLOWER_ISSUE: False}, "dispatch": {},
+        "advanced_no_cloud": {}})
+    await hass.async_block_till_done()
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert entry.options[CONF_HIDE_FOLLOWER_ISSUE] is False
+
+
+async def test_hide_follower_option_clears_an_unreachable_gateway(hass: HomeAssistant, fake_powerwall) -> None:
+    """A failed poll does not clear the repair. With the option on, it does,
+    so the notice is not stuck while the gateway can't be reached."""
+    FakePowerwall.battery_blocks = BLOCKS
+    entry = await _setup(hass, V1R)
+    await _poll(hass, entry, FOLLOWER_MISSING_POLLS)
+    assert _issue(hass, entry) is not None
+    fake_powerwall.fail_local = True
+    await _refresh(hass, entry)
+    assert _issue(hass, entry) is not None
+    fake_powerwall.fail_local = False
+    hass.config_entries.async_update_entry(entry, options={**entry.options, CONF_HIDE_FOLLOWER_ISSUE: True})
+    await hass.async_block_till_done()
+    assert _issue(hass, entry) is None
+    fake_powerwall.fail_local = True
+    await _refresh(hass, entry)
+    assert _issue(hass, entry) is None
+
+
+async def test_cloud_only_does_not_keep_the_follower_repair(hass: HomeAssistant, fake_powerwall) -> None:
+    FakePowerwall.battery_blocks = BLOCKS
+    entry = await _setup(hass, V1R)
+    await _poll(hass, entry, FOLLOWER_MISSING_POLLS)
+    assert _issue(hass, entry) is not None
+    entry.runtime_data.coordinator.cloud_only = True
+    await _refresh(hass, entry)
     assert _issue(hass, entry) is None
 
 

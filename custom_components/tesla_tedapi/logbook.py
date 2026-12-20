@@ -1,10 +1,10 @@
 """Logbook entries for the integration's events, in Home Assistant's language."""
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from typing import Any
 
-from homeassistant.components.logbook import LOGBOOK_ENTRY_MESSAGE, LOGBOOK_ENTRY_NAME
+from homeassistant.components.logbook.const import LOGBOOK_ENTRY_MESSAGE, LOGBOOK_ENTRY_NAME
 from homeassistant.core import Event, HomeAssistant, callback
 
 from .const import (
@@ -48,12 +48,12 @@ def _reason(t: Texts, group: str, known: dict[str, str], reason: Any) -> str:
     return t.get(group, reason, known[reason]) if reason in known else reason
 
 
-def _firmware(t: Texts, data: dict[str, Any]) -> str:
+def _firmware(t: Texts, data: Mapping[str, Any]) -> str:
     return t.get(LOGBOOK, "firmware_updated", FIRMWARE_UPDATED,
                  previous=data.get("previous_version"), version=data.get("version"))
 
 
-def _outage(t: Texts, data: dict[str, Any]) -> str:
+def _outage(t: Texts, data: Mapping[str, Any]) -> str:
     if data.get("phase") == "started":
         return t.get(LOGBOOK, "outage_started", OUTAGE_STARTED)
     seconds = data.get("duration_seconds")
@@ -62,17 +62,17 @@ def _outage(t: Texts, data: dict[str, Any]) -> str:
     return t.get(LOGBOOK, "outage_ended_unknown", OUTAGE_ENDED_UNKNOWN)
 
 
-def _dispatch(t: Texts, data: dict[str, Any]) -> str:
+def _dispatch(t: Texts, data: Mapping[str, Any]) -> str:
     return t.get(LOGBOOK, "dispatch_ended", DISPATCH_ENDED,
                  reason=_reason(t, DISPATCH_END_REASON, DISPATCH_REASONS, data.get("reason")))
 
 
-def _off_grid(t: Texts, data: dict[str, Any]) -> str:
+def _off_grid(t: Texts, data: Mapping[str, Any]) -> str:
     return t.get(LOGBOOK, "off_grid_ended", OFF_GRID_ENDED,
                  reason=_reason(t, OFF_GRID_END_REASON, OFF_GRID_REASONS, data.get("reason")))
 
 
-MESSAGES: dict[str, Callable[[Texts, dict[str, Any]], str]] = {
+MESSAGES: dict[str, Callable[[Texts, Mapping[str, Any]], str]] = {
     EVENT_FIRMWARE_UPDATED: _firmware,
     EVENT_GRID_OUTAGE: _outage,
     EVENT_DISPATCH_ENDED: _dispatch,
@@ -93,7 +93,7 @@ def async_describe_events(
 
         @callback
         def describe(event: Event,
-                     message: Callable[[Texts, dict[str, Any]], str] = message) -> dict[str, str]:
+                     message: Callable[[Texts, Mapping[str, Any]], str] = message) -> dict[str, str]:
             return {LOGBOOK_ENTRY_NAME: name(event),
                     LOGBOOK_ENTRY_MESSAGE: message(shared_texts(hass), event.data)}
 

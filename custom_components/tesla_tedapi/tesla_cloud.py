@@ -16,7 +16,6 @@ import os
 from typing import Any
 
 from aiopytedapi import cloud as tesla
-from aiopytedapi.cloud import KEY_PENDING, KEY_REMOVED, KEY_TIMEOUT, KEY_VERIFIED  # noqa: F401
 
 from .const import AUTH_FILE, SITE_FILE
 
@@ -33,6 +32,12 @@ TeslaAuthError = tesla.CloudAuthError
 # Signed in, but the Owner API refuses the token (HTTP 403). Tesla does this
 # for tokens whose sign-in was made in a normal browser.
 TeslaRefused = tesla.CloudTokenRejectedError
+
+# What became of a key registration (config flow).
+KEY_PENDING = tesla.KEY_PENDING
+KEY_REMOVED = tesla.KEY_REMOVED
+KEY_TIMEOUT = tesla.KEY_TIMEOUT
+KEY_VERIFIED = tesla.KEY_VERIFIED
 
 # The sign-in link, with `code_verifier` and `state` to finish it.
 LoginStart = tesla.LoginRequest
@@ -170,7 +175,8 @@ def public_der_of(key: Any) -> bytes:
     """The public key as the Powerwall takes it (PKCS#1 DER)."""
     from cryptography.hazmat.primitives import serialization  # noqa: PLC0415
 
-    return key.public_key().public_bytes(serialization.Encoding.DER, serialization.PublicFormat.PKCS1)
+    der: bytes = key.public_key().public_bytes(serialization.Encoding.DER, serialization.PublicFormat.PKCS1)
+    return der
 
 
 def key_paths(folder: str, public_der: bytes | None = None) -> tuple[str, str]:

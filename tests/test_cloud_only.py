@@ -4,7 +4,7 @@ and the settings, through a Tesla sign-in. Reconfigure adds a local
 connection later, or stops using one; the entry and its entities stay."""
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
 
 from homeassistant import config_entries
@@ -13,10 +13,12 @@ from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import device_registry as dr, entity_registry as er
+from homeassistant.util import dt as dt_util
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.tesla_tedapi import tesla_cloud
+from custom_components.tesla_tedapi.cloud import backup_hours, outage_history
 from custom_components.tesla_tedapi.const import DOMAIN
 from custom_components.tesla_tedapi.diagnostics import async_get_config_entry_diagnostics
 from custom_components.tesla_tedapi.flows import FLOWS
@@ -109,7 +111,7 @@ async def test_readings_and_settings_come_from_the_cloud(hass: HomeAssistant, fa
         "battery_discharge_power", "battery_charge_power", "battery_level", "battery_full_capacity",
         "battery_energy_remaining", "backup_time_remaining", "grid_status", "setup_health", "grid_connected",
         "storm_watch_active", "backup_capable", "backup_reserve", "operation_mode", "grid_export", "grid_charging",
-        "storm_watch",
+        "storm_watch", "grid_services_active", "grid_services_power",
         *ENERGY, *(f"{key}_today" for key in ENERGY), *(f"flow_{name}" for name in FLOWS)}
     assert entry.runtime_data.dispatch is None and entry.runtime_data.off_grid is None
     # Backup time from the cloud's figures: the usable 7.61 kWh at 754.4 W.
@@ -219,8 +221,9 @@ async def test_the_clouds_own_energy_appears_when_counted(hass: HomeAssistant, f
     with patch.object(FakePowerwall, "_site_power", _live):
         entry = await _setup(hass, CLOUD)
     coordinator = entry.runtime_data.coordinator
-    FakePowerwall.history = {**HISTORY, "lifetime": [{**YEAR, "grid_services_energy_exported": 12_500,
-                                                       "generator_energy_exported": 2_000}]}
+    # Counted today: the lifetime counters grow by the day's totals.
+    FakePowerwall.history = {**HISTORY, "day": [{**TODAY, "grid_services_energy_exported": 12_500,
+                                                 "generator_energy_exported": 2_000}]}
     for backend in coordinator.backends:
         backend.history = None
     await _refresh(hass, entry)
@@ -228,10 +231,10 @@ async def test_the_clouds_own_energy_appears_when_counted(hass: HomeAssistant, f
     assert hass.states.get(_eid(hass, "sensor", "generator_energy_produced")).state == "2.0"
     assert _eid(hass, "sensor", "grid_services_energy_imported") is None
 
-    FakePowerwall.history = HISTORY  # counted before: the sensors stay
+    FakePowerwall.history = HISTORY  # counted before: the sensors stay, and never go back
     assert await hass.config_entries.async_reload(entry.entry_id)
     await hass.async_block_till_done()
-    assert hass.states.get(_eid(hass, "sensor", "generator_energy_produced")).state == "0.0"
+    assert hass.states.get(_eid(hass, "sensor", "generator_energy_produced")).state == "2.0"
 
 
 async def test_energy_keeps_the_last_totals_while_the_cloud_has_none(hass: HomeAssistant, fake_powerwall) -> None:
@@ -258,11 +261,12 @@ def test_history_totals_and_day() -> None:
     assert history_day(history("energy", {"timestamp": "2026-12-14T00:00:00Z"})).isoformat() == "2026-12-14"
     assert history_totals(None)["grid_energy_imported"] == 0.0
     assert history_totals(history("power", YEAR))["grid_energy_imported"] == 0.0  # not an energy history
-    totals = energy_history({"lifetime": history("energy", YEAR, {"grid_energy_imported": "x",
-                                                                  "generator_energy_exported": 1234.4}),
-                             "day": None})
+    lifetime = history_totals(history("energy", YEAR,
+                                      {"grid_energy_imported": "x", "generator_energy_exported": 1234.4}))
+    assert lifetime["generator_energy_produced"] == 1.234  # the cloud's name, the sensor's key, 3 decimals
+    totals = energy_history(None, {}, lifetime)
     assert totals["energy"]["grid_energy_imported"] == 2000.0 and totals["energy"]["solar_energy_produced"] == 5000.0
-    assert totals["energy"]["generator_energy_produced"] == 1.234  # the cloud's name, the sensor's key, 3 decimals
+    assert totals["energy"]["generator_energy_produced"] == 1.234
     assert totals["energy_today"]["grid_energy_imported"] == 0.0 and totals["energy_day"] is None
     assert totals["flows"]["battery_to_grid"] == 500.0
 
@@ -296,10 +300,199 @@ async def test_energy_through_a_fleet_api_sign_in(hass: HomeAssistant, fake_powe
     fleet.history = HISTORY
     entry = await _setup_fleet(hass, {"connection_mode": "cloud", "scan_interval": 30, **TESLEMETRY})
     assert hass.states.get(_eid(hass, "sensor", "grid_energy_imported")).state == "4000.0"
-    assert entry.runtime_data.coordinator.data["energy_backend"] == "tesla_fleet"
-    history = [path for method, path, _ in fleet.calls if "calendar_history" in path]
+    coordinator = entry.runtime_data.coordinator
+    assert coordinator.data["energy_backend"] == "tesla_fleet"
+    history = [path for method, path, _ in fleet.calls if "calendar_history" in path and "kind=backup" not in path]
     assert history and all("kind=energy" in p and "time_zone=Australia%2FAdelaide" in p for p in history)
     assert {p.split("period=")[1].split("&")[0] for p in history} == {"day", "lifetime"}
+
+    # After midnight: the finished day is read within its own bounds.
+    yesterday = coordinator.cloud_counters.day - timedelta(days=1)
+    coordinator.cloud_counters.day = yesterday
+    fleet.history = {**HISTORY, yesterday.isoformat(): [TODAY]}
+    fleet.calls.clear()
+    for backend in coordinator.backends:
+        backend.history = None
+    await _refresh(hass, entry)
+    days = [path for method, path, _ in fleet.calls if "start_date=" in path]
+    assert len(days) == 1 and f"start_date={yesterday.isoformat()}T00%3A00%3A00%2B10%3A30" in days[0]
+    assert "end_date=" in days[0] and "period=day" in days[0]
+    assert hass.states.get(_eid(hass, "sensor", "grid_energy_imported")).state == "4002.0"
+
+
+async def test_the_counters_grow_by_the_day_totals(hass: HomeAssistant, fake_powerwall, hass_storage) -> None:
+    """2.12.0: Tesla's lifetime history nets energy that went both ways in
+    each 4-hour entry, so it starts the counters only; then each finished
+    day's own total is added, read again after midnight."""
+    with patch.object(FakePowerwall, "_site_power", _live):
+        entry = await _setup(hass, CLOUD)
+    coordinator = entry.runtime_data.coordinator
+    reads = cloud(fake_powerwall).history_reads
+    assert reads.count("lifetime") == 1
+    # Started from the lifetime history (4000 kWh, today's 2 kWh included).
+    assert hass.states.get(_eid(hass, "sensor", "grid_energy_exported")).state == "4000.0"
+    today = coordinator.cloud_counters.day
+    assert coordinator.cloud_counters.base["grid_energy_exported"] == 3998.0
+
+    # Later reads ask for today's history only.
+    for backend in coordinator.backends:
+        backend.history = None
+    await _refresh(hass, entry)
+    assert reads.count("lifetime") == 1 and reads[-1] == "day"
+
+    # The day last seen was yesterday: its own total (2 kWh) is added.
+    yesterday = today - timedelta(days=1)
+    coordinator.cloud_counters.day = yesterday
+    FakePowerwall.history = {**HISTORY, yesterday.isoformat(): [TODAY]}
+    for backend in coordinator.backends:
+        backend.history = None
+    await _refresh(hass, entry)
+    assert reads[-1] == yesterday.isoformat() and reads.count("lifetime") == 1
+    assert hass.states.get(_eid(hass, "sensor", "grid_energy_exported")).state == "4002.0"
+    assert coordinator.data["energy_today"]["grid_energy_exported"] == 2.0
+    await coordinator.async_save_state()
+    saved = hass_storage[f"{DOMAIN}.{entry.entry_id}"]["data"]["cloud_energy"]
+    assert saved["day"] == today.isoformat() and saved["last"]["grid_energy_exported"] == 4002.0
+
+    # A finished day that can't be read: its last totals stand in.
+    coordinator.cloud_counters.day = yesterday
+    FakePowerwall.history = HISTORY
+    for backend in coordinator.backends:
+        backend.history = None
+    await _refresh(hass, entry)
+    assert reads[-1] == yesterday.isoformat() and reads.count("lifetime") == 1
+    assert hass.states.get(_eid(hass, "sensor", "grid_energy_exported")).state == "4004.0"
+
+    # A restart continues from the saved counters.
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert hass.states.get(_eid(hass, "sensor", "grid_energy_exported")).state == "4004.0"
+    assert reads.count("lifetime") == 1
+
+    # No entry yet today (just after midnight): the counters stay.
+    FakePowerwall.history = {**HISTORY, "day": [{"timestamp": None}]}
+    for backend in entry.runtime_data.coordinator.backends:
+        backend.history = None
+    await _refresh(hass, entry)
+    assert hass.states.get(_eid(hass, "sensor", "grid_energy_exported")).state == "4004.0"
+
+
+# -- 2.12.0: Tesla's own backup time and its backup history (the outages) -------
+
+
+def _backup_history() -> tuple[dict, datetime]:
+    """Tesla's backup history: one event today (a 94.6 s run, in
+    milliseconds), one 40 days ago, and entries that can't be read."""
+    today = dt_util.now().replace(hour=0, minute=0, second=0, microsecond=0)
+    return {"events": [{"timestamp": today.isoformat(), "duration": 94600},
+                       {"timestamp": (today - timedelta(days=40)).isoformat(), "duration": 134626},
+                       {"timestamp": "soon", "duration": 5}, {"timestamp": today.isoformat(), "duration": None},
+                       {"timestamp": "2026-01-01T00:00:00", "duration": 5}, "junk"],
+            "events_count": 2, "total_events": 7}, today
+
+
+def _outage_states(hass: HomeAssistant) -> dict[str, str]:
+    return {key: hass.states.get(_eid(hass, "sensor", key)).state for key in (
+        "last_grid_outage_duration", "grid_outages_month", "grid_outage_time_month")}
+
+
+async def test_backup_time_and_outages_from_tesla(hass: HomeAssistant, fake_powerwall) -> None:
+    FakePowerwall.backup_time = {"time_remaining_hours": 61.62571359061257}
+    FakePowerwall.backup_history, today = _backup_history()
+    with patch.object(FakePowerwall, "_site_power", _live):
+        entry = await _setup(hass, CLOUD)
+        backup = hass.states.get(_eid(hass, "sensor", "backup_time_remaining"))
+        assert backup.state == "61.63" and backup.attributes["basis"] == "tesla"
+        last = hass.states.get(_eid(hass, "sensor", "last_grid_outage"))
+        assert dt_util.parse_datetime(last.state) == today
+        assert dt_util.parse_datetime(last.attributes["ended"]) == today + timedelta(seconds=94.6)
+        assert last.attributes["ongoing"] is False and last.attributes["source"] == "cloud"
+        assert _outage_states(hass) == {"last_grid_outage_duration": "1.6", "grid_outages_month": "1",
+                                        "grid_outage_time_month": "1.6"}
+        assert entry.runtime_data.coordinator.data["outages"]["total_count"] == 7
+        requests = list(FakePowerwall.cloud_requests)
+        # (and the VPP programs, once: refused here, so not asked again)
+        assert requests == ["GET api/1/energy_sites/42/backup_time_remaining", "history backup month",
+                            "GET api/1/energy_sites/42/programs"]
+
+        # Not read again at every poll: 5 minutes, and an hour.
+        await _refresh(hass, entry)
+        assert FakePowerwall.cloud_requests == requests
+
+        # Tesla gives neither any more: our own figure is shown, and the
+        # outages stay as last read.
+        FakePowerwall.backup_time = FakePowerwall.backup_history = None
+        for backend in entry.runtime_data.coordinator.backends:
+            backend.backup_time = backend.outages = None
+        await _refresh(hass, entry)
+        assert len(FakePowerwall.cloud_requests) == 5
+        backup = hass.states.get(_eid(hass, "sensor", "backup_time_remaining"))
+        assert backup.state != "61.63" and "basis" not in backup.attributes
+        assert _outage_states(hass)["grid_outages_month"] == "1"
+
+        # A failing backup isn't asked.
+        for backend in entry.runtime_data.coordinator.backends:
+            backend.backup_time = backend.outages = None
+            backend.failures = 10
+        await _refresh(hass, entry)
+        coordinator = entry.runtime_data.coordinator
+        assert await hass.async_add_executor_job(coordinator._cloud_backup_time) is None
+        assert len(FakePowerwall.cloud_requests) == 5
+
+
+async def test_no_backup_history_makes_no_outage_sensors(hass: HomeAssistant, fake_powerwall) -> None:
+    with patch.object(FakePowerwall, "_site_power", _live):
+        entry = await _setup(hass, CLOUD)
+    assert _eid(hass, "sensor", "last_grid_outage") is None
+    assert entry.runtime_data.coordinator.data["outages"]["last_start"] is None
+    assert "basis" not in hass.states.get(_eid(hass, "sensor", "backup_time_remaining")).attributes
+
+
+async def test_a_local_entry_never_asks_tesla_for_them(hass: HomeAssistant, fake_powerwall) -> None:
+    FakePowerwall.backup_time = {"time_remaining_hours": 10}
+    FakePowerwall.backup_history, _ = _backup_history()
+    entry = await _setup(hass, {**V1R, **ACCOUNT})
+    await _refresh(hass, entry)
+    # Only the VPP programs (#62; refused here, so asked once).
+    assert FakePowerwall.cloud_requests == ["GET api/1/energy_sites/42/programs"]
+    assert "source" not in hass.states.get(_eid(hass, "sensor", "last_grid_outage")).attributes
+
+
+async def test_backup_time_and_outages_through_a_fleet_api_sign_in(hass: HomeAssistant, fake_powerwall,
+                                                                   fleet) -> None:
+    fleet.info["installation_time_zone"] = "Australia/Adelaide"
+    fleet.live = {"solar_power": 0.0, "load_power": 900.0, "percentage_charged": 40.0,
+                  "timestamp": datetime.now(UTC).isoformat(), "island_status": "on_grid"}
+    fleet.backup_time = {"time_remaining_hours": 151.27915471375368}
+    fleet.backup_history, today = _backup_history()
+    await _setup_fleet(hass, {"connection_mode": "cloud", "scan_interval": 30, **TESLEMETRY})
+    backup = hass.states.get(_eid(hass, "sensor", "backup_time_remaining"))
+    assert backup.state == "151.28" and backup.attributes["basis"] == "tesla"
+    assert dt_util.parse_datetime(hass.states.get(_eid(hass, "sensor", "last_grid_outage")).state) == today
+    assert _outage_states(hass)["grid_outage_time_month"] == "1.6"
+    paths = [path for method, path, _ in fleet.calls if method == "GET"]
+    assert sum(path.endswith("/backup_time_remaining") for path in paths) == 1
+    history = [path for path in paths if "kind=backup" in path]
+    assert history == ["api/1/energy_sites/42/calendar_history?kind=backup&period=month"
+                       "&time_zone=Australia%2FAdelaide"]
+
+
+def test_backup_hours_and_outage_history() -> None:
+    now = datetime(2026, 12, 15, 10, 0, tzinfo=UTC)
+    assert backup_hours({"time_remaining_hours": 42}) == 42.0
+    for answer in (None, {}, {"time_remaining_hours": None}, {"time_remaining_hours": True},
+                   {"time_remaining_hours": -1}, "junk"):
+        assert backup_hours(answer) is None
+    for answer in (None, {}, {"events": None}, "junk"):
+        assert outage_history(answer, now) is None
+    none = outage_history({"events": []}, now)
+    assert none["last_start"] is None and none["last_end"] is None and none["last_duration"] is None
+    assert (none["month_count"], none["month_seconds"], none["total_count"], none["ongoing"]) == (0, 0, 0, False)
+    # Without total_events, the events read are the count.
+    two = outage_history({"events": [{"timestamp": "2026-12-13T12:05:15+10:30", "duration": 94600},
+                                     {"timestamp": "2026-12-01T08:33:50+10:30", "duration": 134626}]}, now)
+    assert two["total_count"] == 2 and two["last_duration"] == 94.6
+    assert two["last_start"] == datetime(2026, 12, 13, 1, 35, 15, tzinfo=UTC)
 
 
 async def test_the_site_infos_extras(hass: HomeAssistant, fake_powerwall, fleet,
@@ -348,9 +541,10 @@ async def test_the_site_infos_extras(hass: HomeAssistant, fake_powerwall, fleet,
     assert full.state == "26.0" and "basis" not in full.attributes
 
 
-async def test_own_fleet_app_is_read_every_five_minutes(hass: HomeAssistant, fake_powerwall, fleet) -> None:
-    """2.11.0: Tesla bills the calls on the user's own Fleet app, so its live
-    status is read like the Owner API's; Teslemetry's plan allows a minute."""
+async def test_fleet_api_live_status_every_minute(hass: HomeAssistant, fake_powerwall, fleet) -> None:
+    """2.12.0: the live status is read every minute through the Fleet API,
+    Teslemetry and the user's own app alike (Tesla doesn't charge for it);
+    the rate-limited Owner API every 5 minutes."""
     fleet.live = {"island_status": "on_grid", "percentage_charged": 40.0, "timestamp": datetime.now(UTC).isoformat()}
     teslemetry = await _setup_fleet(hass, {"connection_mode": "cloud", "scan_interval": 30, **TESLEMETRY})
     assert [b.live_seconds for b in teslemetry.runtime_data.coordinator.backends] == [60]
@@ -358,11 +552,11 @@ async def test_own_fleet_app_is_read_every_five_minutes(hass: HomeAssistant, fak
     own_app = {"fleet_provider": "tesla_fleet", "fleet_site_id": 42, "auth_implementation": "tesla_tedapi_x",
                "fleet_server": "https://fleet-api.prd.na.vn.cloud.tesla.com", "token": {"access_token": "x"}}
     entry = await _setup_fleet(hass, {"connection_mode": "cloud", "scan_interval": 30, **own_app})
-    assert [b.live_seconds for b in entry.runtime_data.coordinator.backends] == [300]
+    assert [b.live_seconds for b in entry.runtime_data.coordinator.backends] == [60]
     assert hass.states.get(_eid(hass, "sensor", "grid_status")).state == "up"
     with patch.object(FakePowerwall, "_site_power", _live):
         both = await _setup_fleet(hass, {**CLOUD, **own_app}, "owner_then_fleet")
-    assert [b.live_seconds for b in both.runtime_data.coordinator.backends] == [300, 300]
+    assert [b.live_seconds for b in both.runtime_data.coordinator.backends] == [300, 60]
 
 
 # -- the cloud relay (item 10) ---------------------------------------------------

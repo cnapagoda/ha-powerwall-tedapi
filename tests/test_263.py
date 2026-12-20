@@ -155,7 +155,7 @@ async def test_inputs_that_never_produced_are_removed(hass: HomeAssistant, fake_
     ids = {name: _register_input(hass, entry, name) for name in ("B", "C", "D")}
     stats = {ids["B"]["power"]: [{"max": 1.0}], ids["C"]["power"]: [{"max": 3000.0}, {"max": None}]}
     recorder = SimpleNamespace(async_add_executor_job=hass.async_add_executor_job)
-    with (patch("homeassistant.components.recorder.get_instance", return_value=recorder),
+    with (patch("homeassistant.helpers.recorder.get_instance", return_value=recorder),
           patch("homeassistant.components.recorder.statistics.statistics_during_period",
                 return_value=stats)):
         assert await hass.config_entries.async_setup(entry.entry_id)
@@ -172,7 +172,7 @@ async def test_cleanup_without_a_recorder_keeps_everything(hass: HomeAssistant, 
     entry = MockConfigEntry(domain=DOMAIN, unique_id=DIN, data=V1R, title="Powerwall")
     entry.add_to_hass(hass)
     ids = _register_input(hass, entry, "B")
-    with patch("homeassistant.components.recorder.get_instance", side_effect=KeyError("recorder")):
+    with patch("homeassistant.helpers.recorder.get_instance", side_effect=KeyError("recorder")):
         assert await hass.config_entries.async_setup(entry.entry_id)
         await hass.async_block_till_done()
     assert er.async_get(hass).async_get(ids["power"]) is not None

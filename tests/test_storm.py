@@ -101,8 +101,10 @@ async def test_storm_watch_through_owner_api(hass: HomeAssistant, fake_powerwall
     assert hass.states.get(switch).state == "off"
     assert hass.states.get(switch).attributes["cloud_backend"] == "owner_api"
     assert hass.states.get(_eid(hass, "binary_sensor", "storm_watch_active")).state == "off"
+    # Tesla reports grid services as inactive, on a site not enrolled in
+    # them: shown all the same, as a VPP event can run there (#62).
+    assert hass.states.get(_eid(hass, "binary_sensor", "grid_services_active")).state == "off"
     # Not reported by this site: no entity.
-    assert _eid(hass, "binary_sensor", "grid_services_active") is None
     assert _eid(hass, "number", "off_grid_reserve") is None
 
     await hass.services.async_call("switch", "turn_on", {"entity_id": switch}, blocking=True)

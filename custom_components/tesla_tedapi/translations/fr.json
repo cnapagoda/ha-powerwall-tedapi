@@ -171,7 +171,7 @@
           "rsa_key_path": "Chemin complet du fichier de clé privée sur l'hôte Home Assistant, par exemple `/config/tesla_tedapi/tedapi_rsa_private.pem`. Laissez vide pour utiliser la connexion par mot de passe Wi-Fi (lecture seule).",
           "wifi_host": "L'adresse du point d'accès Wi-Fi de la Powerwall (généralement `192.168.91.1`), utilisée quand l'adresse du réseau domestique ne répond plus. Laissez vide si Home Assistant ne peut pas joindre le point d'accès. Sert aussi à lire les Powerwall 3 suiveurs, que la connexion signée ne joint pas par le réseau domestique.",
           "customer_password": "Seulement si le mot de passe de connexion client de la passerelle a été modifié et ne correspond plus à l'étiquette (par exemple par l'installateur, ou sur la page web d'un ancien firmware). Utilisé tel quel pour cette connexion ; laissez vide pour le déduire du mot de passe de la passerelle.",
-          "cloud_only": "Ne plus utiliser la connexion locale. Les mesures et les réglages passent alors par le cloud de Tesla ; le pilotage de la batterie, la réserve maximale, le mode hors réseau, les alertes, les compteurs d'énergie et les capteurs par batterie cessent de fonctionner. L'adresse, le mot de passe et la clé restent enregistrés : pour revenir, rouvrez Reconfigurer et validez le formulaire.",
+          "cloud_only": "Ne plus utiliser la connexion locale. Les mesures et les réglages passent alors par le cloud de Tesla ; le pilotage de la batterie, la réserve maximale, le mode hors réseau, les alertes, les compteurs d'énergie et les capteurs par batterie cessent de fonctionner. Avec la clé, l'option **Lire la passerelle via le cloud Tesla** en rétablit la plupart. L'adresse, le mot de passe et la clé restent enregistrés : pour revenir, rouvrez Reconfigurer et validez le formulaire.",
           "no_customer_login": "Pour une passerelle qui refuse ici son mot de passe quand vous n'avez pas le mot de passe client (certaines passerelles n'acceptent plus celui par défaut). La connexion signée utilise alors la clé seule et ne se connecte jamais ; le champ du mot de passe client est ignoré. Sans la connexion, la passerelle ne donne pas ses compteurs d'énergie : les capteurs d'énergie totale et journalière, la vérification du compteur réseau, l'énergie utilisée par le Powerwall et le rendement aller-retour de la batterie ne sont pas créés."
         }
       },
@@ -318,11 +318,13 @@
             "name": "Alertes",
             "data": {
               "status_alert_events": "Événements d'alerte aussi pour les alertes d'état",
-              "problem_minutes": "Délai avant problème"
+              "problem_minutes": "Délai avant problème",
+              "hide_follower_issue": "Ne pas avertir quand une Powerwall 3 suiveuse manque"
             },
             "data_description": {
               "status_alert_events": "Les alertes d'état comme \"Export limited\" décrivent un fonctionnement normal et certaines vont et viennent toutes les quelques minutes ; par défaut, seuls les avis, avertissements et défauts créent des événements d'alerte.",
-              "problem_minutes": "Durée pendant laquelle un avertissement ou un défaut doit persister avant que le capteur Problème s'active et qu'une réparation soit signalée."
+              "problem_minutes": "Durée pendant laquelle un avertissement ou un défaut doit persister avant que le capteur Problème s'active et qu'une réparation soit signalée.",
+              "hide_follower_issue": "Arrête la réparation signalant qu'une Powerwall 3 suiveuse manque dans les mesures. Activez-le quand Home Assistant ne peut pas joindre le Wi-Fi propre de la Powerwall, pour que cet avis ne soit plus affiché. Désactivé : la réparation s'affiche comme avant. Une entrée uniquement cloud ne l'affiche jamais."
             }
           },
           "dispatch": {
@@ -341,7 +343,7 @@
               "dispatch_stale_minutes": "Une charge ou décharge n'est lancée ou renouvelée que sur un niveau de batterie d'au plus cet âge (1–5 minutes, 2 par défaut ; jamais moins de 2½ intervalles d'interrogation). Pendant un pilotage, la Powerwall ignore sa réserve de secours, et ses limites sont vérifiées sur ce niveau : chaque minute de plus laisse un pilotage de 10 kW dépasser une limite d'environ 0,17 kWh de plus. Ne l'augmentez que si une connexion lente met sans cesse les pilotages en pause.",
               "dispatch_grid_charging": "Un pilotage de charge (aussi `charge_to`) active Charge depuis le réseau si elle est désactivée, pour pouvoir charger depuis le réseau, et la désactive de nouveau à la fin du pilotage, sauf si elle a été modifiée entre-temps. Charger depuis le réseau peut coûter de l'argent selon votre tarif.",
               "dispatch_reserve_fallback": "Quand le micrologiciel du Powerwall refuse les commandes de batterie de la clé de cette intégration (Powerwall 3, micrologiciel 27.2.0), `charge_to` et le gel « charge seule » passent par la réserve de secours : elle est réglée sur le niveau cible (100 % pour un gel) et remise en place à la fin du dispatch, aussi après un redémarrage. La batterie ne charge alors depuis le réseau que si la charge depuis le réseau est activée (ou si l'option ci-dessus l'active). `dispatch_battery_power`, `discharge_to` et le gel « décharge seule » n'ont pas d'équivalent et restent refusés.",
-              "dispatch_cloud_relay": "Quand le firmware du Powerwall refuse le dispatch ou la reprise de la batterie depuis la clé de cette intégration (firmware 27.2.0 du Powerwall 3), la même commande est renvoyée via le cloud Tesla avec cette clé (un relais non documenté), que la passerelle accepte tant que l'**Accès au service à distance** est activé dans l'application Tesla (Réglages → Gérer l'accès ; il reste actif 30 jours). Les commandes couvrent alors 5 minutes et sont renouvelées toutes les 2½ minutes : environ 24 requêtes cloud par heure, facturées sur une application Tesla Fleet, gratuites via votre compte Tesla. Un gel ne suit les mesures qu'à ces renouvellements."
+              "dispatch_cloud_relay": "Quand le firmware du Powerwall refuse le dispatch ou la reprise de la batterie depuis la clé de cette intégration (firmware 27.2.0 du Powerwall 3), la même commande est renvoyée via le cloud Tesla avec cette clé (un relais non documenté), que la passerelle accepte tant que l'**Accès au service à distance** est activé dans l'application Tesla (Réglages → Gérer l'accès ; il reste actif 30 jours). S'il est désactivé, l'intégration l'ouvre pour 30 minutes à la fois et le referme quand les commandes se terminent (pendant ce temps, l'assistance Tesla peut aussi accéder à la passerelle) ; une fenêtre ouverte dans l'application Tesla n'est jamais modifiée. Les commandes couvrent alors 5 minutes et sont renouvelées toutes les 2½ minutes : environ 24 requêtes cloud par heure, gratuites via votre compte Tesla ; avec votre propre application Tesla Fleet, elles passent par un point d'accès que Tesla ne documente ni ne tarife, et peuvent donc être facturées. Un gel ne suit les mesures qu'à ces renouvellements. Cloud seul, avec **Lire la passerelle via le cloud Tesla** activé : toutes les commandes de batterie passent par là (dispatch de batterie, `charge_to`, `discharge_to`, le gel et ses boutons), et leurs limites sont vérifiées sur un niveau de batterie datant de 2½ relevés (12½ minutes) au plus. Un secours maximal est lui aussi lancé et annulé via le cloud Tesla."
             }
           },
           "advanced": {
@@ -350,12 +352,14 @@
               "tesla_tariff": "Tarif Tesla (cloud)",
               "cloud_readings": "Mesures du cloud tant que la passerelle est injoignable",
               "cloud_relay": "Lire la passerelle via le cloud Tesla",
+              "off_grid_cloud_relay": "Passer hors réseau via le cloud Tesla",
               "diagnostics_gateway_config": "Configuration de la passerelle dans les diagnostics"
             },
             "data_description": {
               "tesla_tariff": "Lire le tarif utilisé par Tesla pour le contrôle selon l'heure via la sauvegarde cloud (capteurs, calendriers et actions de lecture/écriture). Cloud uniquement.",
               "cloud_readings": "Tant que la passerelle est injoignable, afficher la puissance, le niveau et l'énergie de la batterie (restante et capacité totale) depuis la sauvegarde cloud (ils portent l'attribut `source: cloud` et peuvent dater de quelques minutes). État du réseau et Réseau connecté utilisent aussi le cloud lorsqu'une mesure récente est disponible. Les compteurs d'énergie restent indisponibles. Désactivé : toutes les mesures sont indisponibles jusqu'à ce que la passerelle réponde.",
-              "cloud_relay": "Cloud seulement, avec une clé enregistrée : la passerelle elle-même est lue via le cloud Tesla (un relais non documenté), toutes les 5 minutes, en lecture seule. Ajoute les entités propres à la passerelle : alertes, batteries, firmware, phases, températures de l'onduleur. Avec une application Tesla Fleet, chaque lecture représente plusieurs requêtes facturées. Les modifications passent toujours par la sauvegarde cloud. Recharge l'intégration.",
+              "cloud_relay": "Cloud seulement, avec une clé enregistrée : la passerelle elle-même est lue via le cloud Tesla (un relais non documenté), toutes les 5 minutes, en lecture seule. Ajoute les entités propres à la passerelle : alertes, batteries, firmware, phases, températures de l'onduleur. Avec votre propre application Tesla Fleet, chaque lecture représente plusieurs requêtes vers un point d'accès que Tesla ne documente ni ne tarife ; elles peuvent être facturées. Les modifications passent toujours par la sauvegarde cloud. Recharge l'intégration.",
+              "off_grid_cloud_relay": "Cloud seul, avec **Lire la passerelle via le cloud Tesla** activé : `go_off_grid`, `reconnect_grid` et leurs boutons envoient la commande via le cloud Tesla avec la clé enregistrée. La reconnexion à la fin d'une session passe par le même chemin : tant que le cloud Tesla ou votre connexion Internet est indisponible, Home Assistant ne peut pas reconnecter le Powerwall (une réparation le signale, et il réessaie chaque minute). Le niveau de batterie qui met fin à une session est lu toutes les 5 minutes. Pas pour les sessions d'écrêtement. Recharge l'intégration.",
               "diagnostics_gateway_config": "Ajouter la configuration de la passerelle aux téléchargements de diagnostic, sans numéros de série, emplacement, noms ni identifiants. Utile pour signaler un bug."
             }
           },
@@ -395,7 +399,7 @@
           "cloud_backends": "Secours cloud"
         },
         "data_description": {
-          "cloud_backends": "Seuls les secours configurés sont proposés. Les appels Fleet API comptent sur votre compte développeur Tesla ou votre forfait Teslemetry."
+          "cloud_backends": "Seuls les secours configurés sont proposés. Les appels Teslemetry comptent sur votre forfait Teslemetry. Avec votre propre application Tesla Fleet, Tesla ne facture pas les mesures ni les informations du site."
         }
       },
       "login": {
@@ -447,7 +451,8 @@
       "invalid_token": "Tesla n'a pas accepté ce jeton d'actualisation. Il a peut-être expiré ou été utilisé par une autre application : obtenez-en un nouveau dans votre application de jetons. Le lien de connexion n'a pas changé.",
       "invalid_callback": "Ce n'est pas une adresse de connexion issue du lien ci-dessus. Collez l'adresse complète `tesla://auth/callback?code=…` de ce lien (un lien plus ancien ne fonctionne plus), ou un jeton d'actualisation. Le lien n'a pas changé.",
       "invalid_base_topic": "Utilisez des lettres, chiffres, _ et -, séparés par / (sans espaces, + ni #, ni / au début ou à la fin).",
-      "base_topic_in_use": "Une autre Powerwall publie déjà sous ce sujet de base."
+      "base_topic_in_use": "Une autre Powerwall publie déjà sous ce sujet de base.",
+      "off_grid_cloud_run_on": "Le Powerwall est hors réseau à cause d'une session démarrée ici, et seul le cloud Tesla peut le reconnecter. Reconnectez-le d'abord."
     },
     "abort": {
       "no_sites": "Aucune Powerwall n'a été trouvée sur ce compte Tesla. Connectez-vous avec le compte Tesla propriétaire de la Powerwall (celui qui l'affiche dans l'application Tesla).",
@@ -469,6 +474,9 @@
         "state_attributes": {
           "expires": {
             "name": "Expire"
+          },
+          "opened_by_integration": {
+            "name": "Ouvert par l'intégration"
           }
         }
       },
@@ -502,6 +510,9 @@
       },
       "grid_services_active": {
         "name": "Services du réseau électrique actifs"
+      },
+      "vpp_event_active": {
+        "name": "Événement VPP actif"
       },
       "backup_capable": {
         "name": "Secours possible"
@@ -680,6 +691,9 @@
       },
       "vpp_backup_reserve": {
         "name": "Réserve de secours VPP"
+      },
+      "vpp_event": {
+        "name": "Événement VPP"
       },
       "inverter_ambient_temperature": {
         "name": "Température ambiante de l'onduleur"
@@ -1012,6 +1026,18 @@
       "calibration_delays_left": {
         "name": "Reports de calibration restants"
       },
+      "pack_cell_temp_min": {
+        "name": "{pack} température minimale des cellules"
+      },
+      "unit_pack_cell_temp_min": {
+        "name": "Température minimale des cellules"
+      },
+      "pack_cell_temp_max": {
+        "name": "{pack} température maximale des cellules"
+      },
+      "unit_pack_cell_temp_max": {
+        "name": "Température maximale des cellules"
+      },
       "pack_inverter_power": {
         "name": "{pack} puissance de l’onduleur"
       },
@@ -1206,6 +1232,9 @@
     "curtailment_needs_v1r": {
       "message": "L'écrêtement solaire nécessite la connexion signée (v1r) à la passerelle."
     },
+    "off_grid_curtailment_needs_v1r": {
+      "message": "Passer hors réseau pour l'écrêtement nécessite la connexion signée (v1r) à la passerelle."
+    },
     "tariff_needs_cloud": {
       "message": "Le tarif Tesla nécessite une sauvegarde cloud (Owner API ou Tesla Fleet)."
     },
@@ -1347,6 +1376,10 @@
         "max_minutes": {
           "name": "Durée limite",
           "description": "S'arrêter après ce nombre de minutes même si la cible n'est pas atteinte (jusqu'à 24 heures)."
+        },
+        "follow_load": {
+          "name": "Suivre la consommation de la maison",
+          "description": "Décharger seulement ce que la maison consomme au-delà du solaire, jusqu'à la puissance ci-dessus, pour que la batterie n'exporte pas : elle se maintient tant que le solaire couvre la maison. Par défaut : désactivé (puissance fixe)."
         }
       }
     },
@@ -1652,11 +1685,11 @@
     },
     "battery_commands_not_granted": {
       "title": "Le firmware du Powerwall refuse les commandes de batterie",
-      "description": "Le firmware {firmware} refuse le pilotage de la batterie et la reprise avec la clé de cette intégration (« operation not granted »). Le pilotage de la batterie, les boutons de gel et la charge ou décharge jusqu'à un niveau ne fonctionnent pas tant que Tesla ne les autorise pas de nouveau ; les changements de réglages ne sont pas concernés. Cet avis disparaît quand une commande de batterie est de nouveau acceptée ou que le firmware change. Avec **Réserve de secours quand le micrologiciel refuse le dispatch** activé (Configurer → Dispatch de batterie), `charge_to` et le gel « charge seule » fonctionnent encore, par la réserve de secours. Avec **Commandes de batterie via le cloud Tesla quand le firmware les refuse** activé, toutes les commandes de batterie fonctionnent encore, via le cloud Tesla, tant que l'Accès au service à distance est activé dans l'application Tesla."
+      "description": "Le firmware {firmware} refuse le pilotage de la batterie et la reprise avec la clé de cette intégration (« operation not granted »). Le pilotage de la batterie, les boutons de gel et la charge ou décharge jusqu'à un niveau ne fonctionnent pas tant que Tesla ne les autorise pas de nouveau ; les changements de réglages ne sont pas concernés. Cet avis disparaît quand une commande de batterie est de nouveau acceptée ou que le firmware change. Avec **Réserve de secours quand le micrologiciel refuse le dispatch** activé (Configurer → Dispatch de batterie), `charge_to` et le gel « charge seule » fonctionnent encore, par la réserve de secours. Avec **Commandes de batterie via le cloud Tesla quand le firmware les refuse** activé, toutes les commandes de batterie fonctionnent encore, via le cloud Tesla (l'Accès au service à distance est ouvert pour cela s'il est désactivé)."
     },
     "remote_service_needed": {
       "title": "L'Accès au service à distance est désactivé",
-      "description": "Le firmware du Powerwall refuse les commandes de batterie depuis la clé de cette intégration, et le cloud Tesla ne peut pas les transmettre car l'Accès au service à distance est désactivé. Activez-le dans l'application Tesla : **Réglages → Gérer l'accès → Accès au service à distance** (il reste actif 30 jours). Ceci disparaît dès qu'une commande passe ou que la passerelle le signale activé."
+      "description": "Le firmware du Powerwall refuse les commandes de batterie depuis la clé de cette intégration, et le cloud Tesla ne peut pas les transmettre car l'Accès au service à distance est désactivé et n'a pas pu être ouvert d'ici. Activez-le dans l'application Tesla : **Réglages → Gérer l'accès → Accès au service à distance** (il reste actif 30 jours). Ceci disparaît dès qu'une commande passe ou que la passerelle le signale activé."
     },
     "powerwall_follower_hidden": {
       "title": "Un Powerwall 3 manque dans les mesures",

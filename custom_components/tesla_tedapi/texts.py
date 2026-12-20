@@ -85,4 +85,5 @@ async def async_setup_texts(hass: HomeAssistant) -> None:
 def texts(hass: HomeAssistant) -> Texts:
     """The shared texts (English until they're loaded). The same object is
     updated in place when the language changes."""
-    return hass.data.setdefault(DATA_TEXTS, Texts())
+    shared: Texts = hass.data.setdefault(DATA_TEXTS, Texts())
+    return shared

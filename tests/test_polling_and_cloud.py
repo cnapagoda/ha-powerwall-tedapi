@@ -390,7 +390,7 @@ async def test_cloud_grid_states_and_local_recovery(hass: HomeAssistant, fake_po
     await _refresh(hass, entry)
     assert hass.states.get(status).state == "syncing"
     assert hass.states.get(connected).state == "off"
-    assert all("source" not in hass.states.get(entity).attributes for entity in (status, connected))
+    assert all(hass.states.get(entity).attributes["source"] == "local" for entity in (status, connected))
 
 
 async def test_grid_fallback_uses_next_backend_without_replacing_power(hass: HomeAssistant, fake_powerwall,

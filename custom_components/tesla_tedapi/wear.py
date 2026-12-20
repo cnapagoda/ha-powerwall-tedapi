@@ -17,7 +17,7 @@ No Home Assistant imports: the arithmetic is tested on its own.
 from __future__ import annotations
 
 from datetime import date, timedelta
-from typing import Any
+from typing import Any, TypeGuard
 
 NOMINAL_PACK_KWH = 13.5
 WARRANTY_SHARE = 0.7
@@ -36,7 +36,7 @@ MAX_PROJECTION_DAYS = 365 * 50
 EFFICIENCY_BASIS = "battery_side_lifetime"
 
 
-def _number(value: Any) -> bool:
+def _number(value: Any) -> TypeGuard[float]:
     return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 

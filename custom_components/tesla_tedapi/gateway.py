@@ -126,7 +126,8 @@ def login(host: str, gw_pwd: str, full: bool = False) -> str:
     if status != 200:
         raise GatewayUnreachable(f"login HTTP {status}")
     try:
-        return json.loads(body)["token"]
+        token: str = json.loads(body)["token"]
+        return token
     except (ValueError, KeyError) as err:
         raise GatewayUnreachable("unexpected login answer") from err
 

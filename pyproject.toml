@@ -14,3 +14,10 @@ combine-as-imports = true
 [tool.coverage.report]
 exclude_also = ["if TYPE_CHECKING:"]
 fail_under = 99
+
+[tool.mypy]
+python_version = "3.13"
+strict = true
+# custom_components has no __init__.py: the package is found from the repo root.
+explicit_package_bases = true
+files = ["custom_components/tesla_tedapi"]

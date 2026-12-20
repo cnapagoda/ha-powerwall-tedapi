@@ -165,4 +165,4 @@ The **[Dynamic price tariff](automations.md#blueprints)** blueprint does all of 
 - **Tesla raises a buy rate below the sell rate.** Where the sell price is higher, Tesla stores the sell price as the buy price too; the read-back allows for this.
 - **Tesla decides what to do with the tariff.** Writing a tariff doesn't force a charge or discharge; it changes what Tesla's optimisation aims for.
 - **Your retailer or VPP may also write the tariff.** If yours keeps changing, check whether another service manages it.
-- **Writes are commands.** Through Tesla Fleet they count against your developer account; through Teslemetry, against your subscription.
+- **Writes are commands.** Through Tesla Fleet they're energy commands Tesla hasn't priced; through Teslemetry they count against your subscription.

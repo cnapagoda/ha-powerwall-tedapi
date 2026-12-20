@@ -12,7 +12,8 @@ from __future__ import annotations
 
 import asyncio
 import base64
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Coroutine, Mapping
+from datetime import date, datetime
 import json
 import re
 import threading
@@ -26,7 +27,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
-from .cloud import site_extras
+from .cloud import backup_hours, day_bounds, site_extras
 from .const import (
     CONF_FLEET_PROVIDER,
     CONF_FLEET_SERVER,
@@ -199,16 +200,38 @@ class FleetApi:
         live = resp.get("response") if isinstance(resp, dict) else None
         return live if isinstance(live, dict) else {}
 
-    async def energy_history(self, site_id: int, period: str, time_zone: str) -> SiteHistory:
+    async def energy_history(self, site_id: int, period: str, time_zone: str,
+                             bounds: tuple[datetime, datetime] | None = None) -> SiteHistory:
         """The site's energy history for one period (calendar_history, kind
         energy) as aiopytedapi's SiteHistory, its time_series entries in Wh.
-        The period is around now, in the site's time zone."""
-        query = urlencode({"kind": "energy", "period": period, "time_zone": time_zone})
+        The period is around now, in the site's time zone, or within bounds."""
+        params = {"kind": "energy", "period": period, "time_zone": time_zone}
+        if bounds is not None:
+            params |= {"start_date": bounds[0].isoformat(), "end_date": bounds[1].isoformat()}
+        query = urlencode(params)
         resp = await self.request("GET", f"api/1/energy_sites/{site_id}/calendar_history?{query}")
         answer = resp.get("response") if isinstance(resp, dict) else None
         series = answer.get("time_series") if isinstance(answer, dict) else None
         entries = tuple(entry for entry in series if isinstance(entry, dict)) if isinstance(series, list) else ()
         return SiteHistory("energy", period, time_zone, entries, answer if isinstance(answer, dict) else {})
+
+    async def backup_time_remaining(self, site_id: int) -> Any:
+        """Tesla's own backup time estimate ({"time_remaining_hours": ...})."""
+        resp = await self.request("GET", f"api/1/energy_sites/{site_id}/backup_time_remaining")
+        return resp.get("response") if isinstance(resp, dict) else None
+
+    async def backup_history(self, site_id: int, time_zone: str) -> dict[str, Any]:
+        """The site's backup history of the last month (calendar_history, kind
+        backup): its events, each a timestamp and a duration."""
+        query = urlencode({"kind": "backup", "period": "month", "time_zone": time_zone})
+        resp = await self.request("GET", f"api/1/energy_sites/{site_id}/calendar_history?{query}")
+        answer = resp.get("response") if isinstance(resp, dict) else None
+        return answer if isinstance(answer, dict) else {}
+
+    async def programs(self, site_id: int) -> Any:
+        """The site's VPP programs (not in Tesla's Fleet API documentation)."""
+        resp = await self.request("GET", f"api/1/energy_sites/{site_id}/programs")
+        return resp.get("response") if isinstance(resp, dict) else resp
 
     async def post(self, site_id: int, endpoint: str, body: dict[str, Any]) -> Any:
         return await self.request("POST", f"api/1/energy_sites/{site_id}/{endpoint}", body)
@@ -335,7 +358,7 @@ class FleetBackup:
         self._scopes: set[str] | None = None
         self._scopes_read = False
 
-    def _run(self, call: Callable[[FleetApi], Awaitable[Any]]) -> Any:
+    def _run[T](self, call: Callable[[FleetApi], Coroutine[Any, Any, T]]) -> T:
         """Run a request on the event loop and wait for it, from a worker
         thread only: waiting on the loop's own thread would freeze it."""
         if threading.get_ident() == self._hass.loop_thread_id:
@@ -407,12 +430,28 @@ class FleetBackup:
         tariff = info.get("tariff_content") or info.get("tariff_content_v2")
         return tariff if isinstance(tariff, dict) and tariff else None
 
-    def get_energy_history(self, period: str) -> SiteHistory:
+    def get_energy_history(self, period: str, day: date | None = None) -> SiteHistory:
         """Tesla's energy history for one period, in the site's own time
-        zone (site_info), else UTC."""
+        zone (site_info), else UTC; with `day`, the day history of that day."""
+        zone = self._site_info().get("installation_time_zone")
+        bounds = day_bounds(day, zone) if day is not None else None
+        zone = zone if isinstance(zone, str) and zone else "UTC"
+        return self._run(lambda api: api.energy_history(self._site_id, period, zone, bounds))
+
+    def get_backup_time(self) -> float | None:
+        """Tesla's own backup time estimate, in hours."""
+        return backup_hours(self._run(lambda api: api.backup_time_remaining(self._site_id)))
+
+    def get_backup_history(self) -> dict[str, Any]:
+        """Tesla's backup history of the last month: the times the site ran
+        off-grid."""
         zone = self._site_info().get("installation_time_zone")
         zone = zone if isinstance(zone, str) and zone else "UTC"
-        return self._run(lambda api: api.energy_history(self._site_id, period, zone))
+        return self._run(lambda api: api.backup_history(self._site_id, zone))
+
+    def get_programs(self) -> Any:
+        """The site's VPP programs, for diagnostics (#62)."""
+        return self._run(lambda api: api.programs(self._site_id))
 
     def relay_api(self) -> tuple[Any, int]:
         """This sign-in as aiopytedapi's CloudApi, and the site, for the cloud relay."""

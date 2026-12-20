@@ -11,7 +11,13 @@ from .alerts import describe
 from .cloud import shown_grid_status
 from .coordinator import TedapiConfigEntry, TedapiCoordinator
 from .dispatch import DispatchSession
-from .entity import AddConfigEntryEntitiesCallback, TedapiCloudEntity, TedapiEntity, add_when_reported
+from .entity import (
+    AddConfigEntryEntitiesCallback,
+    TedapiCloudEntity,
+    TedapiEntity,
+    add_vpp_once,
+    add_when_reported,
+)
 from .off_grid import OffGridSession
 
 # Coordinator-based: no limit on parallel updates.
@@ -33,7 +39,7 @@ async def async_setup_entry(
     dispatch = entry.runtime_data.dispatch
     if dispatch is not None:
         entities.append(DispatchActiveSensor(coordinator, dispatch))
-    if coordinator.dispatch_supported:
+    if coordinator.max_backup_supported:
         entities.append(BackupEventSensor(coordinator))
     async_add_entities(entities)
     known: set[str] = set()
@@ -64,7 +70,7 @@ async def async_setup_entry(
     if coordinator.cloud_enabled:
         add_when_reported(entry, coordinator, async_add_entities, [
             ("storm_watch_capable", lambda: CloudStateSensor(coordinator, "storm_watch_active", "storm_active")),
-            ("grid_services_enabled",
+            ("grid_services_reported",
              lambda: CloudStateSensor(coordinator, "grid_services_active", "grid_services_active")),
             ("backup_capable_reported",
              lambda: CloudStateSensor(coordinator, "backup_capable", "backup_capable", diagnostic=True)),
@@ -72,6 +78,7 @@ async def async_setup_entry(
              lambda: CloudStateSensor(coordinator, "permission_to_operate", "permission_to_operate",
                                       diagnostic=True)),
         ])
+        add_vpp_once(entry, coordinator, lambda: async_add_entities([VppEventActiveSensor(coordinator)]))
 
 
 class GridConnectedSensor(TedapiEntity, BinarySensorEntity):
@@ -81,7 +88,7 @@ class GridConnectedSensor(TedapiEntity, BinarySensorEntity):
 
     _attr_translation_key = "grid_connected"
     _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
-    _unrecorded_attributes = frozenset({"last_updated"})
+    _unrecorded_attributes = frozenset({"last_updated", "read_at"})
 
     def __init__(self, coordinator: TedapiCoordinator, off_grid: OffGridSession | None) -> None:
         super().__init__(coordinator, "grid_connected")
@@ -101,7 +108,10 @@ class GridConnectedSensor(TedapiEntity, BinarySensorEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        attrs: dict[str, Any] = {"grid_status": self._grid_status}
+        # Where the status came from, and when the gateway last gave one
+        # (#58): kept while the cloud's is shown.
+        attrs: dict[str, Any] = {"grid_status": self._grid_status, "source": self.data.get("grid_status_source"),
+                                 "read_at": self.data.get("grid_status_read_at")}
         if self.data.get("cloud_grid_status") is not None:
             attrs.update(source="cloud", last_updated=self.data.get("cloud_grid_updated"))
             if self.data.get("island_status"):
@@ -240,11 +250,42 @@ class CloudStateSensor(TedapiCloudEntity, BinarySensorEntity):
         return bool(value) if value is not None else None
 
 
+class VppEventActiveSensor(TedapiEntity, BinarySensorEntity):
+    """On while Tesla runs a VPP event on the site's battery, as its VPP
+    programs answer says (event_dispatch_state, #62): Tesla's live status
+    doesn't say so. Read every 30 minutes, every 5 around an event."""
+
+    _attr_translation_key = "vpp_event_active"
+
+    def __init__(self, coordinator: TedapiCoordinator) -> None:
+        super().__init__(coordinator, "vpp_event_active")
+
+    @property
+    def _vpp(self) -> dict[str, Any]:
+        return self.data.get("vpp") or {}
+
+    @property
+    def available(self) -> bool:
+        return super().available and bool(self._vpp)
+
+    @property
+    def is_on(self) -> bool:
+        return bool(self._vpp.get("event_active"))
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        vpp = self._vpp
+        return {"event_dispatch_state": vpp.get("dispatch_state"),
+                "participation_state": vpp.get("participation_state"),
+                "program_type": vpp.get("program_type"), "priority": vpp.get("priority")}
+
+
 class RemoteServiceSensor(TedapiEntity, BinarySensorEntity):
     """On while Remote Service Access is on in the Tesla app (Settings →
     Manage Access): Tesla's cloud may then send the gateway commands, which
     is what battery commands through the cloud need (option). From the
-    gateway's own status, read every 5 minutes; `expires` says until when."""
+    gateway's own status, read every 5 minutes; `expires` says until when,
+    and `opened_by_integration` whether the option opened this window."""
 
     _attr_translation_key = "remote_service_access"
     _attr_entity_category = EntityCategory.DIAGNOSTIC
@@ -267,7 +308,8 @@ class RemoteServiceSensor(TedapiEntity, BinarySensorEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        return {"expires": self._grant.get("expires")}
+        return {"expires": self._grant.get("expires"),
+                "opened_by_integration": self.coordinator.remote_service_ours(self._grant)}
 
 
 class InternetSensor(TedapiEntity, BinarySensorEntity):

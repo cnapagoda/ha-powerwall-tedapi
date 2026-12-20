@@ -17,7 +17,7 @@ No Home Assistant imports: the extraction is tested on its own.
 """
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, TypeGuard
 
 PHASES = ("1", "2", "3")
 METERS = ("X", "Y", "Z")
@@ -32,7 +32,7 @@ IN_USE_AMPS = 0.05
 IN_USE_WATTS = 1.0
 
 
-def _number(value: Any) -> bool:
+def _number(value: Any) -> TypeGuard[float]:
     return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 

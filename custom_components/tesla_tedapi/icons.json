@@ -34,6 +34,9 @@
       "grid_services_active": {
         "default": "mdi:transmission-tower"
       },
+      "vpp_event_active": {
+        "default": "mdi:home-lightning-bolt"
+      },
       "wifi_internet": {
         "default": "mdi:wifi"
       },
@@ -93,6 +96,9 @@
       }
     },
     "sensor": {
+      "vpp_event": {
+        "default": "mdi:calendar-clock"
+      },
       "solar_power": {
         "default": "mdi:solar-power"
       },
