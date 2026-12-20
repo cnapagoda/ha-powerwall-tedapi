@@ -1239,6 +1239,9 @@
     "reconnect_not_confirmed": {
       "message": "The Powerwall accepted the command but didn't start syncing to the grid within 90 seconds. Check that the grid supply is on, and the Tesla app."
     },
+    "off_grid_wait_unloaded": {
+      "message": "The integration was unloaded or reloaded while it waited for the Powerwall. Check the grid status once it has loaded again."
+    },
     "target_reached": {
       "message": "The battery is already at {soc}%, past the target of {target}%."
     },

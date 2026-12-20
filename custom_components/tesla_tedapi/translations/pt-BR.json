@@ -1239,6 +1239,9 @@
     "reconnect_not_confirmed": {
       "message": "A Powerwall aceitou o comando, mas não começou a sincronizar com a rede em 90 segundos. Verifique se há energia da rede, e o app da Tesla."
     },
+    "off_grid_wait_unloaded": {
+      "message": "A integração foi descarregada ou recarregada enquanto aguardava a Powerwall. Verifique o estado da rede quando ela estiver carregada de novo."
+    },
     "target_reached": {
       "message": "A bateria já está em {soc}%, além do alvo de {target}%."
     },

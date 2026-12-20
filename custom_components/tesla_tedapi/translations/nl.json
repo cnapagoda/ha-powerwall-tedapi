@@ -1239,6 +1239,9 @@
     "reconnect_not_confirmed": {
       "message": "De Powerwall accepteerde het commando maar begon niet binnen 90 seconden te synchroniseren met het net. Controleer of er netstroom is, en de Tesla-app."
     },
+    "off_grid_wait_unloaded": {
+      "message": "De integratie werd uitgeladen of opnieuw geladen terwijl ze op de Powerwall wachtte. Controleer de netstatus zodra ze weer geladen is."
+    },
     "target_reached": {
       "message": "De batterij staat al op {soc}%, voorbij het doel van {target}%."
     },
