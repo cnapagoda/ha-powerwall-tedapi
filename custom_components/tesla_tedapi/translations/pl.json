@@ -479,6 +479,31 @@
       "grid_connected": {
         "name": "Sieć podłączona"
       },
+      "grid_ok": {
+        "name": "Sieć OK"
+      },
+      "microgrid_ok": {
+        "name": "Mikrosieć OK"
+      },
+      "grid_contactor_closed": {
+        "name": "Stycznik sieciowy zamknięty",
+        "state_attributes": {
+          "island_mode": {
+            "name": "Tryb wyspowy"
+          }
+        }
+      },
+      "site_running": {
+        "name": "System działa",
+        "state_attributes": {
+          "shutdown_reasons": {
+            "name": "Przyczyny wyłączenia"
+          }
+        }
+      },
+      "site_manager_running": {
+        "name": "Menedżer systemu działa"
+      },
       "dispatch_active": {
         "name": "Sterowanie aktywne"
       },

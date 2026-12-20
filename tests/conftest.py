@@ -57,6 +57,15 @@ TARIFF = {
 }
 
 
+def gateway_status() -> dict[str, Any]:
+    """The part of the gateway's raw status with its health flags: on the
+    grid, everything in order."""
+    return {"control": {"islanding": {"contactorClosed": True, "customerIslandMode": "BACKUP", "gridOK": True,
+                                      "microGridOK": True},
+                        "siteShutdown": {"isShutDown": False, "reasons": []}},
+            "system": {"sitemanagerStatus": {"isRunning": True}}}
+
+
 class FakePowerwall:
     """The Powerwall behind the fakes: the gateway (local) or the site in
     the Tesla cloud (cloudmode)."""
@@ -69,6 +78,8 @@ class FakePowerwall:
     # The signed client has failed over to the Wi-Fi fallback address.
     lan_failed = False
     soe = 52.5  # raw gateway scale -> 50.0 on the app scale
+    # The gateway's raw status (its health flags), or an exception to raise.
+    status_answer: Any = None
     tedapi_mode = "v1r"
     # Remote Service Access as the gateway reports it (None: not reported).
     remote_service: dict | None = {"isEnabled": False, "expiryTime": "2026-05-31T05:57:05Z", "sessionId": "1"}
@@ -274,6 +285,11 @@ class FakePowerwall:
 
     def status(self):
         return {"start_time": "2026-10-22 07:26:37 +1030"}
+
+    def get_status(self):
+        if isinstance(FakePowerwall.status_answer, Exception):
+            raise FakePowerwall.status_answer
+        return FakePowerwall.status_answer
 
     def get_device_controller(self):
         grant = FakePowerwall.remote_service
@@ -638,6 +654,7 @@ def fake_powerwall():
     FakePowerwall.alert_list = ["SystemConnectedToGrid"]
     FakePowerwall.remote_service = {"isEnabled": False, "expiryTime": "2026-05-31T05:57:05Z", "sessionId": "1"}
     FakePowerwall.remote_service_calls = []
+    FakePowerwall.status_answer = gateway_status()
     FakePowerwall.export_rule = "pv_only"
     FakePowerwall.grid_charging_disallow = True
     FakePowerwall.cloud_reads_fail = False

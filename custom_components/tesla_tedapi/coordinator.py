@@ -161,7 +161,7 @@ from .const import (
     cloud_choice,
 )
 from .daily import DailyEnergy, GridCheck
-from .extras import GatewayExtras, component_key, remote_service
+from .extras import GatewayExtras, component_key, remote_service, site_health
 from .firmware import FirmwareTracker, split_version
 from .fleet import FleetBackup, FleetTimeout, entry_api, provider_label
 from .flows import EnergyFlows
@@ -1303,6 +1303,7 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         aggregates = self._read_aggregates(pw)
         soe = pw.level()
         grid_status = pw.grid_status()
+        health = self._read_site_health(pw)
 
         vitals: dict[str, Any] = {}
         try:
@@ -1357,6 +1358,7 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "lan_failed": _lan_failed(pw),
             "backup_event": self._read_backup_event(pw),
             "remote_service": self._read_remote_service(pw),
+            "site_health": health,
             **self._fetch_extras(pw, vitals, aggregates, grid_status),
             "local_ok": True,
             **{key: control.get(key) for key in CONTROL_KEYS},
@@ -2448,6 +2450,17 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 self._dispatch_sent_at is None
                 or time.monotonic() - self._dispatch_sent_at > DISPATCH_CLOUD_CHUNK_SECONDS):
             self.hass.async_create_task(self.async_close_remote_service())
+
+    @staticmethod
+    def _read_site_health(pw: Any) -> dict[str, Any] | None:
+        """The gateway's health flags, from the status the readings before
+        it came from (the client keeps it for a moment: no request of its
+        own). None when the status has none, or isn't given."""
+        try:
+            return site_health(pw.get_status())
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.debug("Site health not read: %s", scrub(err))
+            return None
 
     def _read_remote_service(self, pw: Any) -> dict[str, Any] | None:
         """Remote Service Access (Tesla app → Settings → Manage Access) as the

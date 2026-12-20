@@ -369,6 +369,9 @@ Read from the gateway every 5 minutes (the site limits with each full read where
 | Inverter firmware / Safety controller firmware 🩺🔍🚫 | `sensor.powerwall_tedapi_inverter_firmware` | The firmware build of that component. Only for a Powerwall 3 that is the gateway itself. Attribute `state` (inverter). |
 | Battery *1* firmware 🩺🔍🚫 | `sensor.powerwall_tedapi_battery_1_firmware` | The firmware build of each battery of that Powerwall 3: *1* is its own, *2* and up its Expansion Packs. Attributes: `state`, `connection`, `part_number`. |
 | Batteries connected 🩺🔍🚫 | `sensor.powerwall_tedapi_batteries_connected` | How many batteries that Powerwall 3 has connected. Attributes: `present`, `expected`, `state`. |
+| Grid OK / Microgrid OK 🩺🔍🚫 | `binary_sensor.powerwall_tedapi_grid_ok` | On while the gateway finds the grid in order, and its own supply to the home (the microgrid). *Grid OK* can be on while **Grid connected** is off: the grid is there, and the Powerwall isn't connected to it (an off-grid run, or just before it reconnects). |
+| Grid contactor closed 🩺🔍🚫 | `binary_sensor.powerwall_tedapi_grid_contactor_closed` | On while the gateway's switch to the grid is closed. Attribute `island_mode`. |
+| Site running / Site manager running 🩺🔍🚫 | `binary_sensor.powerwall_tedapi_site_running` | Off after the system shut down (attribute `shutdown_reasons`), or while the gateway's own control software isn't running. |
 
 ## Setup and connection
 

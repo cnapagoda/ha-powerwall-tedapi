@@ -7,6 +7,21 @@
           "off": "mdi:transmission-tower-off"
         }
       },
+      "grid_ok": {
+        "default": "mdi:transmission-tower",
+        "state": {
+          "off": "mdi:transmission-tower-off"
+        }
+      },
+      "microgrid_ok": {
+        "default": "mdi:home-lightning-bolt-outline"
+      },
+      "grid_contactor_closed": {
+        "default": "mdi:electric-switch-closed",
+        "state": {
+          "off": "mdi:electric-switch"
+        }
+      },
       "dispatch_active": {
         "default": "mdi:battery-sync",
         "state": {

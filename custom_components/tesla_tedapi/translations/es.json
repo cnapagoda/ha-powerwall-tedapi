@@ -479,6 +479,31 @@
       "grid_connected": {
         "name": "Red conectada"
       },
+      "grid_ok": {
+        "name": "Red OK"
+      },
+      "microgrid_ok": {
+        "name": "Microrred OK"
+      },
+      "grid_contactor_closed": {
+        "name": "Contactor de red cerrado",
+        "state_attributes": {
+          "island_mode": {
+            "name": "Modo isla"
+          }
+        }
+      },
+      "site_running": {
+        "name": "Sistema en funcionamiento",
+        "state_attributes": {
+          "shutdown_reasons": {
+            "name": "Motivos de apagado"
+          }
+        }
+      },
+      "site_manager_running": {
+        "name": "Gestor del sistema en funcionamiento"
+      },
       "dispatch_active": {
         "name": "Despacho activo"
       },

@@ -479,6 +479,31 @@
       "grid_connected": {
         "name": "Net verbonden"
       },
+      "grid_ok": {
+        "name": "Net OK"
+      },
+      "microgrid_ok": {
+        "name": "Microgrid OK"
+      },
+      "grid_contactor_closed": {
+        "name": "Netcontactor gesloten",
+        "state_attributes": {
+          "island_mode": {
+            "name": "Eilandmodus"
+          }
+        }
+      },
+      "site_running": {
+        "name": "Systeem in bedrijf",
+        "state_attributes": {
+          "shutdown_reasons": {
+            "name": "Redenen voor uitschakeling"
+          }
+        }
+      },
+      "site_manager_running": {
+        "name": "Sitemanager in bedrijf"
+      },
       "dispatch_active": {
         "name": "Dispatch actief"
       },

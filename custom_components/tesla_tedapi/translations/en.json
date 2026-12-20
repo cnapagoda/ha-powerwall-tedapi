@@ -479,6 +479,31 @@
       "grid_connected": {
         "name": "Grid connected"
       },
+      "grid_ok": {
+        "name": "Grid OK"
+      },
+      "microgrid_ok": {
+        "name": "Microgrid OK"
+      },
+      "grid_contactor_closed": {
+        "name": "Grid contactor closed",
+        "state_attributes": {
+          "island_mode": {
+            "name": "Island mode"
+          }
+        }
+      },
+      "site_running": {
+        "name": "Site running",
+        "state_attributes": {
+          "shutdown_reasons": {
+            "name": "Shutdown reasons"
+          }
+        }
+      },
+      "site_manager_running": {
+        "name": "Site manager running"
+      },
       "dispatch_active": {
         "name": "Dispatch active"
       },

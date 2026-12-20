@@ -479,6 +479,31 @@
       "grid_connected": {
         "name": "Rete connessa"
       },
+      "grid_ok": {
+        "name": "Rete OK"
+      },
+      "microgrid_ok": {
+        "name": "Microrete OK"
+      },
+      "grid_contactor_closed": {
+        "name": "Contattore di rete chiuso",
+        "state_attributes": {
+          "island_mode": {
+            "name": "Modalità isola"
+          }
+        }
+      },
+      "site_running": {
+        "name": "Impianto in funzione",
+        "state_attributes": {
+          "shutdown_reasons": {
+            "name": "Motivi dello spegnimento"
+          }
+        }
+      },
+      "site_manager_running": {
+        "name": "Gestore dell'impianto in funzione"
+      },
       "dispatch_active": {
         "name": "Dispatch attivo"
       },

@@ -18,6 +18,7 @@ from .entity import (
     add_vpp_once,
     add_when_reported,
 )
+from .extras import SITE_HEALTH_KEYS
 from .off_grid import OffGridSession
 
 # Coordinator-based: no limit on parallel updates.
@@ -79,6 +80,19 @@ async def async_setup_entry(
 
     add_firmware_updating()
     entry.async_on_unload(coordinator.async_add_listener(add_firmware_updating))
+    health: set[str] = set()
+
+    @callback
+    def add_site_health() -> None:
+        """Each health flag, once the gateway's status has it."""
+        read = (coordinator.data or {}).get("site_health") or {}
+        found = [key for key in SITE_HEALTH_KEYS if key not in health and read.get(key) is not None]
+        health.update(found)
+        if found:
+            async_add_entities(SiteHealthSensor(coordinator, key) for key in found)
+
+    add_site_health()
+    entry.async_on_unload(coordinator.async_add_listener(add_site_health))
     if coordinator.cloud_enabled:
         add_when_reported(entry, coordinator, async_add_entities, [
             ("storm_watch_capable", lambda: CloudStateSensor(coordinator, "storm_watch_active", "storm_active")),
@@ -322,6 +336,44 @@ class RemoteServiceSensor(TedapiEntity, BinarySensorEntity):
     def extra_state_attributes(self) -> dict[str, Any]:
         return {"expires": self._grant.get("expires"),
                 "opened_by_integration": self.coordinator.remote_service_ours(self._grant)}
+
+
+class SiteHealthSensor(TedapiEntity, BinarySensorEntity):
+    """One of the gateway's own health flags, from its status at each full
+    reading: Grid OK and Microgrid OK (it finds the grid, and its own supply
+    to the home, in order), Grid contactor closed (`island_mode`: the mode
+    the gateway is set to), Site running (off after a shutdown, with
+    `shutdown_reasons`) and Site manager running. Off by default."""
+
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_entity_registry_enabled_default = False
+
+    def __init__(self, coordinator: TedapiCoordinator, key: str) -> None:
+        super().__init__(coordinator, key)
+        self._key = key
+        self._attr_translation_key = key
+        if key in ("site_running", "site_manager_running"):
+            self._attr_device_class = BinarySensorDeviceClass.RUNNING
+
+    @property
+    def _health(self) -> dict[str, Any]:
+        return self.data.get("site_health") or {}
+
+    @property
+    def available(self) -> bool:
+        return super().available and bool(self.data.get("local_ok")) and self._health.get(self._key) is not None
+
+    @property
+    def is_on(self) -> bool:
+        return bool(self._health.get(self._key))
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        if self._key == "site_running":
+            return {"shutdown_reasons": self._health.get("shutdown_reasons")}
+        if self._key == "grid_contactor_closed":
+            return {"island_mode": self._health.get("island_mode")}
+        return None
 
 
 class FirmwareUpdatingSensor(TedapiEntity, BinarySensorEntity):

@@ -52,6 +52,8 @@ INTERFACES = {"wifi": "wifi", "eth": "ethernet", "gsm": "cellular"}
 UPDATE_BUSES = ("pw3Can", "esCan")
 # The part number a Powerwall 3 has in its DIN.
 POWERWALL_3 = "1707000"
+# The gateway's health flags (site_health), each a binary sensor.
+SITE_HEALTH_KEYS = ("grid_ok", "microgrid_ok", "grid_contactor_closed", "site_running", "site_manager_running")
 # The entities made from the component reads, by the key in their unique id.
 COMPONENT_KEYS = frozenset({"firmware_updating", "inverter_firmware", "safety_firmware", "batteries_connected"})
 BATTERY_FIRMWARE_KEY = re.compile(r"battery_\d+_firmware")
@@ -89,6 +91,34 @@ def firmware_updating(status: Any) -> bool | None:
         if isinstance(update, bool):
             flags.append(update)
     return any(flags) if flags else None
+
+
+def site_health(status: Any) -> dict[str, Any] | None:
+    """The gateway's own health flags, from its status: whether it finds the
+    grid and its own supply to the home (the microgrid) in order, whether
+    the grid contactor is closed, and whether the site and its site manager
+    run; with the island mode and the reasons for a shutdown. A flag the
+    status doesn't have is None; None when it has none of them."""
+    control = _dict(_dict(status).get("control"))
+    islanding, shutdown = _dict(control.get("islanding")), _dict(control.get("siteShutdown"))
+    manager = _dict(_dict(_dict(status).get("system")).get("sitemanagerStatus"))
+
+    def flag(value: Any) -> bool | None:
+        return value if isinstance(value, bool) else None
+
+    shut_down = flag(shutdown.get("isShutDown"))
+    health = {
+        "grid_ok": flag(islanding.get("gridOK")),
+        "microgrid_ok": flag(islanding.get("microGridOK")),
+        "grid_contactor_closed": flag(islanding.get("contactorClosed")),
+        "site_running": None if shut_down is None else not shut_down,
+        "site_manager_running": flag(manager.get("isRunning")),
+    }
+    if all(value is None for value in health.values()):
+        return None
+    reasons = shutdown.get("reasons")
+    return {**health, "island_mode": _text(islanding.get("customerIslandMode")),
+            "shutdown_reasons": [str(reason) for reason in reasons] if isinstance(reasons, list) else []}
 
 
 def _dict(value: Any) -> dict[str, Any]:

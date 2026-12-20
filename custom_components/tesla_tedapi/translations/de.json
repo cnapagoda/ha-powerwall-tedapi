@@ -479,6 +479,31 @@
       "grid_connected": {
         "name": "Netz verbunden"
       },
+      "grid_ok": {
+        "name": "Netz OK"
+      },
+      "microgrid_ok": {
+        "name": "Inselnetz OK"
+      },
+      "grid_contactor_closed": {
+        "name": "Netzschütz geschlossen",
+        "state_attributes": {
+          "island_mode": {
+            "name": "Inselmodus"
+          }
+        }
+      },
+      "site_running": {
+        "name": "Anlage in Betrieb",
+        "state_attributes": {
+          "shutdown_reasons": {
+            "name": "Abschaltgründe"
+          }
+        }
+      },
+      "site_manager_running": {
+        "name": "Site Manager in Betrieb"
+      },
       "dispatch_active": {
         "name": "Dispatch aktiv"
       },
