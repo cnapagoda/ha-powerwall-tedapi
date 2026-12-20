@@ -17,6 +17,7 @@ from homeassistant.helpers.typing import ConfigType
 import voluptuous as vol
 
 from .const import (
+    APP_FIGURES,
     ATTR_CONFIG_ENTRY_ID,
     ATTR_CONFIRM,
     ATTR_CURTAILMENT,
@@ -93,7 +94,7 @@ CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 # left unavailable (2.9.0); their history stays in the recorder.
 CLOUD_ONLY_KEYS = frozenset({"storm_watch", "storm_watch_active", "grid_services_active", "off_grid_reserve",
                              "backup_capable", "permission_to_operate", "vpp_backup_reserve", "vpp_event_active",
-                             "vpp_event"})
+                             "vpp_event", *APP_FIGURES})
 CLOUD_ONLY_PREFIXES = ("wall_connector_",)
 TARIFF_KEYS = frozenset({"tesla_tariff", "tariff_buy_price", "tariff_sell_price", "buy_tariff", "sell_tariff"})
 CONTROL_KEYS = frozenset({"backup_reserve", "grid_charging", "operation_mode", "grid_export"})

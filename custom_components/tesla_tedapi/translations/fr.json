@@ -715,6 +715,18 @@
       "vpp_event": {
         "name": "Événement VPP"
       },
+      "self_powered": {
+        "name": "Autonomie aujourd'hui"
+      },
+      "self_powered_solar": {
+        "name": "Autonomie solaire aujourd'hui"
+      },
+      "self_powered_powerwall": {
+        "name": "Autonomie par le Powerwall aujourd'hui"
+      },
+      "energy_value": {
+        "name": "Valeur de l'énergie aujourd'hui"
+      },
       "inverter_ambient_temperature": {
         "name": "Température ambiante de l'onduleur"
       },

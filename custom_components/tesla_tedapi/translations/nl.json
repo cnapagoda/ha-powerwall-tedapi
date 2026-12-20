@@ -715,6 +715,18 @@
       "vpp_event": {
         "name": "VPP-gebeurtenis"
       },
+      "self_powered": {
+        "name": "Zelfvoorzienend vandaag"
+      },
+      "self_powered_solar": {
+        "name": "Zelfvoorzienend uit zon vandaag"
+      },
+      "self_powered_powerwall": {
+        "name": "Zelfvoorzienend uit de Powerwall vandaag"
+      },
+      "energy_value": {
+        "name": "Energiewaarde vandaag"
+      },
       "inverter_ambient_temperature": {
         "name": "Omgevingstemperatuur omvormer"
       },

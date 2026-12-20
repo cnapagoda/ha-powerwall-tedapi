@@ -34,7 +34,7 @@ from homeassistant.util import dt as dt_util
 from . import phases
 from .alerts import LEVELS
 from .cloud import CLOUD_ENERGY_EXTRAS, ENERGY_KEYS, LIVE_READINGS, shown_grid_status
-from .const import CONNECTION_PATHS, DOMAIN, PATH_CLOUD, PATH_NONE
+from .const import APP_FIGURES, CONNECTION_PATHS, DOMAIN, PATH_CLOUD, PATH_NONE
 from .coordinator import ENERGY_COUNTERS, TedapiConfigEntry, TedapiCoordinator
 from .daily import day_start
 from .entity import (
@@ -1290,6 +1290,20 @@ async def async_setup_entry(
              lambda: CloudValueSensor(coordinator, "vpp_backup_reserve", "vpp_backup_reserve")),
         ])
         add_vpp_once(entry, coordinator, lambda: async_add_entities([VppEventSensor(coordinator)]))
+        # The Tesla app's own day figures: each added once the cloud backup
+        # first gives it (a backup may have the shares and not the value).
+        figures: set[str] = set()
+
+        @callback
+        def add_app_figures() -> None:
+            today = ((coordinator.data or {}).get("app_figures") or {}).get("today") or {}
+            new = [key for key, field in APP_FIGURES.items() if key not in figures and today.get(field) is not None]
+            figures.update(new)
+            if new:
+                async_add_entities([AppFigureSensor(coordinator, key) for key in new])
+
+        add_app_figures()
+        entry.async_on_unload(coordinator.async_add_listener(add_app_figures))
         # Wall Connectors come from the cloud backup's live status: added when
         # one first shows up, also while the gateway can't be reached.
         connectors: set[str] = set()
@@ -1422,6 +1436,50 @@ class CloudValueSensor(TedapiCloudEntity, SensorEntity):
     @property
     def native_value(self) -> Any:
         return self.extras.get(self._value_key)
+
+
+class AppFigureSensor(TedapiEntity, SensorEntity):
+    """One of the Tesla app's own figures for today so far (Impact), from the
+    cloud backup: the share of the home's energy that came from solar, from
+    the Powerwall or from both (Self-Powered, whole per cent), or Tesla's
+    estimate of the day's energy value from the rate plan set in the app, not
+    the bill (shown in Home Assistant's currency). `yesterday` is the day
+    before's final figure, `day` the day the state is for."""
+
+    def __init__(self, coordinator: TedapiCoordinator, key: str) -> None:
+        super().__init__(coordinator, key)
+        self._attr_translation_key = key
+        self._field = APP_FIGURES[key]
+        if self._field == "value":
+            self._attr_device_class = SensorDeviceClass.MONETARY
+            self._attr_native_unit_of_measurement = coordinator.hass.config.currency
+            self._attr_suggested_display_precision = 2
+        else:
+            self._attr_native_unit_of_measurement = PERCENTAGE
+            self._attr_state_class = SensorStateClass.MEASUREMENT
+
+    def _figures(self, day: str) -> dict[str, Any]:
+        return (self.data.get("app_figures") or {}).get(day) or {}
+
+    @property
+    def available(self) -> bool:
+        return super().available and self._figures("today").get(self._field) is not None
+
+    @property
+    def native_value(self) -> float | None:
+        value: float | None = self._figures("today").get(self._field)
+        return value
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        read = self.data.get("app_figures") or {}
+        today = self._figures("today")
+        attrs = {"day": today["day"].isoformat() if today else None,
+                 "yesterday": self._figures("yesterday").get(self._field),
+                 "cloud_backend": read.get("backend"), "last_updated": read.get("read_at")}
+        if self._field == "self_powered":
+            attrs["grid"] = today.get("grid")
+        return attrs
 
 
 class VppEventSensor(TedapiEntity, SensorEntity):

@@ -120,6 +120,13 @@ class FakePowerwall:
     # The Owner API's VPP programs answer (None: Tesla refuses the request).
     programs: dict | None = None
     backup_history: dict | None = None
+    # The Tesla app's day figures (calendar_history, kinds self_consumption
+    # and savings): "YYYY-MM-DD" -> {"solar", "battery", "value"}, each
+    # optional; None: Tesla answers HTTP 404 for both kinds, and with
+    # app_value_missing for savings alone. app_figure_reads: "<kind> <day>".
+    app_figures: dict[str, dict] | None = None
+    app_value_missing = False
+    app_figure_reads: list[str] = []
     cloud_requests: list[str] = []
 
     def __init__(self, host: str = "", cloudmode: bool = False, **kwargs: Any) -> None:
@@ -453,6 +460,14 @@ class FakeSite:
         for (backup_time_remaining)."""
         from aiopytedapi.cloud import CloudError
 
+        if path.endswith("/calendar_history"):
+            params = kwargs["params"]
+            assert params["kind"] == "savings" and params["period"] == "day" and params["time_zone"]
+            day = params["start_date"][:10]
+            figures = self._app_figures("savings", day, FakePowerwall.app_value_missing)
+            entries = ([{"timestamp": params["start_date"], "value": figures["value"], "cost": 0}]
+                       if "value" in figures else [])
+            return {"response": entries, "count": len(entries)}
         FakePowerwall.cloud_requests.append(f"{method} {path}")
         if path.endswith("/programs"):
             if FakePowerwall.programs is None:
@@ -464,6 +479,18 @@ class FakeSite:
 
     async def connect(self):
         return None
+
+    @staticmethod
+    def _app_figures(kind: str, day: str, missing: bool = False) -> dict:
+        """FakePowerwall.app_figures of one day, as Tesla refuses or gives them."""
+        from aiopytedapi.cloud import CloudError
+
+        FakePowerwall.app_figure_reads.append(f"{kind} {day}")
+        if FakePowerwall.app_figures is None or missing:
+            raise CloudError("Owner API HTTP 404", 404)
+        if FakePowerwall.cloud_reads_fail:
+            raise CloudError("Owner API HTTP 408", 408)
+        return FakePowerwall.app_figures.get(day) or {}
 
     @staticmethod
     def _response(data, what: str) -> dict:
@@ -494,6 +521,12 @@ class FakeSite:
                 raise CloudResponseError("the calendar_history answer has no events list")
             raw = FakePowerwall.backup_history
             return SiteHistory(kind, period, "UTC", tuple(raw.get("events") or ()), raw)
+        if kind == "self_consumption":
+            start = kwargs["start"]
+            figures = self._app_figures(kind, start.date().isoformat())
+            entries = ([{"timestamp": start.isoformat(), "solar": figures["solar"], "battery": figures["battery"]}]
+                       if "solar" in figures else [])
+            return SiteHistory(kind, period, "UTC", tuple(entries), {"period": period, "time_series": entries})
         # A finished day (start given) answers FakePowerwall.history["YYYY-MM-DD"].
         start = kwargs.get("start")
         key = start.date().isoformat() if start is not None else period
@@ -610,6 +643,7 @@ def fake_powerwall():
     FakePowerwall.cloud_reads_fail = False
     FakePowerwall.backup_time = FakePowerwall.backup_history = None
     FakePowerwall.programs = None
+    FakePowerwall.app_figures, FakePowerwall.app_value_missing, FakePowerwall.app_figure_reads = None, False, []
     FakePowerwall.cloud_requests = []
     FakePowerwall.non_export_configured = False
     FakePowerwall.storm_capable = True
@@ -787,6 +821,9 @@ class FakeFleetServer:
         self.backup_history: dict[str, Any] | None = None
         # The VPP programs answer (not in Tesla's Fleet API documentation).
         self.programs: dict[str, Any] | None = None
+        # The Tesla app's day figures, as FakePowerwall.app_figures (None:
+        # HTTP 404 for both kinds).
+        self.app_figures: dict[str, dict[str, Any]] | None = None
         self.fail: Exception | None = None
         self.hang = False
 
@@ -821,6 +858,19 @@ class FakeFleetServer:
             query = dict(part.split("=", 1) for part in path.split("?", 1)[1].split("&"))
             if query["kind"] == "backup":
                 return {"response": self.backup_history}
+            if query["kind"] in ("self_consumption", "savings"):
+                from custom_components.tesla_tedapi.fleet import FleetError
+
+                if self.app_figures is None:
+                    raise FleetError("HTTP 404", 404)
+                stamp = unquote(query["start_date"])
+                figures = self.app_figures.get(stamp[:10]) or {}
+                if query["kind"] == "savings":
+                    return {"response": [{"timestamp": stamp, "value": figures["value"], "cost": 0}]
+                            if "value" in figures else [], "count": int("value" in figures)}
+                return {"response": {"period": "day", "time_series": [
+                    {"timestamp": stamp, "solar": figures["solar"], "battery": figures["battery"]}]
+                    if "solar" in figures else []}}
             # A finished day (start_date given) answers history["YYYY-MM-DD"].
             key = unquote(query["start_date"])[:10] if "start_date" in query else query["period"]
             return {"response": {"period": query["period"], "time_series": self.history.get(key, [])}}

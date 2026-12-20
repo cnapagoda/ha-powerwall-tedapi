@@ -32,7 +32,7 @@ from aiopytedapi import (
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
-from homeassistant.helpers import device_registry as dr, issue_registry as ir
+from homeassistant.helpers import device_registry as dr, entity_registry as er, issue_registry as ir
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
@@ -55,6 +55,7 @@ from .alerts import (
 from .battery_net import NetBatteryEnergy
 from .client import LocalPowerwall, RelayPowerwall, local_kwargs
 from .cloud import (
+    APP_FIGURE_KINDS,
     CloudBackend,
     OwnerBackup,
     energy_history,
@@ -70,11 +71,13 @@ from .cloud import (
 )
 from .cloud_energy import CATCH_UP_DAYS, CloudEnergy
 from .const import (
+    APP_FIGURES,
     APP_HIDDEN_PCT,
     AUTH_FILE,
     BACKEND_FLEET,
     BACKEND_OWNER,
     BACKUP_EVENTS_SECONDS,
+    CLOUD_APP_FIGURES_SECONDS,
     CLOUD_AUTH_FAILURES,
     CLOUD_BACKUP_TIME_SECONDS,
     CLOUD_CACHE_SECONDS,
@@ -956,6 +959,8 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # Tesla's last VPP programs answer, and what it said (vpp.vpp_status).
         self._vpp_answer: dict[str, Any] | None = None
         self._vpp: dict[str, Any] | None = None
+        # The Tesla app's own day figures last read (today's and yesterday's).
+        self._app_figures: dict[str, Any] | None = None
         self._store: Store[dict[str, Any]] = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}")
         # Network status, site limits, calibration delay and registered keys
         # (aiopytedapi, async).
@@ -2950,6 +2955,7 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         await self._async_cloud_energy(data)
         await self._async_cloud_outages(data)
         await self._async_cloud_vpp(data)
+        await self._async_cloud_app_figures(data)
         now = time.monotonic()
         check_due = self._tariff_check_at is not None and now >= self._tariff_check_at
         if self.tariff_enabled and (check_due or self._tariff_at is None or now - self._tariff_at >= TARIFF_SECONDS):
@@ -3237,6 +3243,74 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             if backend.vpp[1] is not None:
                 return backend.vpp[1]
         return None
+
+    async def _async_cloud_app_figures(self, data: dict[str, Any]) -> None:
+        """The Tesla app's own day figures (Self-Powered, Energy Value) from
+        the cloud backup. The last ones stay while the cloud doesn't give
+        any; nothing is read while every sensor made from them is disabled."""
+        if not self.backends:
+            return
+        if self._app_figures_wanted():
+            figures = await self.hass.async_add_executor_job(self._cloud_app_figures)
+            if figures is not None:
+                self._app_figures = figures
+        data["app_figures"] = self._app_figures
+
+    def _app_figures_wanted(self) -> bool:
+        """Before the sensors are made, and while one of them is enabled."""
+        registry = er.async_get(self.hass)
+        din = self.din or self.config_entry.entry_id
+        made = [entity for key in APP_FIGURES
+                if (entity := registry.async_get(registry.async_get_entity_id("sensor", DOMAIN, f"{din}_{key}") or ""))]
+        return not made or any(not entity.disabled for entity in made)
+
+    def _cloud_app_figures(self) -> dict[str, Any] | None:
+        """Today's figures so far and yesterday's final ones from the first
+        backup (in order) that gives them, read at most every
+        CLOUD_APP_FIGURES_SECONDS (yesterday's once a day); None when none
+        does. A backup that has neither history kind isn't asked again."""
+        for backend in self.backends:
+            if backend.failing or len(backend.figures_unsupported) == len(APP_FIGURE_KINDS):
+                continue
+            now = time.monotonic()
+            if backend.figures is None or now - backend.figures[0] >= CLOUD_APP_FIGURES_SECONDS:
+                backend.figures = (now, self._read_app_figures(backend, (backend.figures or (now, None))[1]))
+            if backend.figures[1] is not None:
+                return backend.figures[1]
+        return None
+
+    def _read_app_figures(self, backend: CloudBackend, last: dict[str, Any] | None) -> dict[str, Any] | None:
+        today = self._app_figures_of(backend, None)
+        if today is None:
+            return None
+        before = today["day"] - timedelta(days=1)
+        yesterday = (last or {}).get("yesterday")
+        if yesterday is None or yesterday["day"] != before:
+            yesterday = self._app_figures_of(backend, before)
+            if yesterday is not None and yesterday["day"] != before:
+                yesterday = None  # an answer for another day
+        return {"today": today, "yesterday": yesterday, "backend": backend.name,
+                "read_at": dt_util.utcnow().isoformat()}
+
+    @staticmethod
+    def _app_figures_of(backend: CloudBackend, day: date | None) -> dict[str, Any] | None:
+        """One day's figures (today's without a day): what each history kind
+        gave for the same day. None when neither gave any."""
+        figures: dict[str, Any] = {}
+        for kind in APP_FIGURE_KINDS:
+            if kind in backend.figures_unsupported:
+                continue
+            try:
+                client = backend.get_client()
+                read = client.get_self_powered(day) if kind == "self_consumption" else client.get_energy_value(day)
+            except Exception as err:  # noqa: BLE001
+                if getattr(err, "status", None) == 404:
+                    backend.figures_unsupported.add(kind)
+                _LOGGER.debug("%s %s history read failed: %s", backend.label, kind, scrub(err))
+                continue
+            if read is not None and figures.setdefault("day", read["day"]) == read["day"]:
+                figures |= read
+        return figures or None
 
     async def _async_cloud_energy(self, data: dict[str, Any]) -> None:
         """Without the gateway's counters: the lifetime and today's energy

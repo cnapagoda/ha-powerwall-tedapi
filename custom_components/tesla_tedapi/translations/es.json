@@ -715,6 +715,18 @@
       "vpp_event": {
         "name": "Evento VPP"
       },
+      "self_powered": {
+        "name": "Autoabastecimiento hoy"
+      },
+      "self_powered_solar": {
+        "name": "Autoabastecimiento solar hoy"
+      },
+      "self_powered_powerwall": {
+        "name": "Autoabastecimiento del Powerwall hoy"
+      },
+      "energy_value": {
+        "name": "Valor de la energía hoy"
+      },
       "inverter_ambient_temperature": {
         "name": "Temperatura ambiente del inversor"
       },

@@ -715,6 +715,18 @@
       "vpp_event": {
         "name": "VPP-Ereignis"
       },
+      "self_powered": {
+        "name": "Eigenversorgung heute"
+      },
+      "self_powered_solar": {
+        "name": "Eigenversorgung aus Solar heute"
+      },
+      "self_powered_powerwall": {
+        "name": "Eigenversorgung aus der Powerwall heute"
+      },
+      "energy_value": {
+        "name": "Energiewert heute"
+      },
       "inverter_ambient_temperature": {
         "name": "Wechselrichter-Umgebungstemperatur"
       },

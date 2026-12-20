@@ -27,7 +27,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
-from .cloud import backup_hours, day_bounds, site_extras
+from .cloud import backup_hours, day_bounds, energy_value, self_powered, site_extras, site_today
 from .const import (
     CONF_FLEET_PROVIDER,
     CONF_FLEET_SERVER,
@@ -214,6 +214,13 @@ class FleetApi:
         series = answer.get("time_series") if isinstance(answer, dict) else None
         entries = tuple(entry for entry in series if isinstance(entry, dict)) if isinstance(series, list) else ()
         return SiteHistory("energy", period, time_zone, entries, answer if isinstance(answer, dict) else {})
+
+    async def day_history(self, site_id: int, kind: str, bounds: tuple[datetime, datetime]) -> Any:
+        """One day of another calendar_history kind (self_consumption,
+        savings), as the server answers it."""
+        query = urlencode({"kind": kind, "period": "day", "time_zone": str(bounds[0].tzinfo),
+                           "start_date": bounds[0].isoformat(), "end_date": bounds[1].isoformat()})
+        return await self.request("GET", f"api/1/energy_sites/{site_id}/calendar_history?{query}")
 
     async def backup_time_remaining(self, site_id: int) -> Any:
         """Tesla's own backup time estimate ({"time_remaining_hours": ...})."""
@@ -437,6 +444,22 @@ class FleetBackup:
         bounds = day_bounds(day, zone) if day is not None else None
         zone = zone if isinstance(zone, str) and zone else "UTC"
         return self._run(lambda api: api.energy_history(self._site_id, period, zone, bounds))
+
+    def _day_history(self, kind: str, day: date | None) -> Any:
+        zone = self._site_info().get("installation_time_zone")
+        bounds = day_bounds(day or site_today(zone), zone)
+        return self._run(lambda api: api.day_history(self._site_id, kind, bounds))
+
+    def get_self_powered(self, day: date | None = None) -> dict[str, Any] | None:
+        """The Tesla app's Self-Powered shares of `day`, today in the site's
+        time zone without one; None when the server has none."""
+        answer = self._day_history("self_consumption", day)
+        return self_powered(answer.get("response") if isinstance(answer, dict) else None)
+
+    def get_energy_value(self, day: date | None = None) -> dict[str, Any] | None:
+        """The Tesla app's Energy Value of `day`, today in the site's time
+        zone without one; None when the server has none."""
+        return energy_value(self._day_history("savings", day))
 
     def get_backup_time(self) -> float | None:
         """Tesla's own backup time estimate, in hours."""

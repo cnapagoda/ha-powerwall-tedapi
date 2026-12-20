@@ -715,6 +715,18 @@
       "vpp_event": {
         "name": "Zdarzenie VPP"
       },
+      "self_powered": {
+        "name": "Samowystarczalność dzisiaj"
+      },
+      "self_powered_solar": {
+        "name": "Samowystarczalność ze słońca dzisiaj"
+      },
+      "self_powered_powerwall": {
+        "name": "Samowystarczalność z Powerwalla dzisiaj"
+      },
+      "energy_value": {
+        "name": "Wartość energii dzisiaj"
+      },
       "inverter_ambient_temperature": {
         "name": "Temperatura otoczenia falownika"
       },

@@ -102,6 +102,18 @@
       "vpp_event": {
         "default": "mdi:calendar-clock"
       },
+      "self_powered": {
+        "default": "mdi:home-lightning-bolt"
+      },
+      "self_powered_solar": {
+        "default": "mdi:solar-power-variant"
+      },
+      "self_powered_powerwall": {
+        "default": "mdi:home-battery"
+      },
+      "energy_value": {
+        "default": "mdi:cash"
+      },
       "solar_power": {
         "default": "mdi:solar-power"
       },
