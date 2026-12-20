@@ -6,9 +6,22 @@
         "title": "Tesla Powerwall TEDAPI",
         "description": "Find the Powerwall on your network. Signed (v1r) access gives local readings, local control and battery dispatch; this wizard can register the key it needs.",
         "menu_options": {
+          "core_powerwall": "Use the settings of Home Assistant's Powerwall integration",
           "gateway": "Enter the gateway address",
           "scan": "Search my network (takes about 20 seconds)",
           "cloud_only": "Cloud only: no local connection (Tesla sign-in)"
+        }
+      },
+      "core_powerwall": {
+        "title": "From the Powerwall integration",
+        "description": "Home Assistant's own **Tesla Powerwall** integration is set up for a gateway that isn't set up here yet. Its address and customer password are filled in on the next step.\n\nYou still enter the **gateway password** from the QR sticker, and then register a key (one Tesla sign-in) or choose another connection.\n\nNothing is moved: that integration's entities and their history stay as they are, and this integration creates its own. Both can run side by side.",
+        "data": {
+          "core_entry": "Powerwall integration entry",
+          "disable_core": "Disable the Powerwall integration when setup finishes"
+        },
+        "data_description": {
+          "core_entry": "The gateway to set up here.",
+          "disable_core": "Its entities become unavailable and keep their history. Nothing is deleted: you can enable it again under Settings > Devices & services at any time."
         }
       },
       "scan": {

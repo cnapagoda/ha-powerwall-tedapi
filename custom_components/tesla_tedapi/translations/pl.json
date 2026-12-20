@@ -6,9 +6,22 @@
         "title": "Tesla Powerwall TEDAPI",
         "description": "Znajdź Powerwall w swojej sieci. Dostęp podpisany (v1r) daje lokalne odczyty, lokalne sterowanie i sterowanie mocą baterii (dispatch); ten kreator może zarejestrować potrzebny klucz.",
         "menu_options": {
+          "core_powerwall": "Użyj ustawień integracji Powerwall z Home Assistanta",
           "gateway": "Wpisz adres bramy",
           "scan": "Przeszukaj moją sieć (około 20 sekund)",
           "cloud_only": "Tylko chmura: bez połączenia lokalnego (logowanie Tesla)"
+        }
+      },
+      "core_powerwall": {
+        "title": "Z integracji Powerwall",
+        "description": "Własna integracja **Tesla Powerwall** Home Assistanta jest skonfigurowana dla bramy, która nie jest tu jeszcze skonfigurowana. Jej adres i hasło klienta zostaną wpisane w następnym kroku.\n\n**Hasło bramy** z naklejki QR nadal wpisujesz samodzielnie, a potem rejestrujesz klucz (jedno logowanie do Tesli) albo wybierasz inne połączenie.\n\nNic nie jest przenoszone: encje tamtej integracji i ich historia zostają bez zmian, a ta integracja tworzy własne. Obie mogą działać obok siebie.",
+        "data": {
+          "core_entry": "Wpis integracji Powerwall",
+          "disable_core": "Wyłącz integrację Powerwall po zakończeniu konfiguracji"
+        },
+        "data_description": {
+          "core_entry": "Brama, która zostanie tu skonfigurowana.",
+          "disable_core": "Jej encje staną się niedostępne i zachowają historię. Nic nie jest usuwane: możesz ją w każdej chwili włączyć ponownie w Ustawienia > Urządzenia i usługi."
         }
       },
       "scan": {

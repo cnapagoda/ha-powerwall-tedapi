@@ -84,6 +84,7 @@ Go to **Settings → Devices & services → Add integration → Tesla Powerwall 
 - **Search my network** scans your network for Tesla gateways (about 20 seconds) and lists what it finds, or
 - **Enter the gateway address** yourself. Your router lists the gateway as `teslapw_…`.
 - **Cloud only** skips the gateway altogether: see [D. Cloud only](#d-cloud-only-no-local-connection).
+- **Use the settings of Home Assistant's Powerwall integration** is offered when that integration is already set up for the gateway: its address and customer password are filled in for you. Its entities and history stay as they are, and you can have it disabled when setup finishes.
 
 Then enter the **gateway password**. The signed and Wi-Fi password connections need it. It is checked straight away, so a wrong password or address is reported here, not after the Tesla sign-in. (With **Signed connection without the customer login** ticked there is no login to check it with; it is then checked only at a Wi-Fi fallback address.)
 

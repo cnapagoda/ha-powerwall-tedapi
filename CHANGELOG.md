@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.13.0
+
+- **Setup from Home Assistant's own Powerwall integration.** When that integration is already set up for a gateway, **Add integration** offers **Use the settings of Home Assistant's Powerwall integration**: the gateway's address and customer password are filled in, so only the gateway password and the connection choice are left. Its entities and their history stay as they are (nothing is renamed or moved), both can run side by side, and its entry can be disabled when setup finishes: only if you tick that, and it is never removed.
+
 ## 2.12.0
 
 - **Example dashboard: no template error while no dispatch runs** (#65). The **Dispatch running** card rendered its text even while hidden and logged an error without a dispatch; it now renders only during one, and also shows a freeze. The alerts cards leave out the time of an alert that has none. The same cards in [Dashboards](docs/dashboards.md) and [Alerts](docs/alerts.md) are fixed too. Thanks [@shaggyblue](https://github.com/shaggyblue).

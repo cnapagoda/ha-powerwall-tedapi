@@ -6,9 +6,22 @@
         "title": "Tesla Powerwall TEDAPI",
         "description": "Zoek de Powerwall op je netwerk. Ondertekende toegang (v1r) geeft lokale metingen, lokale bediening en batterijsturing (dispatch); deze wizard kan de benodigde sleutel registreren.",
         "menu_options": {
+          "core_powerwall": "De instellingen van de Powerwall-integratie van Home Assistant gebruiken",
           "gateway": "Gateway-adres invoeren",
           "scan": "Mijn netwerk doorzoeken (duurt ongeveer 20 seconden)",
           "cloud_only": "Alleen cloud: geen lokale verbinding (Tesla-aanmelding)"
+        }
+      },
+      "core_powerwall": {
+        "title": "Vanuit de Powerwall-integratie",
+        "description": "De eigen **Tesla Powerwall**-integratie van Home Assistant is ingesteld voor een gateway die hier nog niet is ingesteld. Het adres en het klantwachtwoord daarvan worden in de volgende stap ingevuld.\n\nHet **gateway-wachtwoord** van de QR-sticker voert u nog zelf in; daarna registreert u een sleutel (één Tesla-aanmelding) of kiest u een andere verbinding.\n\nEr wordt niets verplaatst: de entiteiten van die integratie en hun geschiedenis blijven zoals ze zijn, en deze integratie maakt haar eigen entiteiten. Beide kunnen naast elkaar draaien.",
+        "data": {
+          "core_entry": "Item van de Powerwall-integratie",
+          "disable_core": "De Powerwall-integratie uitschakelen wanneer de installatie klaar is"
+        },
+        "data_description": {
+          "core_entry": "De gateway die hier wordt ingesteld.",
+          "disable_core": "De entiteiten ervan worden niet beschikbaar en behouden hun geschiedenis. Er wordt niets verwijderd: u kunt haar op elk moment weer inschakelen onder Instellingen > Apparaten & diensten."
         }
       },
       "scan": {

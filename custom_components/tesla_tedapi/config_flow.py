@@ -26,11 +26,14 @@ from aiopytedapi.scan import scan
 from homeassistant.config_entries import (
     SOURCE_REAUTH,
     ConfigEntry,
+    ConfigEntryDisabler,
     ConfigFlowResult,
     OptionsFlow,
 )
+from homeassistant.const import CONF_IP_ADDRESS, CONF_PASSWORD
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.data_entry_flow import section
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_entry_oauth2_flow
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.selector import (
@@ -148,6 +151,12 @@ CONF_DIN = "din"
 CONF_BACKUP = "backup"
 CONF_ACCESS_TOKEN = "access_token"
 MANUAL = "manual"
+# Home Assistant's own Powerwall integration: its entries hold a gateway's
+# address ("ip_address") and customer password ("password"), and have the
+# gateway's DIN as their unique id.
+CORE_POWERWALL = "powerwall"
+CONF_CORE_ENTRY = "core_entry"
+CONF_DISABLE_CORE = "disable_core"
 # Sections of the Settings form (strings.json: options.step.settings.sections).
 # "advanced_no_cloud" is the Advanced section without a cloud backup: its
 # description says how to get the cloud-only options.
@@ -637,6 +646,11 @@ class TedapiConfigFlow(TeslaLoginMixin, config_entry_oauth2_flow.AbstractOAuth2F
         self._dhcp_mac: str | None = None
         # False: the signed connection without the customer login (#23).
         self._customer_login = True
+        # Setup started from an entry of Home Assistant's own Powerwall
+        # integration: the customer password taken from it, and (entry id,
+        # address) of the entry to disable once this one is made, if asked.
+        self._core_password = ""
+        self._core_disable: tuple[str, str] | None = None
 
     @staticmethod
     @callback
@@ -652,7 +666,71 @@ class TedapiConfigFlow(TeslaLoginMixin, config_entry_oauth2_flow.AbstractOAuth2F
     # ------------------------------------------------------------------
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        return self.async_show_menu(step_id="user", menu_options=["gateway", "scan", "cloud_only"])
+        options = ["gateway", "scan", "cloud_only"]
+        if self._core_powerwall_entries():
+            options.insert(0, "core_powerwall")
+        return self.async_show_menu(step_id="user", menu_options=options)
+
+    def _core_powerwall_entries(self) -> list[ConfigEntry]:
+        """The entries of Home Assistant's own Powerwall integration whose
+        gateway isn't set up here yet."""
+        mine = self._async_current_entries()
+        hosts = {entry.data.get(CONF_HOST) for entry in mine}
+        dins = {entry.unique_id.upper() for entry in mine if entry.unique_id}
+        return [
+            entry for entry in self.hass.config_entries.async_entries(CORE_POWERWALL, include_ignore=False)
+            if isinstance(entry.data.get(CONF_IP_ADDRESS), str) and entry.data[CONF_IP_ADDRESS]
+            and entry.data[CONF_IP_ADDRESS] not in hosts and (entry.unique_id or "").upper() not in dins
+        ]
+
+    async def async_step_core_powerwall(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """A shortcut for a gateway Home Assistant's own Powerwall integration
+        already reads: its address and customer password fill the gateway
+        step. Nothing of that integration is changed, renamed or moved; its
+        entry is disabled at the end only when asked, and never removed."""
+        entries = self._core_powerwall_entries()
+        if not entries:
+            # Removed, or set up here, since the menu was shown.
+            return await self.async_step_gateway()
+        if user_input is not None:
+            entry = next((e for e in entries if e.entry_id == user_input[CONF_CORE_ENTRY]), entries[0])
+            host = entry.data[CONF_IP_ADDRESS]
+            password = entry.data.get(CONF_PASSWORD)
+            self._core_password = password.strip() if isinstance(password, str) else ""
+            self._core_disable = (entry.entry_id, host) if user_input.get(CONF_DISABLE_CORE) else None
+            self._data[CONF_HOST] = host
+            if self._core_password:
+                self._data[CONF_CUSTOMER_PASSWORD] = self._core_password
+            return await self.async_step_gateway()
+        options = [SelectOptionDict(value=entry.entry_id, label=f"{entry.title} ({entry.data[CONF_IP_ADDRESS]})")
+                   for entry in entries]
+        return self.async_show_form(
+            step_id="core_powerwall",
+            data_schema=vol.Schema({
+                vol.Required(CONF_CORE_ENTRY, default=entries[0].entry_id): SelectSelector(
+                    SelectSelectorConfig(options=options)),
+                vol.Optional(CONF_DISABLE_CORE, default=False): bool,
+            }),
+        )
+
+    async def _async_disable_core_powerwall(self) -> None:
+        """Disable the entry of Home Assistant's own Powerwall integration
+        this setup started from, if that was asked for and this is still its
+        gateway. A failure never stops the setup: it can be disabled by hand."""
+        if self._core_disable is None:
+            return
+        entry_id, host = self._core_disable
+        entry = self.hass.config_entries.async_get_entry(entry_id)
+        if entry is None or entry.disabled_by is not None:
+            return
+        same_din = bool(self._din) and (entry.unique_id or "").upper() == (self._din or "").upper()
+        if self._data.get(CONF_HOST) != host and not same_din:
+            # Another gateway was entered after all.
+            return
+        try:
+            await self.hass.config_entries.async_set_disabled_by(entry_id, ConfigEntryDisabler.USER)
+        except HomeAssistantError as err:
+            _LOGGER.warning("The Powerwall integration's entry could not be disabled: %s", err)
 
     async def async_step_cloud_only(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """No local connection (2.10.0): a Tesla sign-in and its energy site
@@ -726,6 +804,10 @@ class TedapiConfigFlow(TeslaLoginMixin, config_entry_oauth2_flow.AbstractOAuth2F
             host = user_input[CONF_HOST].strip()
             gw_pwd = user_input[CONF_GW_PWD].strip()
             customer_pwd = (user_input.get(CONF_CUSTOMER_PASSWORD) or "").strip()
+            if customer_pwd and customer_pwd == self._core_password == gateway.customer_password(gw_pwd):
+                # Taken from the Powerwall integration's entry and only the
+                # gateway password's own: not a customer password of its own.
+                customer_pwd = ""
             self._customer_login = not user_input.get(CONF_NO_CUSTOMER_LOGIN)
             if not self._customer_login:
                 # Nothing to check here: the password is only used over the
@@ -1214,6 +1296,7 @@ class TedapiConfigFlow(TeslaLoginMixin, config_entry_oauth2_flow.AbstractOAuth2F
         label = "v1r" if self._mode == MODE_V1R else "Wi-Fi"
         # A Fleet API sign-in made in setup is the cloud backup.
         options = {**_NEW_ENTRY_OPTIONS, **({CONF_CLOUD_BACKENDS: BACKEND_FLEET} if self._fleet is not None else {})}
+        await self._async_disable_core_powerwall()
         return self.async_create_entry(title=f"Powerwall {self.unique_id} ({label})", data=data,
                                        options=options)
 

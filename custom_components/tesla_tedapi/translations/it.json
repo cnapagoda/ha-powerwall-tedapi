@@ -6,9 +6,22 @@
         "title": "Tesla Powerwall TEDAPI",
         "description": "Trova la Powerwall nella tua rete. L'accesso firmato (v1r) offre letture locali, controllo locale e dispatch della batteria; questa procedura può registrare la chiave necessaria.",
         "menu_options": {
+          "core_powerwall": "Usa le impostazioni dell'integrazione Powerwall di Home Assistant",
           "gateway": "Inserisci l'indirizzo del gateway",
           "scan": "Cerca nella mia rete (circa 20 secondi)",
           "cloud_only": "Solo cloud: nessuna connessione locale (accesso Tesla)"
+        }
+      },
+      "core_powerwall": {
+        "title": "Dall'integrazione Powerwall",
+        "description": "L'integrazione **Tesla Powerwall** di Home Assistant è configurata per un gateway che qui non è ancora configurato. Il suo indirizzo e la sua password cliente vengono compilati nel passaggio successivo.\n\nLa **password del gateway** dell'adesivo QR va comunque inserita; poi si registra una chiave (un accesso a Tesla) o si sceglie un'altra connessione.\n\nNon viene spostato nulla: le entità di quell'integrazione e la loro cronologia restano come sono, e questa integrazione crea le proprie. Le due possono funzionare insieme.",
+        "data": {
+          "core_entry": "Voce dell'integrazione Powerwall",
+          "disable_core": "Disattiva l'integrazione Powerwall al termine della configurazione"
+        },
+        "data_description": {
+          "core_entry": "Il gateway da configurare qui.",
+          "disable_core": "Le sue entità diventano non disponibili e conservano la cronologia. Non viene eliminato nulla: si può riattivare in qualsiasi momento in Impostazioni > Dispositivi e servizi."
         }
       },
       "scan": {

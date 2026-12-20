@@ -6,9 +6,22 @@
         "title": "Tesla Powerwall TEDAPI",
         "description": "Busca la Powerwall en tu red. El acceso firmado (v1r) ofrece lecturas locales, control local y despacho de la batería; este asistente puede registrar la clave que necesita.",
         "menu_options": {
+          "core_powerwall": "Usar los ajustes de la integración Powerwall de Home Assistant",
           "gateway": "Introducir la dirección de la pasarela",
           "scan": "Buscar en mi red (tarda unos 20 segundos)",
           "cloud_only": "Solo nube: sin conexión local (inicio de sesión de Tesla)"
+        }
+      },
+      "core_powerwall": {
+        "title": "Desde la integración Powerwall",
+        "description": "La integración **Tesla Powerwall** propia de Home Assistant está configurada para una pasarela que aún no está configurada aquí. Su dirección y su contraseña de cliente se rellenan en el paso siguiente.\n\nLa **contraseña de la pasarela** de la pegatina QR la sigue introduciendo usted; después registre una clave (un inicio de sesión en Tesla) o elija otra conexión.\n\nNo se mueve nada: las entidades de esa integración y su historial quedan como están, y esta integración crea las suyas. Las dos pueden funcionar a la vez.",
+        "data": {
+          "core_entry": "Entrada de la integración Powerwall",
+          "disable_core": "Desactivar la integración Powerwall al terminar la configuración"
+        },
+        "data_description": {
+          "core_entry": "La pasarela que se configura aquí.",
+          "disable_core": "Sus entidades dejan de estar disponibles y conservan su historial. No se borra nada: puede volver a activarla en Ajustes > Dispositivos y servicios cuando quiera."
         }
       },
       "scan": {
