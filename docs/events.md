@@ -25,7 +25,7 @@ To see events as they happen: **Developer tools → Events → Listen to events*
 | `start` | When the outage started (ISO 8601). |
 | `duration_seconds` | How long it lasted (`ended`; `null` when `started`). |
 
-Only real outages count: an off-grid run started here, or a gateway that can't be reached, doesn't fire it. Home Assistant and your network need power during the outage to see it.
+Only real outages count: an off-grid run (started here, in the Tesla app or by another integration), or a gateway that can't be reached, doesn't fire it. If the gateway says only a reading later that it is an off-grid run, `started` has fired: `ended` then follows when the grid is back, and the outage sensors don't count it. Home Assistant and your network need power during the outage to see it.
 
 ```yaml
 triggers:

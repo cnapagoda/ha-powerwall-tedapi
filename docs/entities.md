@@ -181,7 +181,7 @@ Energy the gateway has no counter for, each made once Tesla's history has counte
 | Grid status | `sensor.powerwall_tedapi_grid_status` | `up`, `down` or `syncing` (shown as *Up*, *Down*, *Syncing* in your language). Attributes `source` and `read_at`, as above. From a [cloud reading](cloud-backup.md#how-it-behaves): attributes `source: cloud`, `last_updated` and `island_status` (as above). |
 | Grid frequency 🩺 | `sensor.powerwall_tedapi_grid_frequency` | Hz. |
 | Grid voltage 🩺 | `sensor.powerwall_tedapi_grid_voltage` | V. |
-| Last grid outage | `sensor.powerwall_tedapi_last_grid_outage` | When the last (or current) outage started. Attributes: `ended`, `ongoing`. |
+| Last grid outage | `sensor.powerwall_tedapi_last_grid_outage` | When the last (or current) outage started. Attributes: `ended`, `ongoing`. Going off-grid on purpose (here, in the Tesla app or from another integration) isn't an outage. |
 | Last grid outage duration | `sensor.powerwall_tedapi_last_grid_outage_duration` | Minutes. |
 | Grid outages this month | `sensor.powerwall_tedapi_grid_outages_this_month` | Resets at the start of each month. |
 | Grid outage time this month | `sensor.powerwall_tedapi_grid_outage_time_this_month` | Minutes, including an outage in progress. |

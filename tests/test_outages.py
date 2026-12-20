@@ -209,3 +209,137 @@ async def test_counts_survive_a_restart(hass: HomeAssistant, fake_powerwall, has
     await hass.async_block_till_done()
     assert _state(hass, "grid_outages_month").state == "1"
     assert entry.runtime_data.coordinator._state_to_save()["outages"]["total_count"] == 1
+
+
+# ---- 2.13.0: an off-grid run asked for elsewhere is not an outage ----
+
+REQUESTED = ["ScheduledIslandContactorOpen", "SystemIslandedActive"]
+
+
+async def _poll(hass: HomeAssistant, entry) -> None:
+    """A scheduled poll (a refresh asked for is always a full read)."""
+    await entry.runtime_data.coordinator._async_refresh(log_failures=True, scheduled=True)  # noqa: SLF001
+    await hass.async_block_till_done()
+
+
+def test_off_grid_run_seen_a_reading_late_is_taken_back() -> None:
+    """The alert for the off-grid run came a reading after the grid status:
+    the outage is taken out of the counts, and since its start was reported
+    its end is too."""
+    t = OutageTracker()
+    t.update("UP", T0)
+    assert t.update("DOWN", T0 + timedelta(seconds=20)).phase == "started"
+    taken_back = t.update("DOWN", T0 + timedelta(seconds=40), intentional=True)
+    assert taken_back.phase == "taken_back" and taken_back.start == T0 + timedelta(seconds=20)
+    s = t.summary(T0 + timedelta(minutes=1))
+    assert s["month_count"] == 0 and s["total_count"] == 0 and s["month_seconds"] == 0
+    assert s["ongoing"] is False and s["last_start"] is None
+    assert t.update("DOWN", T0 + timedelta(minutes=1), intentional=True) is None  # once
+    copy = OutageTracker()
+    copy.restore(t.as_dict())
+    assert copy.as_dict() == t.as_dict() and copy.reported is True
+    assert copy.update("SYNCING", T0 + timedelta(minutes=2)) is None
+    ended = copy.update("UP", T0 + timedelta(seconds=140))
+    assert ended.phase == "ended" and ended.duration_seconds == 120
+    s = copy.summary(T0 + timedelta(minutes=3))
+    assert s["month_count"] == 0 and s["month_seconds"] == 0 and s["last_start"] is None
+    # The next outage is one again.
+    assert copy.update("DOWN", T0 + timedelta(minutes=4)).phase == "started"
+    assert copy.update("UP", T0 + timedelta(minutes=5)).phase == "ended"
+    assert copy.summary(T0 + timedelta(minutes=6))["month_count"] == 1
+
+
+def test_an_outage_of_some_minutes_is_not_taken_back() -> None:
+    """Going off-grid on request during a real outage doesn't undo it."""
+    t = OutageTracker()
+    t.update("DOWN", T0)
+    assert t.update("DOWN", T0 + timedelta(minutes=6), intentional=True) is None
+    assert t.update("UP", T0 + timedelta(minutes=10)).duration_seconds == 600
+    s = t.summary(T0 + timedelta(minutes=11))
+    assert s["month_count"] == 1 and s["month_seconds"] == 600
+
+
+async def test_off_grid_run_started_elsewhere_is_not_an_outage(hass: HomeAssistant, fake_powerwall) -> None:
+    """Go off-grid in the Tesla app (or from another integration): the gateway
+    lists its alert for it, and nothing is counted or fired."""
+    entry = await _setup(hass, V1R)
+    events = async_capture_events(hass, EVENT_GRID_OUTAGE)
+    fake_powerwall.grid, fake_powerwall.alert_list = "DOWN", list(REQUESTED)
+    await _refresh(hass, entry)
+    assert hass.states.get(_eid(hass, "binary_sensor", "grid_connected")).state == "off"
+    await _refresh(hass, entry)
+    fake_powerwall.grid, fake_powerwall.alert_list = "UP", ["SystemConnectedToGrid"]
+    await _refresh(hass, entry)
+    assert events == []
+    assert _state(hass, "grid_outages_month").state == "0"
+    assert _state(hass, "last_grid_outage").state == "unknown"
+    # A grid outage has no such alert.
+    fake_powerwall.grid, fake_powerwall.alert_list = "DOWN", ["SystemIslandedActive"]
+    await _refresh(hass, entry)
+    assert [e.data["phase"] for e in events] == ["started"]
+    assert _state(hass, "grid_outages_month").state == "1"
+
+
+async def test_fast_poll_reads_in_full_when_the_grid_status_changes(hass: HomeAssistant, fake_powerwall) -> None:
+    """A fast poll carries the last full read's alerts. When its grid status
+    differs from the last one, the poll becomes a full read, so the alert for
+    an off-grid run is there with the status."""
+    entry = await _setup(hass, V1R, {"power_interval": 5})
+    coordinator = entry.runtime_data.coordinator
+    events = async_capture_events(hass, EVENT_GRID_OUTAGE)
+    await _poll(hass, entry)
+    assert coordinator.data["full_read"] is False
+
+    fake_powerwall.grid, fake_powerwall.alert_list = "DOWN", list(REQUESTED)
+    await _poll(hass, entry)
+    assert coordinator.data["full_read"] is True and coordinator.data["grid_status"] == "DOWN"
+    await _poll(hass, entry)
+    assert coordinator.data["full_read"] is False  # only at the change
+    fake_powerwall.grid, fake_powerwall.alert_list = "UP", ["SystemConnectedToGrid"]
+    await _poll(hass, entry)
+    assert coordinator.data["full_read"] is True
+    assert events == [] and _state(hass, "grid_outages_month").state == "0"
+
+    # An outage is reported at that same poll.
+    fake_powerwall.grid, fake_powerwall.alert_list = "DOWN", ["SystemIslandedActive"]
+    await _poll(hass, entry)
+    assert [e.data["phase"] for e in events] == ["started"]
+
+
+async def test_off_grid_run_known_only_at_the_next_full_read(hass: HomeAssistant, fake_powerwall,
+                                                             caplog: pytest.LogCaptureFixture) -> None:
+    """The full read at the change failed, so the fast read stood and an
+    outage was reported. The next full read shows the off-grid run: the
+    outage leaves the counts, and its end is still reported."""
+    from aiopytedapi import KeyNotAuthorizedError, TedapiError  # noqa: PLC0415
+
+    entry = await _setup(hass, V1R, {"power_interval": 5})
+    coordinator = entry.runtime_data.coordinator
+    events = async_capture_events(hass, EVENT_GRID_OUTAGE)
+    fake_powerwall.grid, fake_powerwall.alert_list = "DOWN", list(REQUESTED)
+    with patch.object(coordinator, "_fetch_full", side_effect=TedapiError("no answer")):
+        await _poll(hass, entry)
+    assert coordinator.last_update_success is True and coordinator.data["full_read"] is False
+    assert [e.data["phase"] for e in events] == ["started"]
+    assert _state(hass, "grid_outages_month").state == "1"
+
+    await _poll(hass, entry)  # a fast poll: the alerts are still the old ones
+    assert _state(hass, "grid_outages_month").state == "1"
+    coordinator._full_at -= 60  # noqa: SLF001
+    with caplog.at_level("INFO"):
+        await _poll(hass, entry)
+    assert "not counted as a grid outage" in caplog.text
+    assert _state(hass, "grid_outages_month").state == "0"
+    assert _state(hass, "last_grid_outage").state == "unknown"
+
+    fake_powerwall.grid, fake_powerwall.alert_list = "UP", ["SystemConnectedToGrid"]
+    await _poll(hass, entry)
+    assert [e.data["phase"] for e in events] == ["started", "ended"]
+    assert _state(hass, "grid_outages_month").state == "0"
+    assert _state(hass, "grid_outage_time_month").state == "0.0"
+
+    # A refused key isn't hidden behind the fast read.
+    fake_powerwall.grid = "DOWN"
+    with patch.object(coordinator, "_fetch_full", side_effect=KeyNotAuthorizedError("refused", "fingerprint")), \
+            pytest.raises(KeyNotAuthorizedError):
+        await hass.async_add_executor_job(coordinator._fetch_all)  # noqa: SLF001

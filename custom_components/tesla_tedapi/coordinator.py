@@ -42,6 +42,7 @@ from .alerts import (
     GRID_ALERTS,
     HELD_ALERTS,
     HELD_FOR,
+    REQUESTED_ISLAND_ALERT,
     SEVERITY_FAULT,
     AlertChange,
     AlertTracker,
@@ -1212,7 +1213,24 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """A full read, or between two of them (fast polling) only the live
         readings laid over the last full read."""
         if not self._full_due():
-            return {**(self._full or {}), **self._fetch_live_or_hold(self._pw), "full_read": False}
+            before = (self._last_live or {}).get("grid_status")
+            live = self._fetch_live_or_hold(self._pw)
+            fast = {**(self._full or {}), **live, "full_read": False}
+            if live.get("held") or live["grid_status"] in (None, before):
+                return fast
+            # The grid went or came back: a full read now, for the alerts that
+            # tell an outage from an off-grid run asked for elsewhere. Should
+            # it fail, the fast read stands.
+            try:
+                return self._fetch_all_full()
+            except (KeyNotAuthorizedError, GatewayAuthError):
+                raise
+            except (TedapiError, TimeoutError) as err:
+                _LOGGER.debug("The full read after a grid status change failed: %s", scrub(err))
+                return fast
+        return self._fetch_all_full()
+
+    def _fetch_all_full(self) -> dict[str, Any]:
         # Through the relay nothing is written back (it refuses commands).
         data = {**self._fetch_full(readonly=self.relay), "relay": self.relay}
         self._full, self._full_at = dict(data), time.monotonic()
@@ -3326,11 +3344,18 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             registry.async_update_device(device.id, **changes)
 
     def _track_outages(self, data: dict[str, Any]) -> None:
-        """Only the gateway's own readings count: unreachable is not an outage."""
+        """Only the gateway's own readings count: unreachable is not an outage.
+        Nor is an off-grid run: one started here, or one asked for elsewhere
+        (the gateway's alert for it, from a full read: a fast poll carries
+        the last full read's alerts)."""
         now = dt_util.utcnow()
         if data.get("local_ok"):
-            change = self.outages.update(data.get("grid_status"), now, self.intentional_off_grid())
-            if change is not None:
+            requested = data.get("full_read", True) and REQUESTED_ISLAND_ALERT in (data.get("alerts") or ())
+            change = self.outages.update(data.get("grid_status"), now, self.intentional_off_grid() or requested)
+            if change is not None and change.phase == "taken_back":
+                _LOGGER.info("The Powerwall is off-grid because it was asked to be (not from here): "
+                             "not counted as a grid outage")
+            elif change is not None:
                 if change.phase == "started":
                     _LOGGER.warning("Grid outage: the Powerwall reports the grid %s", data.get("grid_status"))
                 else:

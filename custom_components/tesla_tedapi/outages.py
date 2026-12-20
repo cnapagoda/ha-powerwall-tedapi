@@ -2,10 +2,12 @@
 
 An outage starts when the gateway reports the grid as not up (DOWN, or
 SYNCING back) and ends when it is UP again. Readings that don't arrive (the
-gateway unreachable) change nothing, and an off-grid run started here is not
-an outage. Counts are kept per calendar month (local time) and survive
-restarts. An outage across a month end counts in each month it touches, each
-with its own time (split at local midnight)."""
+gateway unreachable) change nothing, and an off-grid run is not an outage:
+one started here, or one asked for elsewhere (the Tesla app, another
+integration), which the gateway tells apart with an alert. Counts are kept
+per calendar month (local time) and survive restarts. An outage across a
+month end counts in each month it touches, each with its own time (split at
+local midnight)."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -14,10 +16,14 @@ from typing import Any
 
 from homeassistant.util import dt as dt_util
 
+# The gateway's alert for an off-grid run can come a reading after the grid
+# status: an outage this young (s) is still taken back.
+TAKEN_BACK_WITHIN = 300
+
 
 @dataclass
 class OutageChange:
-    phase: str  # "started" or "ended"
+    phase: str  # "started", "ended" or "taken_back" (it is an off-grid run)
     start: datetime
     duration_seconds: float | None = None
 
@@ -35,6 +41,8 @@ class OutageTracker:
     def __init__(self) -> None:
         self.current: datetime | None = None
         self.intentional = False
+        # An off-grid run first taken for an outage: its start was reported.
+        self.reported = False
         self.last_start: datetime | None = None
         self.last_end: datetime | None = None
         self.last_duration: float | None = None
@@ -61,7 +69,8 @@ class OutageTracker:
 
     def update(self, grid_status: str | None, now: datetime, intentional: bool = False) -> OutageChange | None:
         """One reading. Returns the change it caused, if any (not for an
-        off-grid run started here)."""
+        off-grid run). An outage reported before the reading that shows it is
+        an off-grid run is taken back, and its end is reported too."""
         self._roll(now)
         if grid_status is None:
             return None
@@ -72,14 +81,23 @@ class OutageTracker:
                     self.month_count += 1
                     self.total_count += 1
                     return OutageChange("started", now)
+            elif (intentional and not self.intentional
+                  and (now - self.current).total_seconds() <= TAKEN_BACK_WITHIN):
+                self.intentional = self.reported = True
+                self.month_count = max(0, self.month_count - 1)
+                self.total_count = max(0, self.total_count - 1)
+                return OutageChange("taken_back", self.current)
             return None
         if self.current is None:
             return None
         start, was_intentional, counts_from = self.current, self.intentional, self._counts_from()
-        self.current, self.intentional = None, False
+        reported = self.reported
+        self.current, self.intentional, self.reported = None, False, False
+        duration = (now - start).total_seconds()
+        if reported:
+            return OutageChange("ended", start, duration)
         if was_intentional or counts_from is None:
             return None
-        duration = (now - start).total_seconds()
         self.last_start, self.last_end, self.last_duration = start, now, duration
         self.month_seconds += (now - counts_from).total_seconds()
         return OutageChange("ended", start, duration)
@@ -111,7 +129,7 @@ class OutageTracker:
             return value.isoformat() if value else None
 
         return {
-            "current": iso(self.current), "intentional": self.intentional,
+            "current": iso(self.current), "intentional": self.intentional, "reported": self.reported,
             "last_start": iso(self.last_start), "last_end": iso(self.last_end),
             "last_duration": self.last_duration, "month": self.month,
             "month_count": self.month_count, "month_seconds": self.month_seconds,
@@ -124,6 +142,7 @@ class OutageTracker:
 
         self.current = parse(stored.get("current"))
         self.intentional = bool(stored.get("intentional"))
+        self.reported = bool(stored.get("reported"))
         self.last_start = parse(stored.get("last_start"))
         self.last_end = parse(stored.get("last_end"))
         self.last_duration = stored.get("last_duration")

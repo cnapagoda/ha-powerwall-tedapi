@@ -301,6 +301,10 @@ HELD_ALERTS = ("BatteryCalibration", "CalibrationRequested")
 # refresh sooner (after a setting change, a dispatch call) can be the client's
 # cached copy of the same reading, kept up to 5 s.
 HELD_FOR = timedelta(seconds=8)
+# Listed by the gateway while it is off-grid because it was asked to be ("Go
+# off-grid" in the Tesla app, an off-grid run from here or from another
+# integration), and not in a grid outage (seen on a Powerwall 3, 26.42.2).
+REQUESTED_ISLAND_ALERT = "ScheduledIslandContactorOpen"
 # The alert the client adds for the grid status (one of these, always).
 GRID_ALERTS = frozenset({
     "SystemConnectedToGrid", "SystemGridConnected", "SystemIslandedActive", "SystemIslandedReady",
