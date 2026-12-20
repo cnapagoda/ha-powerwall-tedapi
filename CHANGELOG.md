@@ -3,6 +3,7 @@
 ## 2.13.0
 
 - **Setup from Home Assistant's own Powerwall integration.** When that integration is already set up for a gateway, **Add integration** offers **Use the settings of Home Assistant's Powerwall integration**: the gateway's address and customer password are filled in, so only the gateway password and the connection choice are left. Its entities and their history stay as they are (nothing is renamed or moved), both can run side by side, and its entry can be disabled when setup finishes: only if you tick that, and it is never removed.
+- **New blueprint: charge a car on surplus solar.** It sets the charging current of your car or charger from the solar your house would otherwise send to the grid, and can start and stop charging. It works through the car or charger integration you already have in Home Assistant (Tesla Fleet, Teslemetry, Tessie, a wall charger and others): this integration sends nothing to the car itself. The Powerwall is filled first, up to a level you choose, and it doesn't discharge into the car. Import it from [Automations and blueprints](docs/automations.md). It has been tested with stand-in entities, not yet on a real car, so watch it on the first sunny day.
 
 ## 2.12.0
 

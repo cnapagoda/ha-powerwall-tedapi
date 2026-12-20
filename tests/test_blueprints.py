@@ -448,6 +448,239 @@ async def test_solar_surplus_load_follows_the_battery_level(hass: HomeAssistant,
     assert len(calls["turn_off"]) == 1
 
 
+BATTERY_POWER, AMPS, CHARGE, CABLE = ("sensor.powerwall_battery_power", "number.car_charging_current",
+                                      "switch.car_charge", "binary_sensor.car_charge_cable")
+
+
+async def _ev(hass: HomeAssistant, freezer, *, amps: str = "8", charge: str | None = "on", grid: str = "0",
+              battery: str = "0", level: str = "90", **inputs) -> dict:
+    """The surplus charging automation with a stand-in car: its charging
+    current, and its charging switch unless `charge` is None."""
+    freezer.move_to("2026-11-16T00:00:01+00:00")  # its 30-second runs come at :00 and :30
+    calls = {**_calls(hass, "number", "set_value"), **_calls(hass, "switch", "turn_on", "turn_off")}
+    for entity_id, state in ((GRID_POWER, grid), (BATTERY_POWER, battery), (LEVEL, level), (AMPS, amps)):
+        hass.states.async_set(entity_id, state)
+    if charge is not None:
+        hass.states.async_set(CHARGE, charge)
+        inputs["charge_switch"] = CHARGE
+    await _automation(hass, "solar_surplus_ev_charging.yaml", {
+        "grid_power": GRID_POWER, "battery_power": BATTERY_POWER, "battery_level": LEVEL,
+        "charging_current": AMPS, **inputs})
+    return calls
+
+
+async def _pass(hass: HomeAssistant, freezer, seconds: int, *, poll: bool = True) -> None:
+    """Time passes in 10-second steps, each with a new grid reading (the same
+    value, unless `poll` is off): the automation looks every 30 s, and every
+    10 s while it holds a start or a stop. It waits in a delay then, so the
+    loop is run by hand (see _settle)."""
+    for _ in range(seconds // 10):
+        freezer.tick(timedelta(seconds=10))
+        if poll:
+            hass.states.async_set(GRID_POWER, hass.states.get(GRID_POWER).state)
+        async_fire_time_changed(hass)
+        for _ in range(20):
+            await asyncio.sleep(0)
+
+
+def _amps(calls: dict) -> list:
+    return [c.data["value"] for c in calls["set_value"]]
+
+
+@pytest.mark.parametrize("expected_lingering_timers", [True])  # the 30-second trigger
+async def test_solar_surplus_ev_charging_follows_the_surplus(hass: HomeAssistant, blueprint_dir, freezer) -> None:
+    """Up by the whole amps the export covers, down by the amps the grid or
+    the battery supplies, not more often than the interval, within the limits."""
+    calls = await _ev(hass, freezer, grid="-1500")
+    await _pass(hass, freezer, 30)
+    assert _amps(calls) == []  # the current changed (was set) 30 s ago: not yet
+    await _pass(hass, freezer, 30)
+    assert _amps(calls) == [14]  # 1500 W / 230 V = 6 A more
+    assert calls["set_value"][0].data["entity_id"] == [AMPS]
+
+    hass.states.async_set(AMPS, "14")
+    hass.states.async_set(GRID_POWER, "-200")  # less than one amp: left alone
+    await _pass(hass, freezer, 90)
+    assert _amps(calls) == [14]
+    hass.states.async_set(BATTERY_POWER, "700")  # the Powerwall feeds the car: 500 W short
+    await _pass(hass, freezer, 30)
+    assert _amps(calls) == [14, 11]
+
+    hass.states.async_set(AMPS, "11")
+    hass.states.async_set(BATTERY_POWER, "0")
+    hass.states.async_set(GRID_POWER, "80")  # a small import: left alone
+    await _pass(hass, freezer, 90)
+    assert _amps(calls) == [14, 11]
+    hass.states.async_set(GRID_POWER, "-9000")
+    await _pass(hass, freezer, 30)
+    assert _amps(calls) == [14, 11, 16]  # Highest current
+
+    hass.states.async_set(AMPS, "16", {"max": 13})  # the car's own maximum
+    await _pass(hass, freezer, 60)
+    assert _amps(calls) == [14, 11, 16, 13]
+    hass.states.async_set(AMPS, "13", {"max": 13})
+    hass.states.async_set(GRID_POWER, "6000")
+    await _pass(hass, freezer, 60)
+    assert _amps(calls) == [14, 11, 16, 13, 6]  # Lowest current
+    assert calls["turn_on"] == [] and calls["turn_off"] == []
+
+
+@pytest.mark.parametrize("expected_lingering_timers", [True])
+async def test_solar_surplus_ev_charging_three_phase(hass: HomeAssistant, blueprint_dir, freezer) -> None:
+    calls = await _ev(hass, freezer, grid="-3000", phases=3, voltage=240, max_amps=32, interval=30)
+    await _pass(hass, freezer, 30)
+    assert _amps(calls) == [12]  # 3000 W / (3 x 240 V) = 4 A more
+
+
+@pytest.mark.parametrize("expected_lingering_timers", [True])
+async def test_solar_surplus_ev_charging_one_change_per_reading(hass: HomeAssistant, blueprint_dir, freezer) -> None:
+    """Readings minutes apart (cloud only): a reading from before the last
+    change of the current, or the switch, isn't acted on again."""
+    calls = await _ev(hass, freezer, grid="-1500", interval=30)
+    await _pass(hass, freezer, 60, poll=False)
+    assert _amps(calls) == []  # read when the current was set
+    await _pass(hass, freezer, 30)
+    assert _amps(calls) == [14]
+    hass.states.async_set(AMPS, "14")
+    await _pass(hass, freezer, 120, poll=False)
+    assert _amps(calls) == [14]  # the export of before the change
+    hass.states.async_set(GRID_POWER, "-1500")
+    hass.states.async_set(CHARGE, "off")
+    hass.states.async_set(CHARGE, "on")
+    await _pass(hass, freezer, 120, poll=False)
+    assert _amps(calls) == [14]
+    await _pass(hass, freezer, 30)
+    assert _amps(calls) == [14, 16]
+
+
+@pytest.mark.parametrize("expected_lingering_timers", [True])
+async def test_solar_surplus_ev_charging_starts_and_stops(hass: HomeAssistant, blueprint_dir, freezer) -> None:
+    """Charging starts at the lowest current once the surplus has covered it
+    for the hold time, and stops once it has fallen short there for as long."""
+    calls = await _ev(hass, freezer, amps="16", charge="off", grid="-2000", hold_minutes=1)
+    await _pass(hass, freezer, 80)
+    assert _amps(calls) == [] and calls["turn_on"] == []  # not before a minute
+    await _pass(hass, freezer, 10)
+    assert _amps(calls) == [6]
+    assert [c.data["entity_id"] for c in calls["turn_on"]] == [[CHARGE]]
+
+    hass.states.async_set(CHARGE, "on")
+    hass.states.async_set(AMPS, "6")
+    hass.states.async_set(GRID_POWER, "-620")  # 2000 W less the car's 1380 W
+    await _pass(hass, freezer, 60)
+    assert _amps(calls) == [6, 8]  # then it follows the surplus
+    hass.states.async_set(AMPS, "8")
+    hass.states.async_set(GRID_POWER, "900")  # clouds
+    await _pass(hass, freezer, 60)
+    assert _amps(calls) == [6, 8, 6]
+    hass.states.async_set(AMPS, "6")
+    hass.states.async_set(GRID_POWER, "440")  # still short at the lowest current
+    await _pass(hass, freezer, 80)
+    assert calls["turn_off"] == []
+    await _pass(hass, freezer, 20)
+    assert [c.data["entity_id"] for c in calls["turn_off"]] == [[CHARGE]]
+    assert len(calls["turn_on"]) == 1
+
+    # Stopped, the car's 1380 W are back: 940 W of surplus, not enough to start again.
+    hass.states.async_set(CHARGE, "off")
+    hass.states.async_set(GRID_POWER, "-940")
+    await _pass(hass, freezer, 180)
+    assert len(calls["turn_on"]) == 1
+
+
+@pytest.mark.parametrize("expected_lingering_timers", [True])
+async def test_solar_surplus_ev_charging_hold_starts_over(hass: HomeAssistant, blueprint_dir, freezer) -> None:
+    """A start or a stop is dropped when the surplus doesn't last the hold
+    time, and the time starts again."""
+    calls = await _ev(hass, freezer, charge="off", grid="-2000", hold_minutes=1)
+    await _pass(hass, freezer, 60)
+    hass.states.async_set(GRID_POWER, "-300")  # a cloud
+    await _pass(hass, freezer, 20)
+    hass.states.async_set(GRID_POWER, "-2000")
+    await _pass(hass, freezer, 60)
+    assert calls["turn_on"] == []
+    await _pass(hass, freezer, 40)
+    assert len(calls["turn_on"]) == 1
+
+    hass.states.async_set(CHARGE, "on")
+    hass.states.async_set(AMPS, "6")
+    hass.states.async_set(GRID_POWER, "500")
+    await _pass(hass, freezer, 60)
+    hass.states.async_set(GRID_POWER, "-50")  # the sun is back
+    await _pass(hass, freezer, 120)
+    assert calls["turn_off"] == []
+    # Switched off by hand during the hold: nothing left to stop.
+    hass.states.async_set(GRID_POWER, "500")
+    await _pass(hass, freezer, 40)
+    hass.states.async_set(CHARGE, "unavailable")
+    await _pass(hass, freezer, 120)
+    assert calls["turn_off"] == [] and len(calls["turn_on"]) == 1
+
+
+@pytest.mark.parametrize("expected_lingering_timers", [True])
+async def test_solar_surplus_ev_charging_without_a_switch(hass: HomeAssistant, blueprint_dir, freezer) -> None:
+    """Only the current: down to the lowest, where it stays."""
+    calls = await _ev(hass, freezer, charge=None, grid="3000", hold_minutes=0, interval=30)
+    await _pass(hass, freezer, 30)
+    assert _amps(calls) == [6]
+    hass.states.async_set(AMPS, "6")
+    await _pass(hass, freezer, 120)
+    assert _amps(calls) == [6] and calls["turn_off"] == []
+
+
+@pytest.mark.parametrize("expected_lingering_timers", [True])
+async def test_solar_surplus_ev_charging_powerwall_first(hass: HomeAssistant, blueprint_dir, freezer) -> None:
+    """Below the level to fill first, what the Powerwall charges with isn't
+    the car's; from that level on it is."""
+    calls = await _ev(hass, freezer, battery="-3000", level="60", min_soc=80, interval=30)
+    await _pass(hass, freezer, 60)
+    assert _amps(calls) == []
+    hass.states.async_set(BATTERY_POWER, "400")  # and it never feeds the car
+    await _pass(hass, freezer, 30)
+    assert _amps(calls) == [6]
+    hass.states.async_set(AMPS, "6")
+    hass.states.async_set(BATTERY_POWER, "-3000")
+    hass.states.async_set(LEVEL, "80")
+    await _pass(hass, freezer, 30)
+    assert _amps(calls) == [6, 16]  # 3000 W / 230 V = 13 A more, capped
+
+
+@pytest.mark.parametrize("expected_lingering_timers", [True])
+async def test_solar_surplus_ev_charging_leaves_it_alone(hass: HomeAssistant, blueprint_dir, freezer) -> None:
+    """A missing reading, an unplugged or full car, a battery dispatch: no
+    change. A freeze isn't a dispatch that sends power to the grid."""
+    calls = await _ev(hass, freezer, grid="-3000", interval=30, hold_minutes=0,
+                      ready=[CABLE, "sensor.car_charging"], dispatch_active=DISPATCH)
+    hass.states.async_set(CABLE, "on")
+    hass.states.async_set("sensor.car_charging", "charging")
+    for entity_id, state, back in ((GRID_POWER, "unavailable", "-3000"), (BATTERY_POWER, "unknown", "0"),
+                                   (LEVEL, "unavailable", "90"), (AMPS, "unavailable", "8"),
+                                   (CABLE, "off", "on"), ("sensor.car_charging", "complete", "charging"),
+                                   (CHARGE, "unavailable", "on")):
+        hass.states.async_set(entity_id, state)
+        await _pass(hass, freezer, 60)
+        assert _amps(calls) == [], entity_id
+        hass.states.async_set(entity_id, back)
+    hass.states.async_set(DISPATCH, "on", {"power_watts": 5000, "freeze": None})
+    await _pass(hass, freezer, 60)
+    assert _amps(calls) == []
+    hass.states.async_set(DISPATCH, "on", {"power_watts": 0, "freeze": "discharge"})
+    await _pass(hass, freezer, 30)
+    assert _amps(calls) == [16]
+    assert calls["turn_on"] == [] and calls["turn_off"] == []
+
+
+@pytest.mark.parametrize("expected_lingering_timers", [True])
+async def test_solar_surplus_ev_charging_starts_a_sleeping_car(hass: HomeAssistant, blueprint_dir, freezer) -> None:
+    """The current isn't known while the car sleeps: charging still starts."""
+    calls = await _ev(hass, freezer, amps="unavailable", charge="off", grid="-2000", hold_minutes=0, ready=CABLE)
+    await _pass(hass, freezer, 30)
+    assert calls["turn_on"] == []  # nothing says it's plugged in
+    hass.states.async_set(CABLE, "on")
+    await _pass(hass, freezer, 30)
+    assert len(calls["turn_on"]) == 1
+
+
 async def test_problem_alert(hass: HomeAssistant, blueprint_dir) -> None:
     calls = _calls(hass, "notify", "my_phone")
     hass.states.async_set(PROBLEM, "off", {"problems": []})

@@ -32,6 +32,7 @@ The price blueprints work with any price sensor (Amber, Octopus, Nord Pool, Tibb
 | Blueprint | What it does | |
 |---|---|---|
 | **Run a load on surplus solar** | Turns a load on while the battery is nearly full and the house still exports, and off when the house imports or the battery falls below a level. | [![Import](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fcnapagoda%2Fha-powerwall-tedapi%2Fblob%2Fv2.8.0%2Fblueprints%2Fautomation%2Ftesla_tedapi%2Fsolar_surplus_load.yaml) |
+| **Charge a car on surplus solar** | Sets your car's or charger's charging current from the solar the house would otherwise export, through the car or charger integration you already use. The Powerwall is filled first, up to a level you choose, and doesn't feed the car. | [![Import](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fcnapagoda%2Fha-powerwall-tedapi%2Fblob%2Fv2.13.0%2Fblueprints%2Fautomation%2Ftesla_tedapi%2Fsolar_surplus_ev_charging.yaml) |
 | **Problem alert** | A notification when the **Problem** sensor turns on, with what the Powerwall reports, and when it clears. | [![Import](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fcnapagoda%2Fha-powerwall-tedapi%2Fblob%2Fv2.8.0%2Fblueprints%2Fautomation%2Ftesla_tedapi%2Fproblem_alert.yaml) |
 | **Connection alert** | A notification when Home Assistant hasn't reached the gateway for a while, or the gateway has lost its home-network internet and runs on cellular, and when it's back. | [![Import](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fcnapagoda%2Fha-powerwall-tedapi%2Fblob%2Fv2.8.3%2Fblueprints%2Fautomation%2Ftesla_tedapi%2Fconnection_alert.yaml) |
 | **Calibration alert** | A notification when the Powerwall starts calibrating its battery, with a button to postpone it (where the firmware allows) and one to let it run. Needs the Companion app for the buttons and a signed connection to postpone. | [![Import](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fcnapagoda%2Fha-powerwall-tedapi%2Fblob%2Fv2.9.1%2Fblueprints%2Fautomation%2Ftesla_tedapi%2Fcalibration_alert.yaml) |
@@ -231,6 +232,32 @@ It doesn't change the Powerwall. A stop condition also turns off a load you swit
 - **What to choose as the Load:** the heat pump's `climate` or `water_heater` entity works if it can be switched on and off (the blueprint sends `homeassistant.turn_on` / `turn_off`). Gentler for the compressor: a "boost" or SG Ready switch, if your heat pump has one, or a template switch helper (**Settings → Helpers → Template → Switch**) whose on and off actions raise and lower the setpoint instead of switching the heat pump off.
 - **Settings:** set **And the house exports more than** to at least what the heat pump draws, so starting it doesn't tip the house into importing at once. Raise **For at least** to 15 minutes or more, and leave a wide gap between **Start when the battery is above** and **Or the battery falls below** (for example 95 % and 70 %).
 - **Short cycling:** a compressor needs minimum run and off times, and the blueprint doesn't enforce them: the battery level stops it straight away. Follow the manufacturer's guidance, and prefer the boost or setpoint approach above over switching the heat pump off.
+
+</details>
+
+<details>
+<summary><b>Charge a car on surplus solar</b></summary>
+
+| Input | Default | |
+|---|---|---|
+| Powerwall Grid power | | `sensor.powerwall_tedapi_grid_power`. |
+| Powerwall Battery power | | `sensor.powerwall_tedapi_battery_power`. |
+| Powerwall Battery level | | `sensor.powerwall_tedapi_battery_level`. |
+| Fill the Powerwall first, up to | 80 % | Below this level the car only gets what the Powerwall can't take. 0 gives the car the surplus first. |
+| Charging current of the car or charger | | The `number` entity that sets the charging current in amps, from your car's or charger's integration (Tesla Fleet, Teslemetry, Tessie, a wall charger, ...). |
+| Charging switch of the car or charger (optional) | | Starts and stops charging. Without it the automation only raises and lowers the current. |
+| Only while the car is plugged in (optional) | | One or more entities: the car's charge cable or charging sensor, its location, or the **Wall Connector vehicle** sensor. Nothing is changed while one of them is `off`, `disconnected`, `unplugged`, `not_home`, `complete`, unavailable or unknown. |
+| Lowest current | 6 A | Most cars need 5 or 6 A to charge at all. |
+| Highest current | 16 A | Never above what the car or charger reports as its own maximum. |
+| Phases the car charges on | 1 | |
+| Start and stop only after | 5 min | How long the surplus must cover the lowest current before charging starts, and fall short there before it stops. |
+| *Fine tuning* (collapsed): | | |
+| Voltage | 230 V | |
+| Lower the current when this much is missing | 100 W | |
+| Change the current at most every | 60 s | Each change is a command to the car or charger: raise it if your car's integration counts or bills commands. |
+| Powerwall Dispatch active (optional) | | `binary_sensor.powerwall_tedapi_dispatch_active`: nothing is changed during a battery dispatch (a freeze doesn't count). |
+
+It doesn't change the Powerwall, and it sends no commands to a car itself: your car's or charger's integration does. While the automation is on it also slows down and stops a charge you started yourself when there is no surplus; turn it off to charge from the grid. Give it the car's charging sensor under **Only while the car is plugged in**, so a full car isn't asked to charge again. On a cloud-only entry the readings arrive minutes apart, so the current follows the sun that slowly. Tested against stand-in entities, not yet on a car: watch the first sunny day.
 
 </details>
 

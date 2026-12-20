@@ -1,0 +1,284 @@
+blueprint:
+  name: Powerwall - charge a car on surplus solar
+  description: >-
+    Charge an electric car from the solar the house would otherwise export.
+    It sets the charging current of your car or charger through the
+    integration you already use for it (Tesla Fleet, Teslemetry, Tessie, a
+    wall charger, ...), raises and lowers it with the surplus, and starts and
+    stops charging if you give it a charging switch. The Powerwall is filled
+    first, up to a level you choose, and it doesn't feed the car: when the
+    battery starts to discharge or the house imports, the current goes down.
+
+    It reads **Grid power**, **Battery power** and **Battery level** and
+    doesn't change the Powerwall. While the automation is on it also slows
+    down and stops a charge you started yourself when there is no surplus:
+    turn it off to charge from the grid.
+  domain: automation
+  source_url: https://github.com/cnapagoda/ha-powerwall-tedapi/blob/main/blueprints/automation/tesla_tedapi/solar_surplus_ev_charging.yaml
+  input:
+    grid_power:
+      name: Powerwall Grid power
+      selector:
+        entity:
+          integration: tesla_tedapi
+          domain: sensor
+    battery_power:
+      name: Powerwall Battery power
+      selector:
+        entity:
+          integration: tesla_tedapi
+          domain: sensor
+    battery_level:
+      name: Powerwall Battery level
+      selector:
+        entity:
+          integration: tesla_tedapi
+          domain: sensor
+    min_soc:
+      name: Fill the Powerwall first, up to
+      description: >-
+        Below this level the car only gets what the Powerwall can't take. 0
+        gives the car the surplus first.
+      default: 80
+      selector:
+        number:
+          min: 0
+          max: 100
+          unit_of_measurement: "%"
+    charging_current:
+      name: Charging current of the car or charger
+      description: >-
+        The entity that sets the charging current in amps, from your car's or
+        charger's integration.
+      selector:
+        entity:
+          domain: number
+    charge_switch:
+      name: Charging switch of the car or charger (optional)
+      description: >-
+        Starts and stops charging. Without it the automation only raises and
+        lowers the current, and stays at the lowest current when there is no
+        surplus.
+      default: ""
+      selector:
+        entity:
+          domain: switch
+    ready:
+      name: Only while the car is plugged in (optional)
+      description: >-
+        One or more entities that say the car is plugged in, at home or
+        still wants a charge: the car's charge cable or charging sensor, its
+        location, or this integration's **Wall Connector vehicle** sensor.
+        Nothing is changed while one of them is `off`, `disconnected`,
+        `unplugged`, `not_home`, `complete`, unavailable or unknown. Without
+        it, a full or unplugged car is asked to charge again whenever there
+        is surplus.
+      default: []
+      selector:
+        entity:
+          multiple: true
+    min_amps:
+      name: Lowest current
+      description: Most cars need 5 or 6 A to charge at all.
+      default: 6
+      selector:
+        number:
+          min: 1
+          max: 32
+          unit_of_measurement: A
+    max_amps:
+      name: Highest current
+      description: Never above what the car or charger reports as its own maximum.
+      default: 16
+      selector:
+        number:
+          min: 1
+          max: 80
+          unit_of_measurement: A
+    phases:
+      name: Phases the car charges on
+      default: 1
+      selector:
+        number:
+          min: 1
+          max: 3
+    hold_minutes:
+      name: Start and stop only after
+      description: >-
+        How long the surplus must cover the lowest current before charging
+        starts, and how long it must fall short at the lowest current before
+        charging stops. Ignores passing clouds.
+      default: 5
+      selector:
+        number:
+          min: 0
+          max: 60
+          unit_of_measurement: min
+    fine_tuning:
+      name: Fine tuning
+      collapsed: true
+      input:
+        voltage:
+          name: Voltage
+          default: 230
+          selector:
+            number:
+              min: 100
+              max: 250
+              unit_of_measurement: V
+              mode: box
+        shortfall_watts:
+          name: Lower the current when this much is missing
+          description: Smaller amounts from the grid or the battery are left alone.
+          default: 100
+          selector:
+            number:
+              min: 0
+              max: 2000
+              step: 50
+              unit_of_measurement: W
+              mode: box
+        interval:
+          name: Change the current at most every
+          description: >-
+            Each change is a command to the car or charger. Raise it if your
+            car's integration counts or bills commands.
+          default: 60
+          selector:
+            number:
+              min: 30
+              max: 900
+              step: 30
+              unit_of_measurement: s
+              mode: box
+        dispatch_active:
+          name: Powerwall Dispatch active (optional)
+          description: >-
+            Nothing is changed while a battery dispatch started by this
+            integration runs (a freeze doesn't count), so the car doesn't take
+            what the battery is sending to the grid.
+          default: ""
+          selector:
+            entity:
+              integration: tesla_tedapi
+              domain: binary_sensor
+
+mode: single
+max_exceeded: silent
+
+variables: &readings
+  grid_entity: !input grid_power
+  battery_entity: !input battery_power
+  level_entity: !input battery_level
+  min_soc: !input min_soc
+  current_entity: !input charging_current
+  switch_entity: !input charge_switch
+  ready_entities: !input ready
+  dispatch_entity: !input dispatch_active
+  min_amps: !input min_amps
+  max_amps: !input max_amps
+  phases: !input phases
+  voltage: !input voltage
+  shortfall_watts: !input shortfall_watts
+  interval: !input interval
+  hold_minutes: !input hold_minutes
+  watts_per_amp: "{{ voltage | float * phases | int }}"
+  # Power the car could take on top of what it draws now, in W (negative: it
+  # draws more than the surplus), or none when a reading is missing. Below
+  # the level to fill first, what the Powerwall charges with isn't counted.
+  spare: >-
+    {% set grid, battery, level = states(grid_entity), states(battery_entity), states(level_entity) %}
+    {% if is_number(grid) and is_number(battery) and is_number(level) %}
+      {{ 0 - grid | float - (battery | float if level | float >= min_soc | float else [battery | float, 0] | max) }}
+    {% else %}none{% endif %}
+  amps: "{{ states(current_entity) | float if is_number(states(current_entity)) else 'none' }}"
+  has_switch: "{{ (switch_entity or '') != '' }}"
+  charging: "{{ not has_switch or is_state(switch_entity, 'on') }}"
+  ready: >-
+    {% set entities = [ready_entities] if ready_entities is string else ready_entities %}
+    {{ entities | select() | map('states') | select('in', ['off', 'disconnected', 'unplugged', 'not_home',
+       'complete', 'unavailable', 'unknown']) | list | count == 0 }}
+  # A grid reading from at least 20 seconds after the last command to the
+  # car: the car has settled, and one reading isn't acted on twice (cloud-only
+  # readings come minutes apart).
+  fresh: >-
+    {% set sent = namespace(at=0) %}
+    {% for entity in [current_entity, switch_entity] if entity and states[entity] is not none %}
+      {% set sent.at = [sent.at, as_timestamp(states[entity].last_changed)] | max %}
+    {% endfor %}
+    {{ states[grid_entity] is not none and as_timestamp(states[grid_entity].last_reported) - sent.at >= 20 }}
+  paused: >-
+    {{ (dispatch_entity or '') != '' and is_state(dispatch_entity, 'on')
+       and not state_attr(dispatch_entity, 'freeze') }}
+  # The current to charge with: up by the whole amps the surplus covers, down
+  # by the amps that are missing, within the lowest and highest current.
+  target: >-
+    {% if is_number(spare) and is_number(amps) %}
+      {% set missing = ((0 - spare) / watts_per_amp) | round(0, 'ceil') | int %}
+      {% set step = (spare / watts_per_amp) | int if spare >= watts_per_amp
+                    else (0 - missing if spare < 0 - shortfall_watts else 0) %}
+      {% set highest = [state_attr(current_entity, 'max') | float(max_amps), max_amps] | min %}
+      {{ [[amps | int + step, min_amps] | max, highest] | min | int }}
+    {% else %}none{% endif %}
+  plan: >-
+    {% if not is_number(spare) or not fresh or paused or not ready %}nothing
+    {% elif has_switch and is_state(switch_entity, 'off') %}
+      {{ 'start' if spare >= min_amps * watts_per_amp else 'nothing' }}
+    {% elif not charging or not is_number(amps) %}nothing
+    {% elif target != amps %}
+      {{ 'set' if (now() - states[current_entity].last_changed).total_seconds() >= interval else 'nothing' }}
+    {% elif has_switch and spare < 0 - shortfall_watts %}stop
+    {% else %}nothing{% endif %}
+
+triggers:
+  - trigger: time_pattern
+    seconds: /30
+
+conditions:
+  - condition: template
+    value_template: "{{ plan != 'nothing' }}"
+
+actions:
+  - choose:
+      - conditions:
+          - condition: template
+            value_template: "{{ plan == 'set' }}"
+        sequence:
+          - action: number.set_value
+            target:
+              entity_id: !input charging_current
+            data:
+              value: "{{ target }}"
+    default:
+      # Start or stop: only if it still holds after the hold time, looked at
+      # every 10 seconds.
+      - variables:
+          planned: "{{ plan }}"
+          hold_until: "{{ now().timestamp() + hold_minutes | float * 60 }}"
+      - repeat:
+          while:
+            - condition: template
+              value_template: "{{ plan == planned and now().timestamp() < hold_until }}"
+          sequence:
+            - delay:
+                seconds: 10
+            - variables: *readings
+      - condition: template
+        value_template: "{{ plan == planned }}"
+      - if:
+          - condition: template
+            value_template: "{{ planned == 'start' }}"
+        then:
+          # At the lowest current; the next runs raise it with the surplus.
+          - action: number.set_value
+            target:
+              entity_id: !input charging_current
+            data:
+              value: "{{ min_amps }}"
+          - action: switch.turn_on
+            target:
+              entity_id: "{{ switch_entity }}"
+        else:
+          - action: switch.turn_off
+            target:
+              entity_id: "{{ switch_entity }}"
