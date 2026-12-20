@@ -493,6 +493,9 @@
           }
         }
       },
+      "firmware_updating": {
+        "name": "Actualización de firmware"
+      },
       "alert_problem": {
         "name": "Problema"
       },
@@ -753,6 +756,45 @@
           },
           "updated_at": {
             "name": "Actualizado el"
+          }
+        }
+      },
+      "inverter_firmware": {
+        "name": "Firmware del inversor",
+        "state_attributes": {
+          "state": {
+            "name": "Estado"
+          }
+        }
+      },
+      "safety_firmware": {
+        "name": "Firmware del controlador de seguridad"
+      },
+      "battery_firmware": {
+        "name": "Firmware de la batería {number}",
+        "state_attributes": {
+          "state": {
+            "name": "Estado"
+          },
+          "connection": {
+            "name": "Conexión"
+          },
+          "part_number": {
+            "name": "Número de pieza"
+          }
+        }
+      },
+      "batteries_connected": {
+        "name": "Baterías conectadas",
+        "state_attributes": {
+          "present": {
+            "name": "Presentes"
+          },
+          "expected": {
+            "name": "Esperadas"
+          },
+          "state": {
+            "name": "Estado"
           }
         }
       },

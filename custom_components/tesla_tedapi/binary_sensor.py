@@ -67,6 +67,18 @@ async def async_setup_entry(
 
     add_remote_service()
     entry.async_on_unload(coordinator.async_add_listener(add_remote_service))
+    updating_added = False
+
+    @callback
+    def add_firmware_updating() -> None:
+        """Firmware updating, once the gateway's status says whether it is."""
+        nonlocal updating_added
+        if not updating_added and (coordinator.data or {}).get("firmware_updating") is not None:
+            updating_added = True
+            async_add_entities([FirmwareUpdatingSensor(coordinator)])
+
+    add_firmware_updating()
+    entry.async_on_unload(coordinator.async_add_listener(add_firmware_updating))
     if coordinator.cloud_enabled:
         add_when_reported(entry, coordinator, async_add_entities, [
             ("storm_watch_capable", lambda: CloudStateSensor(coordinator, "storm_watch_active", "storm_active")),
@@ -310,6 +322,29 @@ class RemoteServiceSensor(TedapiEntity, BinarySensorEntity):
     def extra_state_attributes(self) -> dict[str, Any]:
         return {"expires": self._grant.get("expires"),
                 "opened_by_integration": self.coordinator.remote_service_ours(self._grant)}
+
+
+class FirmwareUpdatingSensor(TedapiEntity, BinarySensorEntity):
+    """On while the gateway installs firmware on one of its components, from
+    its own status. Off by default: read every 5 minutes while this or one
+    of the component firmware sensors is enabled."""
+
+    _attr_translation_key = "firmware_updating"
+    _attr_device_class = BinarySensorDeviceClass.RUNNING
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_entity_registry_enabled_default = False
+
+    def __init__(self, coordinator: TedapiCoordinator) -> None:
+        super().__init__(coordinator, "firmware_updating")
+
+    @property
+    def available(self) -> bool:
+        return (super().available and bool(self.data.get("local_ok"))
+                and self.data.get("firmware_updating") is not None)
+
+    @property
+    def is_on(self) -> bool:
+        return bool(self.data.get("firmware_updating"))
 
 
 class InternetSensor(TedapiEntity, BinarySensorEntity):

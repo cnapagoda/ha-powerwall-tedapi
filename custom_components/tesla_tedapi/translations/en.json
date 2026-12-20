@@ -493,6 +493,9 @@
           }
         }
       },
+      "firmware_updating": {
+        "name": "Firmware updating"
+      },
       "alert_problem": {
         "name": "Problem"
       },
@@ -753,6 +756,45 @@
           },
           "updated_at": {
             "name": "Updated at"
+          }
+        }
+      },
+      "inverter_firmware": {
+        "name": "Inverter firmware",
+        "state_attributes": {
+          "state": {
+            "name": "State"
+          }
+        }
+      },
+      "safety_firmware": {
+        "name": "Safety controller firmware"
+      },
+      "battery_firmware": {
+        "name": "Battery {number} firmware",
+        "state_attributes": {
+          "state": {
+            "name": "State"
+          },
+          "connection": {
+            "name": "Connection"
+          },
+          "part_number": {
+            "name": "Part number"
+          }
+        }
+      },
+      "batteries_connected": {
+        "name": "Batteries connected",
+        "state_attributes": {
+          "present": {
+            "name": "Present"
+          },
+          "expected": {
+            "name": "Expected"
+          },
+          "state": {
+            "name": "State"
           }
         }
       },

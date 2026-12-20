@@ -1,6 +1,7 @@
 """Gateway features read and set through aiopytedapi: the gateway's network
-status, the site's import and export limits, the battery calibration delay and
-the keys registered with the gateway.
+status, the site's import and export limits, the battery calibration delay,
+the keys registered with the gateway, and the firmware and state of its
+components.
 
 The polling, the settings and the dispatch go through aiopytedapi too, from
 the coordinator's worker threads (client.py). These features are awaited
@@ -14,6 +15,7 @@ from __future__ import annotations
 
 from datetime import UTC
 import logging
+import re
 import time
 from typing import Any
 
@@ -27,6 +29,7 @@ from aiopytedapi import (
     TedapiClient,
     TedapiError,
 )
+from aiopytedapi.vitals import component_signal_value
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
@@ -44,6 +47,14 @@ EXTRAS_SECONDS = 300
 FINGERPRINT_CHARS = 16
 # The interfaces as aiopytedapi names them, and as the entities name them.
 INTERFACES = {"wifi": "wifi", "eth": "ethernet", "gsm": "cellular"}
+# Where the gateway's status says firmware is being installed: on a Powerwall
+# 3's components, and on the others (Powerwall 2, Backup Gateway).
+UPDATE_BUSES = ("pw3Can", "esCan")
+# The part number a Powerwall 3 has in its DIN.
+POWERWALL_3 = "1707000"
+# The entities made from the component reads, by the key in their unique id.
+COMPONENT_KEYS = frozenset({"firmware_updating", "inverter_firmware", "safety_firmware", "batteries_connected"})
+BATTERY_FIRMWARE_KEY = re.compile(r"battery_\d+_firmware")
 
 
 def load_key(path: str) -> RsaKey:
@@ -62,6 +73,73 @@ def remote_service(status: Any) -> dict[str, Any] | None:
         return None
     return {"enabled": access.enabled,
             "expires": access.expires.astimezone(UTC).isoformat() if access.expires else None}
+
+
+def component_key(key: str) -> bool:
+    """Whether an entity with this key is made from the component reads."""
+    return key in COMPONENT_KEYS or BATTERY_FIRMWARE_KEY.fullmatch(key) is not None
+
+
+def firmware_updating(status: Any) -> bool | None:
+    """Whether the gateway is installing firmware on one of its components,
+    from its status; None when it doesn't say."""
+    flags = []
+    for bus in UPDATE_BUSES:
+        update = _dict(_dict(_dict(status).get(bus)).get("firmwareUpdate")).get("isUpdating")
+        if isinstance(update, bool):
+            flags.append(update)
+    return any(flags) if flags else None
+
+
+def _dict(value: Any) -> dict[str, Any]:
+    return value if isinstance(value, dict) else {}
+
+
+def _text(value: Any, prefix: str = "") -> str | None:
+    """A text the gateway reports, as the entities show it: in lower case,
+    without the component's prefix ("Pch_Active" -> "active")."""
+    if not isinstance(value, str) or not value:
+        return None
+    return value.lower().removeprefix(prefix)
+
+
+def component_values(answer: Any) -> dict[str, Any] | None:
+    """A Powerwall 3's components as the entities read them, from its own
+    answer: the firmware build (a git hash) and the state of its inverter, its
+    safety controller and each battery (1 is its own, then the Expansion
+    Packs; empty slots are left out, serial numbers too), and how many
+    batteries are connected. None for an answer without an inverter."""
+    groups = _dict(_dict(answer).get("components"))
+    pch, pws, baggr = groups.get("pch"), groups.get("pws"), groups.get("baggr")
+    if not pch:
+        return None
+    batteries = []
+    hvps = groups.get("hvp")
+    for slot, hvp in enumerate(hvps if isinstance(hvps, list) else []):
+        firmware = _text(component_signal_value([hvp], "HVP_appGitHash"))
+        state = _text(component_signal_value([hvp], "HVP_State"), "hvp_")
+        if firmware is None and state is None:
+            continue
+        batteries.append({
+            "number": slot + 1, "firmware": firmware, "state": state,
+            "connection": _text(component_signal_value(baggr, f"BAGGR_LOG_BattConnectionStatus{slot}")),
+            "part_number": hvp.get("partNumber") or None,
+        })
+
+    def count(name: str) -> int | None:
+        value = component_signal_value(baggr, name)
+        return int(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+
+    return {
+        "inverter": {"firmware": _text(component_signal_value(pch, "PCH_appGitHash")),
+                     "state": _text(component_signal_value(pch, "PCH_State"), "pch_")},
+        "safety": {"firmware": _text(component_signal_value(pws, "PWS_appGitHash"))},
+        "batteries": batteries,
+        "connected": {"connected": count("BAGGR_NumBatteriesConnected"),
+                      "present": count("BAGGR_NumBatteriesPresent"),
+                      "expected": count("BAGGR_NumBatteriesExpected"),
+                      "state": _text(component_signal_value(baggr, "BAGGR_State"), "baggr_")},
+    }
 
 
 def network_values(status: Any) -> dict[str, Any]:
@@ -146,6 +224,12 @@ class GatewayExtras:
         self.keys: dict[str, Any] | None = None
         self.calibration: dict[str, Any] | None = None
         self.site_limits: dict[str, Any] | None = None
+        # Whether firmware is being installed, and the components of a
+        # Powerwall 3 that is the gateway: None until read.
+        self.firmware_updating: bool | None = None
+        self.components: dict[str, Any] | None = None
+        # The gateway answered for them since the start.
+        self.components_read = False
         self._read_at: float | None = None
 
     # ------------------------------------------------------------------
@@ -195,16 +279,19 @@ class GatewayExtras:
     def due(self) -> bool:
         return self._read_at is None or time.monotonic() - self._read_at >= EXTRAS_SECONDS
 
-    async def async_read(self, *, limits: bool) -> None:
+    async def async_read(self, *, limits: bool, components: bool = False) -> None:
         """Read what is due. limits=True also reads the site limits (when
-        the main poll doesn't read the gateway's config). A failed read
-        keeps the last values."""
+        the main poll doesn't read the gateway's config), components=True
+        the firmware and state of the components. A failed read keeps the
+        last values."""
         self._read_at = time.monotonic()
         await self._read_network()
         await self._read_keys()
         await self._read_calibration()
         if limits:
             await self._read_limits()
+        if components:
+            await self._read_components()
 
     async def _read_network(self) -> None:
         if not self.network_supported:
@@ -270,6 +357,29 @@ class GatewayExtras:
             self.site_limits = (await client.get_site_limits()).to_dict()
         except TedapiError as err:
             _LOGGER.debug("Site limits read failed: %s", err)
+
+    async def _read_components(self) -> None:
+        """Whether firmware is being installed (any gateway), and the
+        components of a Powerwall 3 that is the gateway itself. Other
+        Powerwall 3s of the site aren't asked."""
+        client = await self._reader()
+        if client is None:
+            return
+        try:
+            self.firmware_updating = firmware_updating(await client.get_device_controller())
+        except TedapiError as err:
+            _LOGGER.debug("Firmware update status read failed: %s", err)
+            return
+        self.components_read = True
+        if not (self._din or "").startswith(POWERWALL_3):
+            return
+        try:
+            values = component_values(await client.get_components())
+        except TedapiError as err:
+            _LOGGER.debug("Components read failed: %s", err)
+            return
+        if values is not None:
+            self.components = values
 
     # ------------------------------------------------------------------
     # Commands (signed connection; the caller checks signed_supported)

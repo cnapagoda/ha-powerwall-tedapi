@@ -161,7 +161,7 @@ from .const import (
     cloud_choice,
 )
 from .daily import DailyEnergy, GridCheck
-from .extras import GatewayExtras, remote_service
+from .extras import GatewayExtras, component_key, remote_service
 from .firmware import FirmwareTracker, split_version
 from .fleet import FleetBackup, FleetTimeout, entry_api, provider_label
 from .flows import EnergyFlows
@@ -2989,6 +2989,16 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._store.async_delay_save(self._state_to_save, 10)
         return data
 
+    def _components_wanted(self) -> bool:
+        """Once after a start, which makes the entities (off by default),
+        then only while one of them is enabled."""
+        if not self.extras.components_read:
+            return True
+        prefix = f"{self.din or self.config_entry.entry_id}_"
+        entities = er.async_entries_for_config_entry(er.async_get(self.hass), self.config_entry.entry_id)
+        return any(not entity.disabled and component_key(entity.unique_id.removeprefix(prefix))
+                   for entity in entities)
+
     async def _async_extras(self, data: dict[str, Any]) -> None:
         """Network status, registered keys, calibration delay and (when the
         poll doesn't read the gateway's config) site limits: read every
@@ -2997,12 +3007,15 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # Not over the read-only Wi-Fi client: these reads need the key.
         if data.get("local_ok") and not data.get("readonly") and extras.due():
             try:
-                await extras.async_read(limits=data.get("site_limits") is None)
+                await extras.async_read(limits=data.get("site_limits") is None,
+                                        components=self._components_wanted())
             except Exception as err:  # noqa: BLE001
                 _LOGGER.debug("Gateway extras read failed: %s", err)
         data["network"] = extras.network
         data["registered_keys"] = extras.keys
         data["calibration_delay"] = extras.calibration
+        data["firmware_updating"] = extras.firmware_updating
+        data["components"] = extras.components
         if data.get("site_limits") is None:
             if self.cloud_only:
                 # The site info has the limits too (read-only there).

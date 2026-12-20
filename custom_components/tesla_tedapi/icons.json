@@ -45,6 +45,9 @@
       },
       "cellular_internet": {
         "default": "mdi:signal-cellular-3"
+      },
+      "firmware_updating": {
+        "default": "mdi:update"
       }
     },
     "button": {
@@ -180,6 +183,18 @@
       },
       "firmware_version": {
         "default": "mdi:chip"
+      },
+      "inverter_firmware": {
+        "default": "mdi:chip"
+      },
+      "safety_firmware": {
+        "default": "mdi:chip"
+      },
+      "battery_firmware": {
+        "default": "mdi:chip"
+      },
+      "batteries_connected": {
+        "default": "mdi:battery-check-outline"
       },
       "connection": {
         "default": "mdi:lan-connect"

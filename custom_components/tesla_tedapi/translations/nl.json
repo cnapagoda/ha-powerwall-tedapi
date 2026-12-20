@@ -493,6 +493,9 @@
           }
         }
       },
+      "firmware_updating": {
+        "name": "Firmware-update"
+      },
       "alert_problem": {
         "name": "Probleem"
       },
@@ -753,6 +756,45 @@
           },
           "updated_at": {
             "name": "Bijgewerkt op"
+          }
+        }
+      },
+      "inverter_firmware": {
+        "name": "Firmware omvormer",
+        "state_attributes": {
+          "state": {
+            "name": "Status"
+          }
+        }
+      },
+      "safety_firmware": {
+        "name": "Firmware veiligheidscontroller"
+      },
+      "battery_firmware": {
+        "name": "Firmware batterij {number}",
+        "state_attributes": {
+          "state": {
+            "name": "Status"
+          },
+          "connection": {
+            "name": "Verbinding"
+          },
+          "part_number": {
+            "name": "Onderdeelnummer"
+          }
+        }
+      },
+      "batteries_connected": {
+        "name": "Verbonden batterijen",
+        "state_attributes": {
+          "present": {
+            "name": "Aanwezig"
+          },
+          "expected": {
+            "name": "Verwacht"
+          },
+          "state": {
+            "name": "Status"
           }
         }
       },

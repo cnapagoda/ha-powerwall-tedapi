@@ -902,6 +902,39 @@ def entity_registry_enabled_by_default():
 
 # ---- aiopytedapi (network status, site limits, calibration delay, keys) ----
 
+def _signal(name: str, value: Any) -> dict[str, Any]:
+    """A signal as the gateway answers it: the value in the field of its type."""
+    field = "boolValue" if isinstance(value, bool) else "textValue" if isinstance(value, str) else "value"
+    return {"name": name, "value": None, "textValue": None, "boolValue": None, field: value}
+
+
+def _component(**signals: Any) -> dict[str, Any]:
+    return {"activeAlerts": [], "signals": [_signal(name, value) for name, value in signals.items()]}
+
+
+def pw3_components() -> dict[str, Any]:
+    """A Powerwall 3 with one Expansion Pack, as it answers for its own
+    components (made-up builds): 4 battery slots, 2 of them empty."""
+    return {"components": {
+        "baggr": [_component(
+            BAGGR_State="BAGGR_ACTIVE", BAGGR_NumBatteriesConnected=2, BAGGR_NumBatteriesPresent=2,
+            BAGGR_NumBatteriesExpected=2, BAGGR_LOG_BattConnectionStatus0="CONNECTED",
+            BAGGR_LOG_BattConnectionStatus1="CONNECTED", BAGGR_LOG_BattConnectionStatus2="NOT_TARGETED_NOT_PRESENT",
+            BAGGR_LOG_BattConnectionStatus3="NOT_TARGETED_NOT_PRESENT")],
+        "bms": [_component(BMS_appGitHash=None) for _ in range(4)],
+        "hvp": [
+            {**_component(HVP_State="HVP_ACTIVE", HVP_appGitHash="0a1b2c3d4e5f60"),
+             "partNumber": "1800420-11-F", "serialNumber": "TG1"},
+            {**_component(HVP_State="HVP_ACTIVE", HVP_appGitHash="0a1b2c3d4e5f61"),
+             "partNumber": "1807000-20-B", "serialNumber": "TG2"},
+            {**_component(HVP_State=None, HVP_appGitHash=None), "partNumber": "", "serialNumber": ""},
+            {**_component(HVP_State=None, HVP_appGitHash=None), "partNumber": "", "serialNumber": ""},
+        ],
+        "pch": [_component(PCH_State="Pch_Active", PCH_appGitHash="1122334455aabb")],
+        "pws": [_component(PWS_appGitHash="99887766554433")],
+    }, "pw3Can": {"firmwareUpdate": {"isUpdating": False, "progress": None}}}
+
+
 class FakeTedapi:
     """Stands in for aiopytedapi.TedapiClient (extras.py). Class attributes
     set what the gateway answers; instances records the clients built."""
@@ -915,6 +948,12 @@ class FakeTedapi:
     calibration = (3, 0, 5)  # delays left, seconds left, max delays
     limits: dict[str, Any] = {"import": None, "export": 5}
     key_fail = False
+    # Whether the gateway's status says firmware is being installed (None:
+    # it doesn't say), and what a Powerwall 3 answers for its components.
+    updating: bool | None = False
+    components: Any = None
+    # Raised by get_components alone.
+    components_error: Exception | None = None
 
     def __init__(self, signed: bool, host: str, password: str | None, din: str | None) -> None:
         self.signed_connection = signed
@@ -960,6 +999,19 @@ class FakeTedapi:
             gsm=NetworkInterfaceStatus(enabled=True, connected_physical=True, connected_internet=True,
                                        connected_tesla=True, signal_strength_percent=40),
             wifi_ssid="HomeNet")
+
+    async def get_device_controller(self):
+        self._call("device_controller")
+        if FakeTedapi.updating is None:
+            return {"control": {}, "esCan": None}
+        return {"pw3Can": {"firmwareUpdate": {"isUpdating": FakeTedapi.updating, "progress": None}},
+                "esCan": {"firmwareUpdate": {"isUpdating": False, "msa": None}}}
+
+    async def get_components(self, din=None):
+        self._call("components")
+        if FakeTedapi.components_error is not None:
+            raise FakeTedapi.components_error
+        return FakeTedapi.components
 
     async def get_authorized_clients(self):
         from datetime import UTC, datetime
@@ -1036,6 +1088,9 @@ def fake_tedapi():
     FakeTedapi.calibration = (3, 0, 5)
     FakeTedapi.limits = {"import": None, "export": 5}
     FakeTedapi.key_fail = False
+    FakeTedapi.updating = False
+    FakeTedapi.components = pw3_components()
+    FakeTedapi.components_error = None
 
     def load_key(path: str):
         if FakeTedapi.key_fail:

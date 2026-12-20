@@ -493,6 +493,9 @@
           }
         }
       },
+      "firmware_updating": {
+        "name": "Firmware-Aktualisierung"
+      },
       "alert_problem": {
         "name": "Problem"
       },
@@ -753,6 +756,45 @@
           },
           "updated_at": {
             "name": "Aktualisiert am"
+          }
+        }
+      },
+      "inverter_firmware": {
+        "name": "Wechselrichter-Firmware",
+        "state_attributes": {
+          "state": {
+            "name": "Zustand"
+          }
+        }
+      },
+      "safety_firmware": {
+        "name": "Firmware der Sicherheitssteuerung"
+      },
+      "battery_firmware": {
+        "name": "Firmware Batterie {number}",
+        "state_attributes": {
+          "state": {
+            "name": "Zustand"
+          },
+          "connection": {
+            "name": "Verbindung"
+          },
+          "part_number": {
+            "name": "Teilenummer"
+          }
+        }
+      },
+      "batteries_connected": {
+        "name": "Verbundene Batterien",
+        "state_attributes": {
+          "present": {
+            "name": "Vorhanden"
+          },
+          "expected": {
+            "name": "Erwartet"
+          },
+          "state": {
+            "name": "Zustand"
           }
         }
       },

@@ -493,6 +493,9 @@
           }
         }
       },
+      "firmware_updating": {
+        "name": "Aktualizacja oprogramowania"
+      },
       "alert_problem": {
         "name": "Problem"
       },
@@ -753,6 +756,45 @@
           },
           "updated_at": {
             "name": "Zaktualizowano"
+          }
+        }
+      },
+      "inverter_firmware": {
+        "name": "Oprogramowanie falownika",
+        "state_attributes": {
+          "state": {
+            "name": "Stan"
+          }
+        }
+      },
+      "safety_firmware": {
+        "name": "Oprogramowanie sterownika bezpieczeństwa"
+      },
+      "battery_firmware": {
+        "name": "Oprogramowanie baterii {number}",
+        "state_attributes": {
+          "state": {
+            "name": "Stan"
+          },
+          "connection": {
+            "name": "Połączenie"
+          },
+          "part_number": {
+            "name": "Numer części"
+          }
+        }
+      },
+      "batteries_connected": {
+        "name": "Podłączone baterie",
+        "state_attributes": {
+          "present": {
+            "name": "Obecne"
+          },
+          "expected": {
+            "name": "Oczekiwane"
+          },
+          "state": {
+            "name": "Stan"
           }
         }
       },

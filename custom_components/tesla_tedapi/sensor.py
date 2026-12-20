@@ -1319,6 +1319,32 @@ async def async_setup_entry(
         add_wall_connectors()
         entry.async_on_unload(coordinator.async_add_listener(add_wall_connectors))
 
+    # The components of a Powerwall 3 that is the gateway: each added once
+    # the gateway reports it.
+    components: set[str] = set()
+
+    @callback
+    def add_components() -> None:
+        read = (coordinator.data or {}).get("components") or {}
+        found: list[SensorEntity] = []
+        for component in COMPONENT_FIRMWARE:
+            if component not in components and (read.get(component) or {}).get("firmware") is not None:
+                components.add(component)
+                found.append(ComponentFirmwareSensor(coordinator, component))
+        for battery in read.get("batteries") or []:
+            key = f"battery_{battery['number']}"
+            if key not in components and battery.get("firmware") is not None:
+                components.add(key)
+                found.append(ComponentFirmwareSensor(coordinator, "battery", battery["number"]))
+        if "connected" not in components and (read.get("connected") or {}).get("connected") is not None:
+            components.add("connected")
+            found.append(BatteriesConnectedSensor(coordinator))
+        if found:
+            async_add_entities(found)
+
+    add_components()
+    entry.async_on_unload(coordinator.async_add_listener(add_components))
+
 
 class TedapiSensor(TedapiEntity, SensorEntity):
     entity_description: TedapiSensorEntityDescription
@@ -1480,6 +1506,81 @@ class AppFigureSensor(TedapiEntity, SensorEntity):
         if self._field == "self_powered":
             attrs["grid"] = today.get("grid")
         return attrs
+
+
+# Components with one firmware sensor each (a battery has one per battery).
+COMPONENT_FIRMWARE = ("inverter", "safety")
+
+
+class ComponentFirmwareSensor(TedapiEntity, SensorEntity):
+    """The firmware build (a git hash) of one component of the Powerwall 3
+    that is the gateway: its inverter, its safety controller, or a battery
+    (1 is its own, 2 and up the Expansion Packs). `state` is the component's
+    own state, `connection` a battery's. Off by default: read every 5
+    minutes while one of these or Firmware updating is enabled."""
+
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_entity_registry_enabled_default = False
+
+    def __init__(self, coordinator: TedapiCoordinator, component: str, number: int | None = None) -> None:
+        super().__init__(coordinator, f"{component}_firmware" if number is None else f"battery_{number}_firmware")
+        self._component, self._number = component, number
+        self._attr_translation_key = f"{component}_firmware"
+        if number is not None:
+            self._attr_translation_placeholders = {"number": str(number)}
+
+    @property
+    def _values(self) -> dict[str, Any]:
+        read = self.data.get("components") or {}
+        if self._number is None:
+            return read.get(self._component) or {}
+        return next((battery for battery in read.get("batteries") or [] if battery["number"] == self._number), {})
+
+    @property
+    def available(self) -> bool:
+        return (super().available and bool(self.data.get("local_ok"))
+                and self._values.get("firmware") is not None)
+
+    @property
+    def native_value(self) -> str | None:
+        value: str | None = self._values.get("firmware")
+        return value
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return {key: value for key, value in self._values.items() if key not in ("firmware", "number")}
+
+
+class BatteriesConnectedSensor(TedapiEntity, SensorEntity):
+    """How many batteries (its own and Expansion Packs) the Powerwall 3 that
+    is the gateway has connected; `present` and `expected` are how many it
+    finds and how many it was set up with, `state` the state of the group.
+    Off by default, read with the component firmware."""
+
+    _attr_translation_key = "batteries_connected"
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_entity_registry_enabled_default = False
+
+    def __init__(self, coordinator: TedapiCoordinator) -> None:
+        super().__init__(coordinator, "batteries_connected")
+
+    @property
+    def _values(self) -> dict[str, Any]:
+        return (self.data.get("components") or {}).get("connected") or {}
+
+    @property
+    def available(self) -> bool:
+        return (super().available and bool(self.data.get("local_ok"))
+                and self._values.get("connected") is not None)
+
+    @property
+    def native_value(self) -> int | None:
+        value: int | None = self._values.get("connected")
+        return value
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return {key: self._values.get(key) for key in ("present", "expected", "state")}
 
 
 class VppEventSensor(TedapiEntity, SensorEntity):
