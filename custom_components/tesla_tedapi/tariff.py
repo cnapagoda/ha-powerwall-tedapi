@@ -290,16 +290,20 @@ def _year_warnings(seasons: dict[str, dict[str, Any]]) -> list[str]:
 
 
 def _price_warnings(norm: dict[str, Any]) -> list[str]:
-    """Prices without periods and periods without a buy price."""
+    """Prices without periods and periods without a buy price. Each side's
+    prices are checked against its own seasons: a sell tariff may have
+    seasons of its own."""
     out = []
     for side in ("buy", "sell"):
-        for s, rates in norm[side].items():
+        seasons, table = _side(norm, side)
+        for s, rates in table.items():
             if s == "ALL":
                 continue
-            if s not in norm["seasons"]:
-                out.append(f"{side} prices for season {s}, which isn't in seasons")
+            if s not in seasons:
+                where = "sell_tariff.seasons" if side == "sell" and norm["sell_seasons"] else "seasons"
+                out.append(f"{side} prices for season {s}, which isn't in {where}")
                 continue
-            periods = norm["seasons"][s]["periods"]
+            periods = seasons[s]["periods"]
             out += [f"{s}.{p} has a {side} price but no time periods"
                     for p in rates if p != "ALL" and not periods.get(p)]
     for s, season in norm["seasons"].items():
@@ -343,6 +347,12 @@ def check_write(tou_settings: dict[str, Any]) -> list[str]:
     out = _rate_warnings(norm) + _price_warnings(norm) + _year_warnings(norm["seasons"])
     for name, season in norm["seasons"].items():
         out += _day_warnings(name, season)
+    # A sell tariff with seasons of its own gets the same calendar checks,
+    # each marked as the sell tariff's.
+    sell = _year_warnings(norm["sell_seasons"])
+    for name, season in norm["sell_seasons"].items():
+        sell += _day_warnings(name, season)
+    out += [f"sell tariff: {warning}" for warning in sell]
     if not isinstance(content.get("sell_tariff"), dict):
         out.append("no sell_tariff, so no feed-in rates are sent")
     return out + _demand_warnings(content)
