@@ -9,10 +9,11 @@ from unittest.mock import patch
 
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
+from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
 from custom_components.tesla_tedapi.const import DOMAIN
 from custom_components.tesla_tedapi.diagnostics import REDACTED, async_get_config_entry_diagnostics
-from custom_components.tesla_tedapi.vpp import vpp_status, vpp_time
+from custom_components.tesla_tedapi.vpp import vpp_edge, vpp_status, vpp_time
 
 from .conftest import DIN, TESLEMETRY, FakePowerwall
 from .test_cloud_only import _live
@@ -288,3 +289,110 @@ async def test_vpp_through_the_fleet_api_cloud_only(hass: HomeAssistant, fake_po
     with patch.object(FakePowerwall, "_site_power", _live):
         await _setup_fleet(hass, {"connection_mode": "cloud", "scan_interval": 30, **TESLEMETRY})
     assert hass.states.get(_eid(hass, "binary_sensor", "vpp_event_active")).state == "on"
+
+
+def _program_reads() -> int:
+    return sum(request.endswith("/programs") for request in FakePowerwall.cloud_requests)
+
+
+async def _later(hass: HomeAssistant, freezer, seconds: float) -> None:
+    # Timers run their jobs, and the polls, in the background.
+    freezer.tick(timedelta(seconds=seconds))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+
+async def test_vpp_read_again_at_a_listed_events_start_and_end(hass: HomeAssistant, fake_powerwall,
+                                                              freezer) -> None:
+    """2.13.0 (#62): the start and end of an event Tesla lists ahead are
+    known, so its answer is read right after each, not up to 5 minutes later."""
+    freezer.move_to(_at("2026-12-18T13:59"))
+    FakePowerwall.programs = _enrolled()
+    entry = await _setup(hass, {**V1R, **ACCOUNT})
+    active, event = _eid(hass, "binary_sensor", "vpp_event_active"), _eid(hass, "sensor", "vpp_event")
+    assert hass.states.get(active).state == "off"
+    reads = _program_reads()
+
+    # Nothing extra before the start.
+    await _later(hass, freezer, 58)
+    assert _program_reads() == reads
+    # A few seconds after it: read, and Tesla reports the event running.
+    FakePowerwall.programs = _enrolled("active")
+    await _later(hass, freezer, 8)
+    assert _program_reads() == reads + 1
+    assert hass.states.get(active).state == "on"
+    # Once is enough.
+    await _later(hass, freezer, 240)
+    assert _program_reads() == reads + 1
+
+    # The end: Tesla still reports it running at first, so the sensor stays
+    # on, and it is asked again a little later.
+    freezer.move_to(_at("2026-12-18T16:00:05"))
+    await _later(hass, freezer, 1)
+    assert _program_reads() == reads + 2
+    assert hass.states.get(active).state == "on"
+    assert hass.states.get(event).state == "2026-12-18T14:00:00+00:00"
+    await _later(hass, freezer, 20)
+    assert _program_reads() == reads + 2
+    FakePowerwall.programs = _enrolled()
+    await _later(hass, freezer, 11)
+    assert _program_reads() == reads + 3
+    assert hass.states.get(active).state == "off"
+    assert hass.states.get(event).state == "unknown"
+    await _later(hass, freezer, 400)
+    assert _program_reads() == reads + 3
+    assert entry.runtime_data.coordinator._vpp_edge is None
+
+
+async def test_vpp_reads_at_an_events_start_are_bounded(hass: HomeAssistant, fake_powerwall, freezer) -> None:
+    """Tesla never reports the event running (it may not start one, #62):
+    four reads after the start, then the regular ones again."""
+    freezer.move_to(_at("2026-12-18T13:59"))
+    FakePowerwall.programs = _enrolled()
+    entry = await _setup(hass, {**V1R, **ACCOUNT})
+    reads = _program_reads()
+    for wait, asked in ((66, 1), (30, 2), (60, 3), (120, 4), (120, 4), (240, 4)):
+        await _later(hass, freezer, wait)
+        assert _program_reads() == reads + asked, wait
+    assert hass.states.get(_eid(hass, "binary_sensor", "vpp_event_active")).state == "off"
+    # The end is next.
+    coordinator = entry.runtime_data.coordinator
+    assert coordinator._vpp_edge == (_at("2026-12-18T16:00"), False)
+
+    # Tesla moves the event: so does the read. Then drops it: no read is left.
+    owner = next(b for b in coordinator.backends if b.name == "owner_api")
+    FakePowerwall.programs = _enrolled(start=EVENT_START + 3600)
+    owner.vpp = (owner.vpp[0] - 300, owner.vpp[1])
+    await _refresh(hass, entry)
+    assert coordinator._vpp_edge == (_at("2026-12-18T15:00"), True)
+    FakePowerwall.programs = {**_enrolled(), "programs": [{**_enrolled()["programs"][0], "events": []}]}
+    owner.vpp = (owner.vpp[0] - 300, owner.vpp[1])
+    await _refresh(hass, entry)
+    assert coordinator._vpp_edge is None and coordinator._vpp_edge_unsub is None
+
+
+async def test_vpp_read_at_the_start_waits_for_a_poll_that_works(hass: HomeAssistant, fake_powerwall,
+                                                                freezer) -> None:
+    """A regular poll between the start and its read leaves the read alone,
+    and unloading the entry takes the read with it."""
+    freezer.move_to(_at("2026-12-18T13:59:58"))
+    FakePowerwall.programs = _enrolled()
+    entry = await _setup(hass, {**V1R, **ACCOUNT})
+    coordinator = entry.runtime_data.coordinator
+    reads = _program_reads()
+    freezer.tick(timedelta(seconds=3))
+    await _refresh(hass, entry)
+    assert _program_reads() == reads
+    assert coordinator._vpp_edge == (_at("2026-12-18T14:00"), True)
+    assert coordinator._vpp_edge_unsub is not None
+    await hass.config_entries.async_unload(entry.entry_id)
+    assert coordinator._vpp_edge_unsub is None
+
+
+def test_vpp_edge() -> None:
+    status = vpp_status(_enrolled(), _at("2026-12-18T02:24"))
+    assert vpp_edge(status, _at("2026-12-18T02:24")) == (_at("2026-12-18T14:00"), True)
+    assert vpp_edge(status, _at("2026-12-18T14:00")) == (_at("2026-12-18T16:00"), False)
+    assert vpp_edge(status, _at("2026-12-18T16:00")) is None
+    assert vpp_edge({**status, "event": None}, _at("2026-12-18T02:24")) is None
+    assert vpp_edge(None, _at("2026-12-18T02:24")) is None

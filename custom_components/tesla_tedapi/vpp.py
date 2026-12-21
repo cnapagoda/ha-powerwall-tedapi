@@ -27,6 +27,16 @@ def vpp_time(value: Any) -> datetime | None:
     return None
 
 
+def vpp_edge(status: dict[str, Any] | None, now: datetime) -> tuple[datetime, bool] | None:
+    """The next start or end of the listed event, with whether Tesla should
+    report an event running after it; None without one ahead."""
+    event = (status or {}).get("event") or {}
+    for at, active in ((event.get("start"), True), (event.get("end"), False)):
+        if at is not None and at > now:
+            return at, active
+    return None
+
+
 def vpp_status(answer: Any, now: datetime) -> dict[str, Any] | None:
     """The site's VPP state, None when it has no program. event_active is
     Tesla's event_dispatch_state, not the event's window: Tesla holds the

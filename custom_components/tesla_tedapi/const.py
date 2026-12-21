@@ -307,6 +307,12 @@ CLOUD_APP_FIGURES_SECONDS = 1800
 # seconds' notice (#62, 19 Dec), and Tesla may end one early.
 VPP_SECONDS = 1800
 VPP_ENROLLED_SECONDS = 300
+# The start and end of an event Tesla lists ahead are known: the answer is read
+# again VPP_EDGE_SECONDS after each and, while Tesla still reports the state
+# from before, after each of VPP_EDGE_RETRY_SECONDS. Then the regular reads
+# go on.
+VPP_EDGE_SECONDS = 5
+VPP_EDGE_RETRY_SECONDS = (30, 60, 120)
 # Tesla tariff (cloud, optional): read every 6 hours.
 TARIFF_SECONDS = 6 * 3600
 # After a write, the tariff is read back after these waits (at 0, 1, 3, 7, 15

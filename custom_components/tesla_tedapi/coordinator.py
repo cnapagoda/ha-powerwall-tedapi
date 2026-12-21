@@ -30,9 +30,10 @@ from aiopytedapi import (
     split_din,
 )
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import device_registry as dr, entity_registry as er, issue_registry as ir
+from homeassistant.helpers.event import async_track_point_in_utc_time
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
@@ -155,6 +156,8 @@ from .const import (
     TARIFF_READBACK_WAITS,
     TARIFF_SECONDS,
     TOU_STRATEGY,
+    VPP_EDGE_RETRY_SECONDS,
+    VPP_EDGE_SECONDS,
     VPP_ENROLLED_SECONDS,
     VPP_SECONDS,
     app_soc,
@@ -169,7 +172,7 @@ from .outages import OutageTracker
 from .privacy import scrub
 from .readtimes import ReadTimes, is_timeout
 from .texts import texts as shared_texts
-from .vpp import vpp_status
+from .vpp import vpp_edge, vpp_status
 from .wear import CapacityDrops, CapacityTrend
 
 if TYPE_CHECKING:
@@ -959,6 +962,13 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # Tesla's last VPP programs answer, and what it said (vpp.vpp_status).
         self._vpp_answer: dict[str, Any] | None = None
         self._vpp: dict[str, Any] | None = None
+        # The start or end of a listed VPP event the answer is read again
+        # after (with whether an event should run after it), the reads done
+        # for it, the timer of the next one, and whether the next poll reads.
+        self._vpp_edge: tuple[datetime, bool] | None = None
+        self._vpp_edge_reads = 0
+        self._vpp_edge_unsub: CALLBACK_TYPE | None = None
+        self._vpp_read_due = False
         # The Tesla app's own day figures last read (today's and yesterday's).
         self._app_figures: dict[str, Any] | None = None
         self._store: Store[dict[str, Any]] = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}")
@@ -3257,7 +3267,8 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         cloud doesn't give one."""
         if not self.backends:
             return
-        answer = await self.hass.async_add_executor_job(self._cloud_programs)
+        due, self._vpp_read_due = self._vpp_read_due, False
+        answer = await self.hass.async_add_executor_job(self._cloud_programs, due)
         if answer is not None:
             self._vpp_answer = answer
         status = vpp_status(self._vpp_answer, dt_util.utcnow())
@@ -3272,18 +3283,59 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                           event.get("start"), event.get("end"), event.get("hold_start"))
         self._vpp = status
         data["vpp"] = status
+        self._follow_vpp_edge(status, due)
 
-    def _cloud_programs(self) -> dict[str, Any] | None:
+    def _follow_vpp_edge(self, status: dict[str, Any] | None, read: bool) -> None:
+        """Read the programs answer again right after the start and the end
+        of an event Tesla lists ahead, on top of the regular reads:
+        VPP_EDGE_SECONDS after it and, while Tesla still reports the state
+        from before, after each of VPP_EDGE_RETRY_SECONDS. read: this poll
+        read for it. The sensors keep following what Tesla reports."""
+        now = dt_util.utcnow()
+        edge = self._vpp_edge
+        if edge is not None and edge[0] <= now:
+            if not read:
+                return  # its read is on its way
+            retries = VPP_EDGE_RETRY_SECONDS[self._vpp_edge_reads:]
+            self._vpp_edge_reads += 1
+            if retries and (status or {}).get("event_active") is not edge[1]:
+                self._vpp_read_at(now + timedelta(seconds=retries[0]))
+                return
+            self._vpp_edge = edge = None
+        ahead = vpp_edge(status, now)
+        if ahead != edge:
+            self.async_cancel_vpp_read()
+            self._vpp_edge, self._vpp_edge_reads = ahead, 0
+            if ahead is not None:
+                self._vpp_read_at(ahead[0] + timedelta(seconds=VPP_EDGE_SECONDS))
+
+    def _vpp_read_at(self, when: datetime) -> None:
+        _LOGGER.debug("VPP programs: reading again at %s", when)
+        self._vpp_edge_unsub = async_track_point_in_utc_time(self.hass, self._async_vpp_read, when)
+
+    async def _async_vpp_read(self, _now: datetime) -> None:
+        self._vpp_edge_unsub = None
+        self._vpp_read_due = True
+        await self.async_request_refresh()
+
+    @callback
+    def async_cancel_vpp_read(self) -> None:
+        if self._vpp_edge_unsub is not None:
+            self._vpp_edge_unsub()
+            self._vpp_edge_unsub = None
+
+    def _cloud_programs(self, due: bool = False) -> dict[str, Any] | None:
         """Tesla's VPP programs answer from the first backup (in order) that
         gives one, read at most every VPP_SECONDS, and every
-        VPP_ENROLLED_SECONDS while it lists a program for the site; None when
-        none does. A backup without the endpoint (HTTP 404) isn't asked again."""
+        VPP_ENROLLED_SECONDS while it lists a program for the site, and now
+        when due (_follow_vpp_edge); None when none does. A backup without
+        the endpoint (HTTP 404) isn't asked again."""
         seconds = VPP_ENROLLED_SECONDS if self._vpp else VPP_SECONDS
         for backend in self.backends:
             if backend.failing or backend.vpp_unsupported:
                 continue
             now = time.monotonic()
-            if backend.vpp is None or now - backend.vpp[0] >= seconds:
+            if backend.vpp is None or due or now - backend.vpp[0] >= seconds:
                 answer = None
                 try:
                     answer = backend.get_client().get_programs()
