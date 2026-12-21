@@ -4,7 +4,7 @@
 [![Validate](https://github.com/cnapagoda/ha-powerwall-tedapi/actions/workflows/validate.yml/badge.svg)](https://github.com/cnapagoda/ha-powerwall-tedapi/actions/workflows/validate.yml)
 [![Tests](https://github.com/cnapagoda/ha-powerwall-tedapi/actions/workflows/tests.yml/badge.svg)](https://github.com/cnapagoda/ha-powerwall-tedapi/actions/workflows/tests.yml)
 ![GitHub all releases][download-all]
-![GitHub release (latest by SemVer)][download-latest]
+![GitHub latest release][download-latest]
 <br><sub>Download counts are from the 2.8.3 release.</sub>
 
 Monitoring and control of a Tesla Powerwall from Home Assistant: locally through the gateway's own interface (TEDAPI), with Tesla's cloud as a backup, or through Tesla's cloud on its own. Built on [aiopytedapi](https://pypi.org/project/aiopytedapi/). Works with the **Powerwall 3**, and with Powerwall 2 / Powerwall+ where the firmware supports it.
@@ -123,4 +123,4 @@ See [CONTRIBUTING.md](https://github.com/cnapagoda/ha-powerwall-tedapi/blob/main
 MIT
 
 [download-all]: https://img.shields.io/github/downloads/cnapagoda/ha-powerwall-tedapi/total
-[download-latest]: https://img.shields.io/github/downloads/cnapagoda/ha-powerwall-tedapi/latest/total?sort=semver
+[download-latest]: https://img.shields.io/github/downloads/cnapagoda/ha-powerwall-tedapi/latest/total
