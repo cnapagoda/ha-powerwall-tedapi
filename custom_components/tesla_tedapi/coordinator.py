@@ -3035,6 +3035,7 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         data["calibration_delay"] = extras.calibration
         data["firmware_updating"] = extras.firmware_updating
         data["components"] = extras.components
+        data["load_programs"] = extras.programs
         if data.get("site_limits") is None:
             if self.cloud_only:
                 # The site info has the limits too (read-only there).

@@ -1151,6 +1151,17 @@
       "calibration_delays_left": {
         "name": "Rinvii di calibrazione rimasti"
       },
+      "load_programs": {
+        "name": "Programmi dei carichi",
+        "state_attributes": {
+          "active": {
+            "name": "Attivi"
+          },
+          "inactive": {
+            "name": "Inattivi"
+          }
+        }
+      },
       "pack_cell_temp_min": {
         "name": "{pack} temperatura minima delle celle"
       },

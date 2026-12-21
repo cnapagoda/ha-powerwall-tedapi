@@ -1151,6 +1151,17 @@
       "calibration_delays_left": {
         "name": "Pozostałe odroczenia kalibracji"
       },
+      "load_programs": {
+        "name": "Programy odbiorników",
+        "state_attributes": {
+          "active": {
+            "name": "Aktywne"
+          },
+          "inactive": {
+            "name": "Nieaktywne"
+          }
+        }
+      },
       "pack_cell_temp_min": {
         "name": "{pack} minimalna temperatura ogniw"
       },

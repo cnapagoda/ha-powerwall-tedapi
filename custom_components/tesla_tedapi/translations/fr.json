@@ -1151,6 +1151,17 @@
       "calibration_delays_left": {
         "name": "Reports de calibration restants"
       },
+      "load_programs": {
+        "name": "Programmes des charges",
+        "state_attributes": {
+          "active": {
+            "name": "Actifs"
+          },
+          "inactive": {
+            "name": "Inactifs"
+          }
+        }
+      },
       "pack_cell_temp_min": {
         "name": "{pack} température minimale des cellules"
       },

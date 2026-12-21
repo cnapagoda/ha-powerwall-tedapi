@@ -712,6 +712,10 @@ def _keys(d: dict[str, Any]) -> dict[str, Any]:
     return d.get("registered_keys") or {}
 
 
+def _programs(d: dict[str, Any], kind: str) -> list[dict[str, Any]]:
+    return (d.get("load_programs") or {}).get(kind) or []
+
+
 def _calibration(d: dict[str, Any]) -> dict[str, Any]:
     return d.get("calibration_delay") or {}
 
@@ -790,6 +794,14 @@ EXTRA_SENSORS: tuple[tuple[TedapiSensorEntityDescription, Callable[[dict[str, An
         value_fn=lambda d: _site_details(d).get("grid_code"),
         attrs_fn=lambda d: {key: _site_details(d).get(key) for key in ("country", "distributor", "utility")},
     ), lambda d: bool(_site_details(d).get("grid_code"))),
+    # Sites with a Backup Switch or smart breakers: made once one has a program.
+    (TedapiSensorEntityDescription(
+        key="load_programs",
+        translation_key="load_programs",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda d: len(_programs(d, "active")),
+        attrs_fn=lambda d: {"active": _programs(d, "active"), "inactive": _programs(d, "inactive")},
+    ), lambda d: bool(d.get("load_programs"))),
     # The home side of the gateway: the same as the grid's except in an outage.
     (TedapiSensorEntityDescription(
         key="home_frequency",

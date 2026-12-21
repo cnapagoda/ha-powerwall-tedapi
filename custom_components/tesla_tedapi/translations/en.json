@@ -1151,6 +1151,17 @@
       "calibration_delays_left": {
         "name": "Calibration delays left"
       },
+      "load_programs": {
+        "name": "Load programs",
+        "state_attributes": {
+          "active": {
+            "name": "Active"
+          },
+          "inactive": {
+            "name": "Inactive"
+          }
+        }
+      },
       "pack_cell_temp_min": {
         "name": "{pack} minimum cell temperature"
       },

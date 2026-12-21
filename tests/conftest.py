@@ -974,6 +974,8 @@ class FakeTedapi:
     components: Any = None
     # Raised by get_components alone.
     components_error: Exception | None = None
+    # The load programs answer (None: no device has one), or what it raises.
+    programs: Any = None
 
     def __init__(self, signed: bool, host: str, password: str | None, din: str | None) -> None:
         self.signed_connection = signed
@@ -1032,6 +1034,15 @@ class FakeTedapi:
         if FakeTedapi.components_error is not None:
             raise FakeTedapi.components_error
         return FakeTedapi.components
+
+    async def get_device_programs(self, device_ids=None):
+        from aiopytedapi import DevicePrograms
+
+        self._call("programs")
+        self._require_signed()
+        if isinstance(FakeTedapi.programs, Exception):
+            raise FakeTedapi.programs
+        return FakeTedapi.programs or DevicePrograms()
 
     async def get_authorized_clients(self):
         from datetime import UTC, datetime
@@ -1111,6 +1122,7 @@ def fake_tedapi():
     FakeTedapi.updating = False
     FakeTedapi.components = pw3_components()
     FakeTedapi.components_error = None
+    FakeTedapi.programs = None
 
     def load_key(path: str):
         if FakeTedapi.key_fail:

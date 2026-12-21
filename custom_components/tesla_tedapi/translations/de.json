@@ -1151,6 +1151,17 @@
       "calibration_delays_left": {
         "name": "Verbleibende Kalibrierungsaufschübe"
       },
+      "load_programs": {
+        "name": "Lastprogramme",
+        "state_attributes": {
+          "active": {
+            "name": "Aktiv"
+          },
+          "inactive": {
+            "name": "Inaktiv"
+          }
+        }
+      },
       "pack_cell_temp_min": {
         "name": "{pack} minimale Zelltemperatur"
       },

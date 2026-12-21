@@ -1,7 +1,7 @@
 """Gateway features read and set through aiopytedapi: the gateway's network
 status, the site's import and export limits, the battery calibration delay,
-the keys registered with the gateway, and the firmware and state of its
-components.
+the keys registered with the gateway, the firmware and state of its
+components, and the load programs of its controllable devices.
 
 The polling, the settings and the dispatch go through aiopytedapi too, from
 the coordinator's worker threads (client.py). These features are awaited
@@ -13,7 +13,7 @@ keeps the last values. Commands need the signed (v1r) connection.
 """
 from __future__ import annotations
 
-from datetime import UTC
+from datetime import UTC, datetime
 import logging
 import re
 import time
@@ -50,6 +50,11 @@ INTERFACES = {"wifi": "wifi", "eth": "ethernet", "gsm": "cellular"}
 # Where the gateway's status says firmware is being installed: on a Powerwall
 # 3's components, and on the others (Powerwall 2, Backup Gateway).
 UPDATE_BUSES = ("pw3Can", "esCan")
+# A site without a load program is asked again this often (seconds): most
+# have no device that could have one.
+PROGRAMS_EMPTY_SECONDS = 3600
+# The edges of a load program's schedule.
+PROGRAM_EDGES = ("start", "end", "expiry")
 # The part number a Powerwall 3 has in its DIN.
 POWERWALL_3 = "1707000"
 # What the gateway's config says about the grid connection (site_details).
@@ -93,6 +98,33 @@ def firmware_updating(status: Any) -> bool | None:
         if isinstance(update, bool):
             flags.append(update)
     return any(flags) if flags else None
+
+
+def _program_edge(edge: Any) -> dict[str, Any] | None:
+    """One edge of a load program's schedule: the conditions the gateway
+    gave it, its time as "time" (UTC). None for an edge without any."""
+    values = {key: value for key, value in _dict(edge).items() if value is not None}
+    seconds = values.pop("timestamp", None)
+    if isinstance(seconds, int) and not isinstance(seconds, bool):
+        values["time"] = datetime.fromtimestamp(seconds, UTC).isoformat()
+    return values or None
+
+
+def load_programs(answer: Any) -> dict[str, list[dict[str, Any]]] | None:
+    """The load programs of the site's controllable devices (Backup Switch,
+    smart breakers), from the gateway's answer as a dict: {"active": [...],
+    "inactive": [...]}, each program with its device, its priority, the
+    contactor state it asks for and the schedule edges it has. None when no
+    device has a program."""
+    programs: dict[str, list[dict[str, Any]]] = {}
+    for kind in ("active", "inactive"):
+        found = _dict(answer).get(kind)
+        programs[kind] = [
+            {"device_id": program.get("device_id"), "priority": program.get("priority"),
+             "contactor_state": program.get("contactor_state"),
+             **{edge: values for edge in PROGRAM_EDGES if (values := _program_edge(program.get(edge)))}}
+            for program in (found if isinstance(found, (list, tuple)) else ()) if isinstance(program, dict)]
+    return programs if any(programs.values()) else None
 
 
 def site_details(config: Any) -> dict[str, str] | None:
@@ -272,6 +304,11 @@ class GatewayExtras:
         self.components: dict[str, Any] | None = None
         # The gateway answered for them since the start.
         self.components_read = False
+        # The load programs of the controllable devices: None without one.
+        # False once the firmware says it doesn't report them.
+        self.programs: dict[str, Any] | None = None
+        self.programs_supported: bool | None = None
+        self._programs_at: float | None = None
         self._read_at: float | None = None
 
     # ------------------------------------------------------------------
@@ -334,6 +371,7 @@ class GatewayExtras:
             await self._read_limits()
         if components:
             await self._read_components()
+        await self._read_programs()
 
     async def _read_network(self) -> None:
         if not self.network_supported:
@@ -390,6 +428,30 @@ class GatewayExtras:
             return
         self.calibration_supported = True
         self.calibration = status.to_dict()
+
+    async def _read_programs(self) -> None:
+        """The load programs, with the other reads while a device has one;
+        a site without any is asked again every PROGRAMS_EMPTY_SECONDS."""
+        if self.programs_supported is False:
+            return
+        if (self.programs is None and self._programs_at is not None
+                and time.monotonic() - self._programs_at < PROGRAMS_EMPTY_SECONDS):
+            return
+        client = await self.async_signed()
+        if client is None:
+            return
+        self._programs_at = time.monotonic()
+        try:
+            answer = await client.get_device_programs()
+        except NotSupportedError:
+            self.programs_supported = False
+            _LOGGER.debug("The gateway's firmware doesn't report load programs")
+            return
+        except TedapiError as err:
+            _LOGGER.debug("Load programs read failed: %s", err)
+            return
+        self.programs_supported = True
+        self.programs = load_programs(answer.to_dict())
 
     async def _read_limits(self) -> None:
         client = await self._reader()

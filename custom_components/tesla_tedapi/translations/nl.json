@@ -1151,6 +1151,17 @@
       "calibration_delays_left": {
         "name": "Resterende kalibratie-uitstellen"
       },
+      "load_programs": {
+        "name": "Belastingsprogramma's",
+        "state_attributes": {
+          "active": {
+            "name": "Actief"
+          },
+          "inactive": {
+            "name": "Inactief"
+          }
+        }
+      },
       "pack_cell_temp_min": {
         "name": "{pack} minimale celtemperatuur"
       },

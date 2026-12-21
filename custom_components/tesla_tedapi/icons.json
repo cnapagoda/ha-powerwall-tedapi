@@ -341,6 +341,9 @@
       },
       "calibration_delays_left": {
         "default": "mdi:battery-clock"
+      },
+      "load_programs": {
+        "default": "mdi:electric-switch"
       }
     },
     "switch": {
