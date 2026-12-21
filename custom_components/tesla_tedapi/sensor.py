@@ -599,7 +599,16 @@ _LOGGER = logging.getLogger(__name__)
 # sensors made on those signs were removed again at the next start, by
 # _async_remove_unused_inputs, which goes by the power too.
 IN_USE_WATTS = 20
-STRING_KINDS = ("power", "voltage", "current")
+STRING_KINDS = ("power", "voltage", "current", "state")
+
+
+def _input_state(value: Any) -> str | None:
+    """A solar input's state as the gateway names it, in lower case without
+    the prefix ("Pv_Active_Parallel" -> "active_parallel"); None without one."""
+    if not isinstance(value, str):
+        return None
+    text = value.strip().lower().removeprefix("pv_")
+    return text if text and text != "unknown" else None
 
 
 def _input_in_use(values: dict[str, Any]) -> bool:
@@ -673,6 +682,14 @@ def _string_sensors(name: str) -> list[TedapiSensorEntityDescription]:
             state_class=SensorStateClass.MEASUREMENT,
             entity_registry_enabled_default=False,
             value_fn=_bind(lambda d, n: _string(d, n).get("current"), n=name),
+        ),
+        TedapiSensorEntityDescription(
+            key=f"string_{name}_state",
+            translation_key="string_state",
+            translation_placeholders=placeholders,
+            entity_category=EntityCategory.DIAGNOSTIC,
+            entity_registry_enabled_default=False,
+            value_fn=_bind(lambda d, n: _input_state(_string(d, n).get("state")), n=name),
         ),
     ]
 
@@ -773,6 +790,17 @@ EXTRA_SENSORS: tuple[tuple[TedapiSensorEntityDescription, Callable[[dict[str, An
         value_fn=lambda d: _site_details(d).get("grid_code"),
         attrs_fn=lambda d: {key: _site_details(d).get(key) for key in ("country", "distributor", "utility")},
     ), lambda d: bool(_site_details(d).get("grid_code"))),
+    # The home side of the gateway: the same as the grid's except in an outage.
+    (TedapiSensorEntityDescription(
+        key="home_frequency",
+        translation_key="home_frequency",
+        native_unit_of_measurement=UnitOfFrequency.HERTZ,
+        device_class=SensorDeviceClass.FREQUENCY,
+        state_class=SensorStateClass.MEASUREMENT,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
+        value_fn=lambda d: d.get("home_frequency"),
+    ), lambda d: d.get("home_frequency") is not None),
     (TedapiSensorEntityDescription(
         key="calibration_delays_left",
         translation_key="calibration_delays_left",

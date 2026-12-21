@@ -684,6 +684,9 @@
       "grid_frequency": {
         "name": "Częstotliwość sieci"
       },
+      "home_frequency": {
+        "name": "Częstotliwość domu"
+      },
       "grid_voltage": {
         "name": "Napięcie sieci"
       },
@@ -901,6 +904,15 @@
       },
       "string_current": {
         "name": "Prąd wejścia PV {string}"
+      },
+      "string_state": {
+        "name": "Stan wejścia PV {string}",
+        "state": {
+          "active": "Aktywne",
+          "active_parallel": "Aktywne (równolegle)",
+          "standby": "Czuwanie",
+          "disabled": "Wyłączone"
+        }
       },
       "setup_health": {
         "name": "Stan konfiguracji",

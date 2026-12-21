@@ -1335,6 +1335,10 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         site_info = config["site_info"] if config is not None else None
         missing = self._check_dropped(pw, control, site_info) if site_info is not None and not readonly else {}
         soe_value = round(soe, 1) if isinstance(soe, (int, float)) else None
+        # The inverter's reading; without one, the gateway's on its grid side.
+        grid_frequency = _extract_pinv_value(vitals, "PINV_Fout", "PINV_Fnet", din=din)
+        if grid_frequency is None:
+            grid_frequency = phases_mod.frequency(vitals, "grid")
 
         return {
             "solar_power": _instant_power(aggregates, "solar"),
@@ -1344,7 +1348,8 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "battery_soe": soe_value,
             "battery_level": app_soc(soe_value),
             "grid_status": grid_status,
-            "grid_frequency": _extract_pinv_value(vitals, "PINV_Fout", "PINV_Fnet", din=din),
+            "grid_frequency": grid_frequency,
+            "home_frequency": phases_mod.frequency(vitals, "home"),
             "grid_voltage": _extract_pinv_value(vitals, "PINV_Vout", "PINV_VSplit1", din=din),
             "din": din,
             "firmware_version": version,

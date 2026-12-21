@@ -684,6 +684,9 @@
       "grid_frequency": {
         "name": "Netzfrequenz"
       },
+      "home_frequency": {
+        "name": "Hausfrequenz"
+      },
       "grid_voltage": {
         "name": "Netzspannung"
       },
@@ -901,6 +904,15 @@
       },
       "string_current": {
         "name": "PV-Eingang {string} Strom"
+      },
+      "string_state": {
+        "name": "PV-Eingang {string} Status",
+        "state": {
+          "active": "Aktiv",
+          "active_parallel": "Aktiv (parallel)",
+          "standby": "Standby",
+          "disabled": "Deaktiviert"
+        }
       },
       "setup_health": {
         "name": "Einrichtungsstatus",

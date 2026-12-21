@@ -684,6 +684,9 @@
       "grid_frequency": {
         "name": "Grid frequency"
       },
+      "home_frequency": {
+        "name": "Home frequency"
+      },
       "grid_voltage": {
         "name": "Grid voltage"
       },
@@ -901,6 +904,15 @@
       },
       "string_current": {
         "name": "Solar input {string} current"
+      },
+      "string_state": {
+        "name": "Solar input {string} state",
+        "state": {
+          "active": "Active",
+          "active_parallel": "Active (parallel)",
+          "standby": "Standby",
+          "disabled": "Disabled"
+        }
       },
       "setup_health": {
         "name": "Setup health",

@@ -684,6 +684,9 @@
       "grid_frequency": {
         "name": "Frecuencia de la red"
       },
+      "home_frequency": {
+        "name": "Frecuencia de la casa"
+      },
       "grid_voltage": {
         "name": "Tensión de la red"
       },
@@ -901,6 +904,15 @@
       },
       "string_current": {
         "name": "Corriente de la entrada solar {string}"
+      },
+      "string_state": {
+        "name": "Estado de la entrada solar {string}",
+        "state": {
+          "active": "Activa",
+          "active_parallel": "Activa (en paralelo)",
+          "standby": "En espera",
+          "disabled": "Desactivada"
+        }
       },
       "setup_health": {
         "name": "Estado de la configuración",

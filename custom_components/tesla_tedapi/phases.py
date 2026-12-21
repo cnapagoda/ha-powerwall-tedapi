@@ -5,6 +5,8 @@ sync board and its meters do; a Powerwall 3 on its own may not), vitals carry:
 
 - ISLAND_VL{1,2,3}N_Main / _Load: the voltage of each phase on the grid side
   and on the home side of the gateway's contactor;
+- ISLAND_FreqL{1,2,3}_Main / _Load: the frequency of each phase on those two
+  sides;
 - METER_{X,Y,Z}_CT{A,B,C}_I / _InstRealPower / _InstReactivePower: the current
   (A), real power (W) and reactive power (var) at each current transformer of
   the gateway's meters. Which circuit a meter measures (grid, solar, ...) is
@@ -28,6 +30,10 @@ CT_SIGNALS = {"power": "InstRealPower", "current": "I", "reactive_power": "InstR
 # A phase that isn't wired reads 0 V (or a few volts of noise); a current
 # transformer that isn't fitted reads 0. Only what is in use gets sensors.
 IN_USE_VOLTS = 20.0
+# A phase without voltage reads 0 Hz.
+IN_USE_HERTZ = 1.0
+# Our name for a side of the gateway's contactor -> the signal's ending.
+SIDES = {"grid": "Main", "home": "Load"}
 IN_USE_AMPS = 0.05
 IN_USE_WATTS = 1.0
 
@@ -62,6 +68,19 @@ def extract(vitals: dict[str, Any] | None) -> dict[str, Any]:
             if values:
                 result["meters"].setdefault(meter, {})[ct] = values
     return result
+
+
+def frequency(vitals: dict[str, Any] | None, side: str) -> float | None:
+    """The frequency (Hz) on the grid side ("grid") or the home side ("home")
+    of the gateway's contactor: that of the first phase with one, 0.0 when
+    every phase reads 0 (the grid side during an outage), None when the
+    gateway doesn't report it."""
+    if not isinstance(vitals, dict):
+        return None
+    values = [value for phase in PHASES
+              if (value := _find(vitals, f"ISLAND_FreqL{phase}_{SIDES[side]}")) is not None]
+    live = [value for value in values if value >= IN_USE_HERTZ]
+    return round(live[0], 2) if live else (0.0 if values else None)
 
 
 def voltage_in_use(value: Any) -> bool:

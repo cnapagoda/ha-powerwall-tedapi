@@ -154,6 +154,9 @@
       "grid_frequency": {
         "default": "mdi:sine-wave"
       },
+      "home_frequency": {
+        "default": "mdi:sine-wave"
+      },
       "grid_energy_imported": {
         "default": "mdi:transmission-tower-import"
       },
@@ -250,6 +253,9 @@
         "default": "mdi:solar-panel"
       },
       "string_current": {
+        "default": "mdi:solar-panel"
+      },
+      "string_state": {
         "default": "mdi:solar-panel"
       },
       "setup_health": {

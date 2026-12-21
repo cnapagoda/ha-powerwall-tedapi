@@ -684,6 +684,9 @@
       "grid_frequency": {
         "name": "Netfrequentie"
       },
+      "home_frequency": {
+        "name": "Huisfrequentie"
+      },
       "grid_voltage": {
         "name": "Netspanning"
       },
@@ -901,6 +904,15 @@
       },
       "string_current": {
         "name": "Zonne-ingang {string} stroom"
+      },
+      "string_state": {
+        "name": "Zonne-ingang {string} status",
+        "state": {
+          "active": "Actief",
+          "active_parallel": "Actief (parallel)",
+          "standby": "Stand-by",
+          "disabled": "Uitgeschakeld"
+        }
       },
       "setup_health": {
         "name": "Installatiestatus",
