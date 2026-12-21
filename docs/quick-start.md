@@ -31,7 +31,7 @@ Go to **Settings → Devices & services**. If Home Assistant has already found t
 
 [![Add integration](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=tesla_tedapi)
 
-1. **Find the gateway.** Choose **Search my network** (about 20 seconds) and pick your Powerwall, or **Enter the gateway address** yourself. Your router usually lists it as `teslapw_…`. (If Home Assistant has no way to reach the Powerwall, choose **Cloud only** instead: see [Setup](setup.md#d-cloud-only-no-local-connection).)
+1. **Find the gateway.** Choose **Search my network** (about 20 seconds) and pick your Powerwall, or **Enter the gateway address** yourself. If Home Assistant's own Powerwall integration is set up, you can choose **Use the settings of Home Assistant's Powerwall integration** instead: the address is filled in for you. Your router usually lists it as `teslapw_…`. (If Home Assistant has no way to reach the Powerwall, choose **Cloud only** instead: see [Setup](setup.md#d-cloud-only-no-local-connection).)
 2. **Enter the gateway password** from the QR sticker. It's checked straight away.
 3. Leave **Wi-Fi fallback address** empty unless Home Assistant can also reach the Powerwall's own Wi-Fi, and leave **Signed connection without the customer login** unticked.
 

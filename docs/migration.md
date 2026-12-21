@@ -58,7 +58,8 @@ For **battery** history from Tesla Fleet or Teslemetry there's an alternative: [
 ## From the core Tesla Powerwall integration
 
 - That integration logs in to the gateway's local web API. This one uses TEDAPI with a signed key, which also works on a Powerwall 3 over the home network.
-- Use the same **gateway address**. The **gateway password** is the one on the QR sticker: enter it in full (some gateways need the full password; most also take just its last 5 characters). A Backup Gateway 1 usually takes the Legacy password set in the Tesla One app instead: see [Which password?](setup.md#which-password)
+- While that integration is still set up, **Add integration** offers **Use the settings of Home Assistant's Powerwall integration**: the gateway address and the customer password are filled in from it, and you can have its entry disabled when setup finishes. Its entities and history stay as they are.
+- Otherwise use the same **gateway address**. The **gateway password** is the one on the QR sticker: enter it in full (some gateways need the full password; most also take just its last 5 characters). A Backup Gateway 1 usually takes the Legacy password set in the Tesla One app instead: see [Which password?](setup.md#which-password)
 - Its Energy dashboard sensors can stay on the dashboard for their history ([above](#keep-your-energy-dashboard-history)).
 - If Home Assistant has no way to reach the gateway any more, [cloud only](setup.md#d-cloud-only-no-local-connection) gives readings, energy (kWh) and the settings through your Tesla account instead.
 

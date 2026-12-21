@@ -33,7 +33,7 @@
 - **One library talks to the gateway:** [aiopytedapi](https://pypi.org/project/aiopytedapi/), on Home Assistant's own connection pool. It also does the Tesla account sign-in and the Owner API calls.
 - **Settings** are written to the gateway over the signed connection. The [cloud backup](cloud-backup.md) is only used when that fails, or on a Wi-Fi password connection.
 - **Dispatch, max backup and go off-grid** are local only, with two opt-in exceptions: a dispatch the firmware refuses from the key (27.2.0) can go through Tesla's cloud with the same key ([Actions](actions.md)), and a cloud-only entry that reads the gateway through Tesla's cloud can send them the same way.
-- **Storm Watch, grid services, the off-grid vehicle charging reserve and the tariff** exist only in Tesla's cloud, so they always use the cloud backup.
+- **Storm Watch, grid services, VPP events, the Tesla app's day figures, the off-grid vehicle charging reserve and the tariff** exist only in Tesla's cloud, so they always use the cloud backup.
 - The **signed connection** uses an RSA key registered once with your Powerwall. Each command is signed with it; the gateway also needs the password from the QR sticker, unless the connection is set up [without the customer login](setup.md#which-password).
 - **Cloud only** has no local connection at all: readings and settings both go through the cloud backup, and everything that is local only is missing, unless the gateway is read through Tesla's cloud (a registered key and the **Read the gateway through Tesla's cloud** option: the gateway's own readings every 5 minutes, and with their options battery dispatch, max backup and going off-grid through Tesla's cloud). See [Setup](setup.md#d-cloud-only-no-local-connection).
 
@@ -53,7 +53,9 @@ The integration polls the gateway every 30 seconds by default (**Polling interva
 | Firmware, rated capacity, VPP reserve and the other site details from Tesla (cloud only) | Every 30 minutes, with the Storm Watch read |
 | Tesla's backup time estimate (cloud only) | Every 5 minutes |
 | Grid outages from Tesla's backup history (cloud only) | Every hour |
-| VPP programs (cloud backup) | Every 5 minutes while Tesla lists a program for the site, else every 30 minutes |
+| VPP programs (cloud backup) | Every 5 minutes while Tesla lists a program for the site, else every 30 minutes; also right after the start and the end of an event Tesla lists ahead |
+| The Tesla app's **Self-powered** and **Energy value** figures (cloud backup) | Every 30 minutes, while one of the four sensors is enabled |
+| Firmware updating and a Powerwall 3's component firmware | Every 5 minutes, while one of those entities is enabled |
 | The gateway through Tesla's cloud (cloud only, option) | Every 5 minutes at least, no fast polling |
 | Tesla tariff (option) | Every 6 hours, and after each write |
 | Cloud backup health check | About once an hour, or 10 minutes after a failure |

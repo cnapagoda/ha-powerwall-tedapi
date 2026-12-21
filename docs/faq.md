@@ -78,6 +78,9 @@ A normal stop or restart ends the dispatch straight away and hands the battery b
 **What happens to an off-grid run if Home Assistant restarts?**
 The run is saved and picked up again, so it still reconnects on time. If Home Assistant stays down, nothing reconnects: reconnect in the Tesla app.
 
+**Can it charge my car on surplus solar, or keep the Powerwall from emptying into the car?**
+Yes, with two [blueprints](automations.md#blueprints). *Charge a car on surplus solar* sets the charging current through the car or charger integration you already use; this integration sends nothing to the car. *Keep the battery out of car charging* stops the Powerwall discharging while the charger draws power.
+
 **Can I use it to make money exporting?**
 The [blueprints](automations.md#blueprints) can discharge during price spikes. Whether that's worth it depends on your tariff and your warranty. Tesla's own Time-Based Control with a [tariff](tesla-tariff.md) is a dispatch-free alternative.
 
