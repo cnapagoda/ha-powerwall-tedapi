@@ -364,3 +364,64 @@ async def test_unload_right_after_go_off_grid_keeps_the_run(hass: HomeAssistant,
     session.state.started -= timedelta(minutes=2)
     await _refresh(hass, entry)
     assert session.state is None and session.last_end_reason == "reconnected_elsewhere"
+
+
+# ---- black start: for a gateway that accepts go off-grid and stays on the grid ----
+
+
+async def test_black_start_only_when_asked_for_and_needed(hass: HomeAssistant, fake_powerwall) -> None:
+    await _setup(hass, V1R)
+    # The contactor opens: no black start, also when asked for.
+    response = await _go(hass, black_start=True)
+    assert local(fake_powerwall).writes == [("island", 6)] and "black_start" not in response
+
+
+async def test_black_start_after_a_gateway_that_stays_on_the_grid(hass: HomeAssistant, fake_powerwall) -> None:
+    entry = await _setup(hass, V1R)
+    fake_powerwall.contactor_moves = False
+    with patch("custom_components.tesla_tedapi.off_grid.CONTACTOR_WAIT_SECONDS", 0.05), \
+            patch("custom_components.tesla_tedapi.off_grid.CONTACTOR_POLL_SECONDS", 0.01):
+        response = await _go(hass, duration_minutes=30, black_start=True)
+    await hass.async_block_till_done()
+    assert local(fake_powerwall).writes == [("island", 6), ("black_start",)]
+    assert response["black_start"] is True and response["grid_status"] == "DOWN"
+    assert _grid_attrs(hass)["off_grid_run"] is True and _grid_attrs(hass)["reconnect_at"] is not None
+    assert entry.runtime_data.coordinator.command_results["black_start"]["accepted"] == 1
+
+
+async def test_black_start_that_changes_nothing_is_taken_back(hass: HomeAssistant, fake_powerwall) -> None:
+    await _setup(hass, V1R)
+    fake_powerwall.contactor_moves = fake_powerwall.black_start_moves = False
+    with patch("custom_components.tesla_tedapi.off_grid.CONTACTOR_WAIT_SECONDS", 0), \
+            pytest.raises(HomeAssistantError) as err:
+        await _go(hass, black_start=True)
+    assert err.value.translation_key == "off_grid_black_start_failed"
+    assert local(fake_powerwall).writes == [("island", 6), ("black_start",), ("island", 1)]
+    assert _grid_attrs(hass)["off_grid_run"] is False
+
+
+async def test_black_start_refused_by_the_gateway(hass: HomeAssistant, fake_powerwall, caplog) -> None:
+    from aiopytedapi import NotSupportedError  # noqa: PLC0415
+
+    entry = await _setup(hass, V1R)
+    fake_powerwall.contactor_moves = False
+    fake_powerwall.black_start_error = NotSupportedError(12, "not implemented")
+    with patch("custom_components.tesla_tedapi.off_grid.CONTACTOR_WAIT_SECONDS", 0), \
+            pytest.raises(HomeAssistantError) as err:
+        await _go(hass, black_start=True)
+    assert err.value.translation_key == "off_grid_black_start_failed"
+    assert "The black start request failed" in caplog.text
+    # Not waited for again; the off-grid request is taken back.
+    assert local(fake_powerwall).writes == [("island", 6), ("black_start",), ("island", 1)]
+    results = entry.runtime_data.coordinator.command_results["black_start"]
+    assert results["not_accepted"] == 1 and results["last_not_accepted"]["result"] == "refused"
+
+
+async def test_black_start_needs_the_signed_connection(hass: HomeAssistant, fake_powerwall) -> None:
+    entry = await _setup(hass, V1R)
+    coordinator = entry.runtime_data.coordinator
+    local(fake_powerwall).tedapi_mode = "full"  # failed over to the read-only Wi-Fi connection
+    with pytest.raises(HomeAssistantError) as err:
+        await coordinator.async_send_black_start()
+    assert err.value.translation_key == "black_start_needs_local"
+    assert local(fake_powerwall).writes == []

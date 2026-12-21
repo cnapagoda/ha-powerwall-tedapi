@@ -1359,6 +1359,12 @@
     "off_grid_not_confirmed": {
       "message": "La Powerwall aceptó la orden pero no se desconectó de la red en 90 segundos; la solicitud se ha retirado."
     },
+    "off_grid_black_start_failed": {
+      "message": "La Powerwall aceptó la orden pero siguió conectada a la red, también tras la solicitud de arranque en negro; la solicitud se ha retirado. Consulta el registro para más detalles."
+    },
+    "black_start_needs_local": {
+      "message": "El arranque en negro necesita la conexión firmada (v1r) con la propia Powerwall: no se envía a través de la nube de Tesla."
+    },
     "reconnect_not_confirmed": {
       "message": "La Powerwall aceptó la orden pero no empezó a sincronizarse con la red en 90 segundos. Comprueba que hay suministro de red, y la app de Tesla."
     },
@@ -1583,6 +1589,10 @@
         "daily_limit_minutes": {
           "name": "Límite diario",
           "description": "Con Para limitar la solar: tiempo desconectado permitido por día para limitar la solar (por defecto 6 horas)."
+        },
+        "black_start": {
+          "name": "Arranque en negro",
+          "description": "Para una Powerwall que acepta la orden y sigue conectada a la red: pasados los 90 segundos, envía además la solicitud de arranque en negro de Tesla (pide a la Powerwall que inicie ya la desconexión) y espera hasta 90 segundos más. No se ha probado en una Powerwall real: úsalo bajo tu responsabilidad. Solo por la conexión local firmada, no a través de la nube de Tesla."
         }
       }
     },

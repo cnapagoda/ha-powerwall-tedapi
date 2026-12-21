@@ -1359,6 +1359,12 @@
     "off_grid_not_confirmed": {
       "message": "Powerwall przyjęła polecenie, ale nie odłączyła się od sieci w ciągu 90 sekund; żądanie zostało wycofane."
     },
+    "off_grid_black_start_failed": {
+      "message": "Powerwall przyjęła polecenie, ale pozostała w sieci, także po żądaniu black start; żądanie zostało wycofane. Szczegóły w dzienniku."
+    },
+    "black_start_needs_local": {
+      "message": "Black start wymaga połączenia podpisanego (v1r) z samą Powerwall: nie jest wysyłany przez chmurę Tesli."
+    },
     "reconnect_not_confirmed": {
       "message": "Powerwall przyjęła polecenie, ale nie zaczęła synchronizacji z siecią w ciągu 90 sekund. Sprawdź, czy jest zasilanie z sieci, oraz aplikację Tesla."
     },
@@ -1583,6 +1589,10 @@
         "daily_limit_minutes": {
           "name": "Dzienny limit",
           "description": "Z Do ograniczenia PV: dozwolony czas odłączenia od sieci na dzień w celu ograniczenia PV (domyślnie 6 godzin)."
+        },
+        "black_start": {
+          "name": "Black start",
+          "description": "Dla Powerwall, która przyjmuje polecenie i pozostaje w sieci: po 90 sekundach wyślij też żądanie black start Tesli (prosi Powerwall o natychmiastowe rozpoczęcie odłączania od sieci) i czekaj do 90 sekund dłużej. Nie testowano na prawdziwej Powerwall: na własne ryzyko. Tylko przez podpisane połączenie lokalne, nie przez chmurę Tesli."
         }
       }
     },

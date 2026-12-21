@@ -2191,6 +2191,22 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                         "Go off-grid" if off_grid else "Grid reconnect", result.get("result"))
         return result
 
+    def _send_black_start(self) -> None:
+        """Tesla's black start request: it asks the gateway to start the
+        off-grid transition now. For one that accepted go off-grid and
+        stayed on the grid (off_grid.py). Signed v1r to the gateway itself
+        only: not tested on hardware, so not through Tesla's cloud relay."""
+        pw = self._pw
+        if pw is None or getattr(pw, "tedapi_mode", None) != "v1r" or self.cloud_only:
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="black_start_needs_local")
+        try:
+            pw.request_black_start(confirm=True)
+        except Exception as err:  # noqa: BLE001
+            self._command_error("Black start", err, "black_start")
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="contactor_refused") from err
+        self._note_command("black_start")
+        _LOGGER.warning("Black start requested")
+
     def _read_grid_status(self) -> str | None:
         """UP, DOWN or SYNCING, read straight from the gateway."""
         pw = self._pw
@@ -2202,6 +2218,9 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     async def async_send_island(self, off_grid: bool) -> dict[str, Any]:
         result: dict[str, Any] = await self._async_gateway_command(self._send_island, off_grid)
         return result
+
+    async def async_send_black_start(self) -> None:
+        await self.hass.async_add_executor_job(self._send_black_start)
 
     async def async_read_grid_status(self) -> str | None:
         try:

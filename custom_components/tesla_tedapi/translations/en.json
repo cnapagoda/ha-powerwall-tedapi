@@ -1359,6 +1359,12 @@
     "off_grid_not_confirmed": {
       "message": "The Powerwall accepted the command but didn't go off-grid within 90 seconds, so the request was taken back."
     },
+    "off_grid_black_start_failed": {
+      "message": "The Powerwall accepted the command but stayed on the grid, also after the black start request, so the request was taken back. See the log for details."
+    },
+    "black_start_needs_local": {
+      "message": "A black start needs the signed (v1r) connection to the Powerwall itself: it isn't sent through Tesla's cloud."
+    },
     "reconnect_not_confirmed": {
       "message": "The Powerwall accepted the command but didn't start syncing to the grid within 90 seconds. Check that the grid supply is on, and the Tesla app."
     },
@@ -1583,6 +1589,10 @@
         "daily_limit_minutes": {
           "name": "Daily limit",
           "description": "With For curtailment: off-grid time for curtailment allowed per day (default 6 hours)."
+        },
+        "black_start": {
+          "name": "Black start",
+          "description": "For a Powerwall that accepts the command and stays on the grid: after the 90 seconds, also send Tesla's black start request (it asks the Powerwall to start the off-grid transition now) and wait up to 90 seconds more. Not tested on a real Powerwall: at your own risk. Signed local connection only, not through Tesla's cloud."
         }
       }
     },

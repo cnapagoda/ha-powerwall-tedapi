@@ -1359,6 +1359,12 @@
     "off_grid_not_confirmed": {
       "message": "La Powerwall a accepté la commande mais n'est pas passée hors réseau en 90 secondes ; la demande a été annulée."
     },
+    "off_grid_black_start_failed": {
+      "message": "La Powerwall a accepté la commande mais est restée sur le réseau, même après la demande de démarrage autonome ; la demande a été annulée. Consultez le journal pour les détails."
+    },
+    "black_start_needs_local": {
+      "message": "Le démarrage autonome nécessite la connexion signée (v1r) à la Powerwall elle-même : il n'est pas envoyé par le cloud de Tesla."
+    },
     "reconnect_not_confirmed": {
       "message": "La Powerwall a accepté la commande mais n'a pas commencé à se synchroniser avec le réseau en 90 secondes. Vérifiez que le réseau est présent, et l'application Tesla."
     },
@@ -1583,6 +1589,10 @@
         "daily_limit_minutes": {
           "name": "Limite quotidienne",
           "description": "Avec Pour écrêter le solaire : temps hors réseau permis par jour pour écrêter (6 heures par défaut)."
+        },
+        "black_start": {
+          "name": "Démarrage autonome",
+          "description": "Pour une Powerwall qui accepte la commande et reste sur le réseau : après les 90 secondes, envoie aussi la demande de démarrage autonome de Tesla (elle demande à la Powerwall de commencer maintenant le passage hors réseau) et attend jusqu'à 90 secondes de plus. Non testé sur une vraie Powerwall : à vos risques. Uniquement par la connexion locale signée, pas par le cloud de Tesla."
         }
       }
     },

@@ -1359,6 +1359,12 @@
     "off_grid_not_confirmed": {
       "message": "Die Powerwall hat den Befehl angenommen, sich aber nicht innerhalb von 90 Sekunden vom Netz getrennt. Die Anfrage wurde zurückgenommen."
     },
+    "off_grid_black_start_failed": {
+      "message": "Die Powerwall hat den Befehl angenommen, blieb aber auch nach der Schwarzstart-Anfrage am Netz. Die Anfrage wurde zurückgenommen. Details stehen im Protokoll."
+    },
+    "black_start_needs_local": {
+      "message": "Ein Schwarzstart braucht die signierte Verbindung (v1r) zur Powerwall selbst: Er wird nicht über Teslas Cloud gesendet."
+    },
     "reconnect_not_confirmed": {
       "message": "Die Powerwall hat den Befehl angenommen, aber nicht innerhalb von 90 Sekunden mit der Netzsynchronisierung begonnen. Prüfe, ob Netzstrom da ist, und die Tesla-App."
     },
@@ -1583,6 +1589,10 @@
         "daily_limit_minutes": {
           "name": "Tageslimit",
           "description": "Mit Zur Abregelung: pro Tag erlaubte netzgetrennte Zeit zur Abregelung (Standard 6 Stunden)."
+        },
+        "black_start": {
+          "name": "Schwarzstart",
+          "description": "Für eine Powerwall, die den Befehl annimmt und am Netz bleibt: nach den 90 Sekunden zusätzlich Teslas Schwarzstart-Anfrage senden (sie bittet die Powerwall, die Netztrennung jetzt zu beginnen) und bis zu 90 Sekunden länger warten. Nicht an einer echten Powerwall getestet: auf eigenes Risiko. Nur über die signierte lokale Verbindung, nicht über Teslas Cloud."
         }
       }
     },

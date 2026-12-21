@@ -93,6 +93,7 @@ CALLS = frozenset({
     "get_time_remaining", "get_config", "get_mode", "get_reserve", "get_grid_charging", "get_grid_export",
     "set_mode", "set_reserve", "set_grid_charging", "set_grid_export", "set_tou_strategy", "write_config",
     "get_backup_events", "schedule_max_backup", "cancel_max_backup", "go_off_grid", "reconnect_grid",
+    "request_black_start",
     "dispatch_battery_power", "resume_battery_operation", "get_device_controller", "get_status",
     "open_remote_service_access", "close_remote_service_access",
 })

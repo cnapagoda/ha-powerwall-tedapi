@@ -18,6 +18,7 @@ import voluptuous as vol
 
 from .const import (
     APP_FIGURES,
+    ATTR_BLACK_START,
     ATTR_CONFIG_ENTRY_ID,
     ATTR_CONFIRM,
     ATTR_CURTAILMENT,
@@ -159,6 +160,7 @@ GO_OFF_GRID_SCHEMA = vol.Schema({
     vol.Optional(ATTR_CURTAILMENT, default=False): cv.boolean,
     vol.Optional(ATTR_DAILY_LIMIT_MINUTES): vol.All(
         vol.Coerce(int), vol.Range(min=1, max=OFF_GRID_MAX_MINUTES)),
+    vol.Optional(ATTR_BLACK_START, default=False): cv.boolean,
 })
 RECONNECT_GRID_SCHEMA = vol.Schema({
     vol.Optional(ATTR_CONFIG_ENTRY_ID): cv.string,
@@ -297,7 +299,8 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             )
         return await _off_grid(hass, call).async_go_off_grid(
             call.data.get(ATTR_DURATION_MINUTES), call.data.get(ATTR_MIN_SOC),
-            curtailment=call.data[ATTR_CURTAILMENT], daily_limit=call.data.get(ATTR_DAILY_LIMIT_MINUTES))
+            curtailment=call.data[ATTR_CURTAILMENT], daily_limit=call.data.get(ATTR_DAILY_LIMIT_MINUTES),
+            black_start=call.data[ATTR_BLACK_START])
 
     async def reconnect_grid(call: ServiceCall) -> ServiceResponse:
         return await _off_grid(hass, call).async_reconnect(curtailment_only=call.data[ATTR_CURTAILMENT_ONLY])

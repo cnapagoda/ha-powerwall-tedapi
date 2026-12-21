@@ -1359,6 +1359,12 @@
     "off_grid_not_confirmed": {
       "message": "De Powerwall accepteerde het commando maar ging niet binnen 90 seconden off-grid; het verzoek is ingetrokken."
     },
+    "off_grid_black_start_failed": {
+      "message": "De Powerwall accepteerde het commando maar bleef aan het net, ook na het black-startverzoek; het verzoek is ingetrokken. Zie het logboek voor details."
+    },
+    "black_start_needs_local": {
+      "message": "Een black start heeft de ondertekende verbinding (v1r) met de Powerwall zelf nodig: hij wordt niet via Tesla's cloud verstuurd."
+    },
     "reconnect_not_confirmed": {
       "message": "De Powerwall accepteerde het commando maar begon niet binnen 90 seconden te synchroniseren met het net. Controleer of er netstroom is, en de Tesla-app."
     },
@@ -1583,6 +1589,10 @@
         "daily_limit_minutes": {
           "name": "Daglimiet",
           "description": "Met Om zonne-energie te begrenzen: toegestane off-grid tijd per dag om te begrenzen (standaard 6 uur)."
+        },
+        "black_start": {
+          "name": "Black start",
+          "description": "Voor een Powerwall die het commando accepteert en aan het net blijft: stuur na de 90 seconden ook Tesla's black-startverzoek (het vraagt de Powerwall de overgang naar off-grid nu te starten) en wacht tot 90 seconden langer. Niet getest op een echte Powerwall: op eigen risico. Alleen via de ondertekende lokale verbinding, niet via Tesla's cloud."
         }
       }
     },

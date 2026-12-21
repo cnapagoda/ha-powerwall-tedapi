@@ -11,6 +11,12 @@ same commands through it (2.12.0, option): the checks then run on a reading
 up to one poll (5 minutes) old, and a reconnect needs Tesla's cloud. Not for
 curtailment.
 
+A gateway may accept the command and stay on the grid. With black_start
+(2.13.0, off unless asked for) Tesla's black start request is then sent too,
+which asks the gateway to start the transition now, and the wait starts
+again. Not tested on hardware; over the signed connection to the gateway
+itself only.
+
 A run for curtailment (2.9.0: solar on the Powerwall's own inputs is throttled
 to what the house and battery take while off-grid) has a higher battery floor,
 a daily limit and ends at midnight; reconnect_grid with curtailment_only ends
@@ -135,7 +141,13 @@ class OffGridSession:
     # ---- control ----
 
     async def async_go_off_grid(self, minutes: int | None, min_soc: float | None, *,
-                                curtailment: bool = False, daily_limit: int | None = None) -> dict[str, Any]:
+                                curtailment: bool = False, daily_limit: int | None = None,
+                                black_start: bool = False) -> dict[str, Any]:
+        if black_start and self.coordinator.cloud_only:
+            raise ServiceValidationError(
+                "A black start needs the signed (v1r) connection to the Powerwall itself",
+                translation_domain=DOMAIN, translation_key="black_start_needs_local",
+            )
         if curtailment and self.coordinator.cloud_only:
             # Off and on again by an automation, each reconnect depending on
             # Tesla's cloud: only over the signed connection.
@@ -178,9 +190,14 @@ class OffGridSession:
                 )
 
         self.starting = True
+        black_started = False
         try:
             result = await self.coordinator.async_send_island(True)
             status = await self._async_wait(lambda s: s != "UP")
+            if status is None and black_start:
+                black_started = await self._async_black_start()
+                if black_started:
+                    status = await self._async_wait(lambda s: s != "UP")
         except OffGridUnloaded:
             # The command was accepted, so the Powerwall may go off-grid: the
             # run is saved, and watched when the entry loads again.
@@ -196,7 +213,9 @@ class OffGridSession:
                 await self.coordinator.async_send_island(False)
             except HomeAssistantError as err:
                 _LOGGER.warning("Could not take back the off-grid request: %s", scrub(err))
-            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="off_grid_not_confirmed")
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="off_grid_black_start_failed" if black_start else "off_grid_not_confirmed")
 
         self._cancel_timers()
         self._retry_at = None
@@ -206,7 +225,19 @@ class OffGridSession:
                         ", for curtailment" if curtailment else "", self._plan())
         self.coordinator.async_update_listeners()
         self.hass.async_create_task(self.coordinator.async_request_refresh())
-        return {**self.as_dict(), "grid_status": status, "response": result}
+        return {**self.as_dict(), "grid_status": status, "response": result,
+                **({"black_start": True} if black_started else {})}
+
+    async def _async_black_start(self) -> bool:
+        """The gateway accepted go off-grid and stayed on the grid: ask it
+        to start the transition now. False when it didn't take the request."""
+        _LOGGER.warning("The Powerwall accepted go off-grid and stayed on the grid: requesting a black start")
+        try:
+            await self.coordinator.async_send_black_start()
+        except HomeAssistantError as err:
+            _LOGGER.warning("The black start request failed: %s", scrub(err))
+            return False
+        return True
 
     async def async_reconnect(self, reason: str = "requested", *, curtailment_only: bool = False) -> dict[str, Any]:
         """Close the contactor (also when no run is known, e.g. one started in

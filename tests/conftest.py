@@ -119,6 +119,9 @@ class FakePowerwall:
     # Grid commands: answered by the gateway, and the contactor actually moves.
     contactor_answers = True
     contactor_moves = True
+    # A black start request: whether it takes the site off-grid, or what it raises.
+    black_start_moves = True
+    black_start_error: Exception | None = None
     # Cloud tariff: what get_tariff returns; tariff_applied (if set) is what
     # Tesla stores after a write instead of the written tariff.
     tariff: dict | None = None
@@ -409,6 +412,15 @@ class FakePowerwall:
             FakePowerwall.grid = "DOWN"
         return {"mode": 6, "force": True, "result": 1} if FakePowerwall.contactor_answers else None
 
+    def request_black_start(self, confirm=False):
+        assert confirm is True
+        self.writes.append(("black_start",))
+        if FakePowerwall.black_start_error is not None:
+            raise FakePowerwall.black_start_error
+        if FakePowerwall.black_start_moves:
+            FakePowerwall.grid = "DOWN"
+        return True
+
     def reconnect_grid(self):
         self.writes.append(("island", 1))
         if FakePowerwall.contactor_moves:
@@ -678,6 +690,8 @@ def fake_powerwall():
     FakePowerwall.grid = "UP"
     FakePowerwall.contactor_answers = True
     FakePowerwall.contactor_moves = True
+    FakePowerwall.black_start_moves = True
+    FakePowerwall.black_start_error = None
     FakePowerwall.tariff = copy.deepcopy(TARIFF)
     FakePowerwall.tariff_applied = None
     FakePowerwall.tariff_writes_ok = True

@@ -244,6 +244,11 @@ go_off_grid:
           max: 1440
           unit_of_measurement: min
           mode: box
+    black_start:
+      required: false
+      default: false
+      selector:
+        boolean:
 reconnect_grid:
   fields:
     config_entry_id:

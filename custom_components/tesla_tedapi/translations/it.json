@@ -1359,6 +1359,12 @@
     "off_grid_not_confirmed": {
       "message": "La Powerwall ha accettato il comando ma non si è scollegata dalla rete entro 90 secondi; la richiesta è stata ritirata."
     },
+    "off_grid_black_start_failed": {
+      "message": "La Powerwall ha accettato il comando ma è rimasta collegata alla rete, anche dopo la richiesta di black start; la richiesta è stata ritirata. Vedi il registro per i dettagli."
+    },
+    "black_start_needs_local": {
+      "message": "Il black start richiede la connessione firmata (v1r) con la Powerwall stessa: non viene inviato tramite il cloud di Tesla."
+    },
     "reconnect_not_confirmed": {
       "message": "La Powerwall ha accettato il comando ma non ha iniziato a sincronizzarsi con la rete entro 90 secondi. Controlla che la rete sia presente, e l'app Tesla."
     },
@@ -1583,6 +1589,10 @@
         "daily_limit_minutes": {
           "name": "Limite giornaliero",
           "description": "Con Per limitare il solare: tempo fuori rete consentito al giorno per limitare il solare (predefinito 6 ore)."
+        },
+        "black_start": {
+          "name": "Black start",
+          "description": "Per una Powerwall che accetta il comando e resta collegata alla rete: dopo i 90 secondi invia anche la richiesta di black start di Tesla (chiede alla Powerwall di avviare subito il distacco dalla rete) e attende fino ad altri 90 secondi. Non testato su una Powerwall reale: a tuo rischio. Solo tramite la connessione locale firmata, non tramite il cloud di Tesla."
         }
       }
     },

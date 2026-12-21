@@ -43,6 +43,7 @@ The Powerwall refuses what it can't deliver, but it doesn't know your wiring or 
 - Solar stops for about 30 seconds while the contactor switches.
 - Don't use it for long periods unattended. It's meant for testing your backup, with you nearby.
 - **Going off-grid to limit solar** (`curtailment: true`, or the last resort in the negative feed-in blueprint) switches the grid contactor each time it runs. That wears the contactor, and Tesla's warranty may not cover it. Use it only where Grid export *never* doesn't stop the export. Such runs reconnect at 40 % (or the backup reserve), after 6 hours a day by default, and at midnight.
+- **`black_start: true` is untested.** It sends a second Tesla command, only when the Powerwall accepted *Go off-grid* and stayed on the grid. Nobody has reported what a Powerwall does with it yet. Use it only while you are there to watch, and tell us what happened.
 
 The integration helps:
 
