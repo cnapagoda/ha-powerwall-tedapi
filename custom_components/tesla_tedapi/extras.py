@@ -130,10 +130,11 @@ def load_programs(answer: Any) -> dict[str, list[dict[str, Any]]] | None:
 def site_details(config: Any) -> dict[str, str] | None:
     """The grid connection the gateway was set up for, from its own config:
     the grid code, the country, the distributor and the utility, each only
-    when the config has it as text. None when it has none of them."""
+    when the config has it as text ("*" is the gateway's placeholder for
+    none). None when it has none of them."""
     info = _dict(_dict(config).get("site_info"))
     details = {key: value.strip() for key in SITE_DETAIL_KEYS
-               if isinstance(value := info.get(key), str) and value.strip()}
+               if isinstance(value := info.get(key), str) and value.strip() not in ("", "*")}
     return details or None
 
 

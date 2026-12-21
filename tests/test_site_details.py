@@ -67,5 +67,9 @@ async def test_no_grid_code_no_sensor(hass: HomeAssistant) -> None:
 def test_site_details() -> None:
     assert site_details(None) is None
     assert site_details({"site_info": {"grid_code": "", "country": 61, "backup_reserve_percent": 24.0}}) is None
+    # "*" is the gateway's placeholder for no value (a Powerwall 3 in Australia, for the utility).
+    assert site_details({"site_info": {"grid_code": "50Hz_230V_1_SMC_ASNZS4777.2_2020_AUS_A", "utility": "*",
+                                       "distributor": " * "}}) == {
+        "grid_code": "50Hz_230V_1_SMC_ASNZS4777.2_2020_AUS_A"}
     assert site_details({"site_info": DETAILS}) == {key: DETAILS[key] for key in (
         "grid_code", "country", "distributor", "utility")}
