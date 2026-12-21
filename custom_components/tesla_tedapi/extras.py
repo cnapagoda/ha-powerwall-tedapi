@@ -52,6 +52,8 @@ INTERFACES = {"wifi": "wifi", "eth": "ethernet", "gsm": "cellular"}
 UPDATE_BUSES = ("pw3Can", "esCan")
 # The part number a Powerwall 3 has in its DIN.
 POWERWALL_3 = "1707000"
+# What the gateway's config says about the grid connection (site_details).
+SITE_DETAIL_KEYS = ("grid_code", "country", "distributor", "utility")
 # The gateway's health flags (site_health), each a binary sensor.
 SITE_HEALTH_KEYS = ("grid_ok", "microgrid_ok", "grid_contactor_closed", "site_running", "site_manager_running")
 # The entities made from the component reads, by the key in their unique id.
@@ -91,6 +93,16 @@ def firmware_updating(status: Any) -> bool | None:
         if isinstance(update, bool):
             flags.append(update)
     return any(flags) if flags else None
+
+
+def site_details(config: Any) -> dict[str, str] | None:
+    """The grid connection the gateway was set up for, from its own config:
+    the grid code, the country, the distributor and the utility, each only
+    when the config has it as text. None when it has none of them."""
+    info = _dict(_dict(config).get("site_info"))
+    details = {key: value.strip() for key in SITE_DETAIL_KEYS
+               if isinstance(value := info.get(key), str) and value.strip()}
+    return details or None
 
 
 def site_health(status: Any) -> dict[str, Any] | None:

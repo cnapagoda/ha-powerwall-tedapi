@@ -1098,6 +1098,20 @@
       "tariff_sell_price": {
         "name": "Prix de revente du tarif"
       },
+      "grid_code": {
+        "name": "Code réseau",
+        "state_attributes": {
+          "country": {
+            "name": "Pays"
+          },
+          "distributor": {
+            "name": "Gestionnaire de réseau"
+          },
+          "utility": {
+            "name": "Fournisseur d'énergie"
+          }
+        }
+      },
       "network_connection": {
         "name": "Connexion réseau",
         "state": {

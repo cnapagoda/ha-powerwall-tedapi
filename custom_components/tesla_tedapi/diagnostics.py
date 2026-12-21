@@ -192,6 +192,11 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: TedapiC
     # Serials of Powerwall 3s missing from the readings: only how many.
     if isinstance(data.get("missing_powerwalls"), list):
         data["missing_powerwalls"] = len(data["missing_powerwalls"])
+    # The distributor and the utility narrow the site down to one network
+    # area: only the grid code and the country stay, as in the gateway's config.
+    if isinstance(data.get("site_details"), dict):
+        data["site_details"] = {key: value if key in ("grid_code", "country") else REDACTED
+                                for key, value in data["site_details"].items()}
     authpath = entry.data.get(CONF_OWNERS_AUTHPATH) or ""
     token = (await hass.async_add_executor_job(
         tesla_cloud.redact_token_file, os.path.join(authpath, AUTH_FILE))) if authpath else None

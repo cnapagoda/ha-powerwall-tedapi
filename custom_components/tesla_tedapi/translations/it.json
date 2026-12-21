@@ -1098,6 +1098,20 @@
       "tariff_sell_price": {
         "name": "Prezzo di vendita della tariffa"
       },
+      "grid_code": {
+        "name": "Codice di rete",
+        "state_attributes": {
+          "country": {
+            "name": "Paese"
+          },
+          "distributor": {
+            "name": "Distributore"
+          },
+          "utility": {
+            "name": "Fornitore di energia"
+          }
+        }
+      },
       "network_connection": {
         "name": "Connessione di rete",
         "state": {

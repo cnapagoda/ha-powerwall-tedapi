@@ -1098,6 +1098,20 @@
       "tariff_sell_price": {
         "name": "Tarif Einspeisepreis"
       },
+      "grid_code": {
+        "name": "Netzcode",
+        "state_attributes": {
+          "country": {
+            "name": "Land"
+          },
+          "distributor": {
+            "name": "Netzbetreiber"
+          },
+          "utility": {
+            "name": "Energieversorger"
+          }
+        }
+      },
       "network_connection": {
         "name": "Netzwerkverbindung",
         "state": {

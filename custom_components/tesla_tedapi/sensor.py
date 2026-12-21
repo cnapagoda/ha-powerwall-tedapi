@@ -74,6 +74,10 @@ def _bind[T](fn: Callable[..., T], **bound: Any) -> Callable[[dict[str, Any]], T
     return functools.partial(fn, **bound)
 
 
+def _site_details(d: dict[str, Any]) -> dict[str, Any]:
+    return d.get("site_details") or {}
+
+
 def _outages(d: dict[str, Any]) -> dict[str, Any]:
     return d.get("outages") or {}
 
@@ -761,6 +765,14 @@ EXTRA_SENSORS: tuple[tuple[TedapiSensorEntityDescription, Callable[[dict[str, An
         attrs_fn=lambda d: {"states": _keys(d).get("states") or {}, "this_key": _keys(d).get("this_key"),
                             "keys": _keys(d).get("keys") or []},
     ), lambda d: bool(_keys(d))),
+    (TedapiSensorEntityDescription(
+        key="grid_code",
+        translation_key="grid_code",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
+        value_fn=lambda d: _site_details(d).get("grid_code"),
+        attrs_fn=lambda d: {key: _site_details(d).get(key) for key in ("country", "distributor", "utility")},
+    ), lambda d: bool(_site_details(d).get("grid_code"))),
     (TedapiSensorEntityDescription(
         key="calibration_delays_left",
         translation_key="calibration_delays_left",

@@ -1098,6 +1098,20 @@
       "tariff_sell_price": {
         "name": "Tarief terugleverprijs"
       },
+      "grid_code": {
+        "name": "Netcode",
+        "state_attributes": {
+          "country": {
+            "name": "Land"
+          },
+          "distributor": {
+            "name": "Netbeheerder"
+          },
+          "utility": {
+            "name": "Energieleverancier"
+          }
+        }
+      },
       "network_connection": {
         "name": "Netwerkverbinding",
         "state": {

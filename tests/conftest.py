@@ -78,6 +78,8 @@ class FakePowerwall:
     # The signed client has failed over to the Wi-Fi fallback address.
     lan_failed = False
     soe = 52.5  # raw gateway scale -> 50.0 on the app scale
+    # What the gateway config's site_info says about the grid connection.
+    site_details: dict[str, Any] = {}
     # The gateway's raw status (its health flags), or an exception to raise.
     status_answer: Any = None
     tedapi_mode = "v1r"
@@ -181,7 +183,7 @@ class FakePowerwall:
         return FakePowerwall.grid
 
     def _config(self, force=False):
-        site_info = {"backup_reserve_percent": 24.0}
+        site_info = {"backup_reserve_percent": 24.0, **FakePowerwall.site_details}
         if FakePowerwall.export_rule is not None:
             site_info["customer_preferred_export_rule"] = FakePowerwall.export_rule
         if FakePowerwall.grid_charging_disallow is not None:
@@ -655,6 +657,7 @@ def fake_powerwall():
     FakePowerwall.remote_service = {"isEnabled": False, "expiryTime": "2026-05-31T05:57:05Z", "sessionId": "1"}
     FakePowerwall.remote_service_calls = []
     FakePowerwall.status_answer = gateway_status()
+    FakePowerwall.site_details = {}
     FakePowerwall.export_rule = "pv_only"
     FakePowerwall.grid_charging_disallow = True
     FakePowerwall.cloud_reads_fail = False

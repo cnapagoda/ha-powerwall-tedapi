@@ -1098,6 +1098,20 @@
       "tariff_sell_price": {
         "name": "Tariff sell price"
       },
+      "grid_code": {
+        "name": "Grid code",
+        "state_attributes": {
+          "country": {
+            "name": "Country"
+          },
+          "distributor": {
+            "name": "Distributor"
+          },
+          "utility": {
+            "name": "Utility"
+          }
+        }
+      },
       "network_connection": {
         "name": "Network connection",
         "state": {

@@ -161,7 +161,7 @@ from .const import (
     cloud_choice,
 )
 from .daily import DailyEnergy, GridCheck
-from .extras import GatewayExtras, component_key, remote_service, site_health
+from .extras import GatewayExtras, component_key, remote_service, site_details, site_health
 from .firmware import FirmwareTracker, split_version
 from .fleet import FleetBackup, FleetTimeout, entry_api, provider_label
 from .flows import EnergyFlows
@@ -1733,6 +1733,7 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "missing_powerwalls": _missing_powerwalls(inventory, vitals),
             "pack_count": _pack_count(inventory),
             "battery_units": _battery_units(inventory, packs),
+            "site_details": site_details(config),
             "battery_full_kwh": round(full_wh / 1000, 2) if num(full_wh) and full_wh > 0 else None,
             "battery_remaining_kwh": round(remaining_wh / 1000, 2) if num(remaining_wh) else None,
             "battery_usable_kwh": round(usable_wh / 1000, 2) if usable_wh is not None else None,

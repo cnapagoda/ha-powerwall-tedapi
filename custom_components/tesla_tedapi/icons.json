@@ -306,6 +306,9 @@
       "unit_pack_cycles": {
         "default": "mdi:battery-sync-outline"
       },
+      "grid_code": {
+        "default": "mdi:transmission-tower"
+      },
       "network_connection": {
         "default": "mdi:router-network",
         "state": {
