@@ -18,7 +18,7 @@ from homeassistant.util import dt as dt_util
 
 from custom_components.tesla_tedapi.cloud import energy_value, self_powered
 from custom_components.tesla_tedapi.const import APP_FIGURES, CLOUD_APP_FIGURES_SECONDS
-from custom_components.tesla_tedapi.coordinator import TedapiCoordinator
+from custom_components.tesla_tedapi.coordinator import TedapiCoordinator, _with_missing_figures
 
 from .conftest import TESLEMETRY, FakePowerwall
 from .test_fleet import _setup as _setup_fleet
@@ -108,6 +108,51 @@ async def test_figures_through_a_fleet_api_sign_in(hass: HomeAssistant, fake_pow
     assert [q.split("&")[0] for q in asked] == ["kind=self_consumption", "kind=savings"] * 2
     assert f"start_date={today}T00%3A00%3A00%2B" in asked[0] and f"end_date={today}T23%3A59%3A59%2B" in asked[0]
     assert f"start_date={today - timedelta(days=1)}T00" in asked[2]
+
+
+async def test_the_owner_api_first_with_both_backups(hass: HomeAssistant, fake_powerwall, fleet) -> None:
+    """Tesla Fleet's Energy Value lagged behind the app's, and had none for
+    the day yet, while the Owner API gave the app's own (December 2026): the
+    Owner API is asked first even when Tesla Fleet comes first, and Tesla
+    Fleet isn't asked while it gives every figure."""
+    today = dt_util.now().date()
+    FakePowerwall.app_figures = _figures(today)
+    fleet.app_figures = {today.isoformat(): {"solar": 40, "battery": 41},
+                         (today - timedelta(days=1)).isoformat(): {"solar": 35, "battery": 48, "value": 5.5}}
+    await _setup_fleet(hass, {**V1R, **ACCOUNT, **TESLEMETRY}, "fleet_then_owner")
+    assert _state(hass, "self_powered").state == "81" and _state(hass, "energy_value").state == "3.27"
+    assert _state(hass, "energy_value").attributes["yesterday"] == 6.1
+    assert _state(hass, "self_powered").attributes["cloud_backend"] == "owner_api"
+    assert not [path for _, path, _ in fleet.calls if "kind=s" in path]
+
+
+async def test_a_figure_from_the_next_backup(hass: HomeAssistant, fake_powerwall, fleet) -> None:
+    """A figure the first backup doesn't give comes from the next one; the
+    first one's figures stay."""
+    today = dt_util.now().date()
+    FakePowerwall.app_figures, FakePowerwall.app_value_missing = _figures(today), True
+    fleet.app_figures = {today.isoformat(): {"solar": 40, "battery": 41, "value": 2.5},
+                         (today - timedelta(days=1)).isoformat(): {"solar": 1, "battery": 2, "value": 5.5}}
+    await _setup_fleet(hass, {**V1R, **ACCOUNT, **TESLEMETRY}, "fleet_then_owner")
+    state = _state(hass, "self_powered")
+    assert state.state == "81" and state.attributes["yesterday"] == 83
+    assert state.attributes["cloud_backend"] == "owner_api, tesla_fleet"
+    value = _state(hass, "energy_value")
+    assert value.state == "2.5" and value.attributes["yesterday"] == 5.5
+
+
+def test_missing_figures_of_the_same_days_only() -> None:
+    day = date(2026, 12, 22)
+    found = {"today": {"day": day, "solar": 41, "battery": 58}, "yesterday": None, "backend": "owner_api"}
+    other = {"today": {"day": day, "solar": 36, "value": 0.33},
+             "yesterday": {"day": day - timedelta(days=1), "value": 5.28}, "backend": "tesla_fleet"}
+    assert _with_missing_figures(found, other) == {
+        "today": {"day": day, "solar": 41, "battery": 58, "value": 0.33},
+        "yesterday": {"day": day - timedelta(days=1), "value": 5.28}, "backend": "owner_api, tesla_fleet"}
+    # Read on the other side of midnight, or nothing to add: as it was.
+    assert _with_missing_figures(found, {**other, "today": {"day": day - timedelta(days=1), "value": 1.0}}) is found
+    assert _with_missing_figures(found, {"today": {"day": day, "solar": 1}, "yesterday": None,
+                                         "backend": "tesla_fleet"}) == found
 
 
 async def test_a_backup_without_the_value(hass: HomeAssistant, fake_powerwall) -> None:

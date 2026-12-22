@@ -41,7 +41,7 @@ This integration uses interfaces Tesla doesn't document, so what works depends o
 | Per-phase voltage and meter sensors | ✅ where the gateway reports them | ✅ where the gateway reports them |
 | Wall Connector and tariff sensors (cloud backup) | ✅ | ✅ |
 | VPP event sensors (cloud backup) | 🟡 seen through real VPP events on 26.42.2-s (thanks [@shaggyblue](https://github.com/shaggyblue)); the extra read at a listed event's start and end is new in 2.13.0 and not yet seen in an event | ❓ |
-| The Tesla app's Self-powered and Energy value figures (cloud backup) | ✅ match the Tesla app with a Tesla account sign-in; Tesla Fleet and Teslemetry sign-ins not yet tried | ❓ reports welcome |
+| The Tesla app's Self-powered and Energy value figures (cloud backup) | ✅ match the Tesla app with a Tesla account sign-in; with only Tesla Fleet, Energy value lags behind the app; Teslemetry not yet tried | ❓ reports welcome |
 | Time-Based Control strategy | ✅ both choices taken and kept on 26.42.2; how much it changes charging isn't measured | ❓ reports welcome |
 | Firmware updating, component firmware, Batteries connected | ✅ read on 26.42.2 with an Expansion Pack (a Powerwall 3 that is its own gateway); not yet watched during a firmware update | 🟡 **Firmware updating** only; not yet reported |
 | Health checks (**Grid OK**, **Grid contactor closed**, …) and **Grid code** | ✅ read on 26.42.2 while on the grid | ❓ reports welcome |

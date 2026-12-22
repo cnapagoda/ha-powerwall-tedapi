@@ -691,6 +691,26 @@ def _battery_units(inventory: BatteryInventory | None, packs: dict[str, dict[str
              "read": unit.serial in packs} for unit in inventory]
 
 
+def _with_missing_figures(found: dict[str, Any], other: dict[str, Any]) -> dict[str, Any]:
+    """The Tesla app's figures `found` with what another backup's `other`
+    adds for the same days: one backup's answer can lack a figure that
+    another gives. `backend` then names both."""
+    if other["today"]["day"] != found["today"]["day"]:
+        return found  # read on either side of midnight
+    merged, added = dict(found), False
+    for which in ("today", "yesterday"):
+        mine, theirs = found.get(which), other.get(which)
+        if not theirs:
+            continue
+        if not mine:
+            merged[which], added = theirs, True
+        elif mine["day"] == theirs["day"] and (extra := {k: v for k, v in theirs.items() if k not in mine}):
+            merged[which], added = {**mine, **extra}, True
+    if added:
+        merged["backend"] = f"{found['backend']}, {other['backend']}"
+    return merged
+
+
 def _current_backup_event(events: dict[str, Any], now: float) -> dict[str, Any]:
     """{"active", "kind", "start", "end"} for the backup event running at
     now (epoch seconds): the manual one, or a scheduled one such as Storm
@@ -3369,19 +3389,25 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return not made or any(not entity.disabled for entity in made)
 
     def _cloud_app_figures(self) -> dict[str, Any] | None:
-        """Today's figures so far and yesterday's final ones from the first
-        backup (in order) that gives them, read at most every
-        CLOUD_APP_FIGURES_SECONDS (yesterday's once a day); None when none
-        does. A backup that has neither history kind isn't asked again."""
-        for backend in self.backends:
+        """Today's figures so far and yesterday's final ones, each read at
+        most every CLOUD_APP_FIGURES_SECONDS (yesterday's once a day); None
+        when no backup gives any. The Owner API is asked first, whatever the
+        backups' order: it gives the Tesla app's own figures, while Tesla
+        Fleet's Energy Value lagged hours behind the app and had none for the
+        day yet (December 2026). A figure one backup doesn't give comes from
+        the next. A backup that has neither history kind isn't asked again."""
+        found: dict[str, Any] | None = None
+        for backend in sorted(self.backends, key=lambda backend: backend.name != BACKEND_OWNER):
             if backend.failing or len(backend.figures_unsupported) == len(APP_FIGURE_KINDS):
                 continue
             now = time.monotonic()
             if backend.figures is None or now - backend.figures[0] >= CLOUD_APP_FIGURES_SECONDS:
                 backend.figures = (now, self._read_app_figures(backend, (backend.figures or (now, None))[1]))
             if backend.figures[1] is not None:
-                return backend.figures[1]
-        return None
+                found = backend.figures[1] if found is None else _with_missing_figures(found, backend.figures[1])
+            if found is not None and all(key in found["today"] for key in APP_FIGURES.values()):
+                break
+        return found
 
     def _read_app_figures(self, backend: CloudBackend, last: dict[str, Any] | None) -> dict[str, Any] | None:
         today = self._app_figures_of(backend, None)
