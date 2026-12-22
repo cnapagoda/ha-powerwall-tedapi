@@ -1,6 +1,6 @@
 # Compatibility
 
-This integration uses interfaces Tesla doesn't document, so what works depends on the model and firmware. This page lists what is known. **It grows with your reports:** if you run the integration on hardware or firmware not listed here, please send a [hardware report](https://github.com/cnapagoda/ha-powerwall-tedapi/issues/new?template=hardware_report.yml).
+What works depends on the Powerwall model and firmware. This page lists what is known. **It grows with your reports:** if you run the integration on hardware or firmware not listed here, please send a [hardware report](https://github.com/cnapagoda/ha-powerwall-tedapi/issues/new?template=hardware_report.yml).
 
 ## Models
 

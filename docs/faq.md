@@ -104,4 +104,4 @@ It's stored with owner-only permissions in `config/tesla_tedapi/`. Anyone with t
 The key this integration uses: in the Tesla app (the integration refuses to remove its own). See [Removing the integration](configuration.md#removing-the-integration). Other keys registered with the gateway, for example one that never verified, can be removed with [`remove_registered_key`](actions.md#tesla_tedapiremove_registered_key).
 
 **Is it affiliated with Tesla?**
-No. It uses interfaces Tesla doesn't document and can change at any time.
+No. It's an independent project, and a Powerwall firmware update can change what works.
