@@ -275,7 +275,7 @@ The experimental **On-grid solar curtailment** switch works the same way (`switc
 | Self-powered today ☁️ | `sensor.powerwall_tedapi_self_powered_today` | %. The share of the home's energy today that came from solar and the Powerwall, as the Tesla app shows it (**Impact → Self-Powered**). Attributes: `grid` (the share from the grid), `yesterday` (yesterday's figure), `day`. |
 | Self-powered from solar today ☁️ | `sensor.powerwall_tedapi_self_powered_from_solar_today` | %. The solar part of **Self-powered today**. Attributes: `yesterday`, `day`. |
 | Self-powered from Powerwall today ☁️ | `sensor.powerwall_tedapi_self_powered_from_powerwall_today` | %. The Powerwall part of **Self-powered today**. Attributes: `yesterday`, `day`. |
-| Estimated energy value yesterday ☁️ | `sensor.powerwall_tedapi_estimated_energy_value_yesterday` | The Tesla app's **Energy Value** for yesterday: Tesla's estimate from the rate plan set in the app, not your bill. Yesterday's, as Tesla corrects a day's figure after it ends. Shown in Home Assistant's currency. Attribute: `day`. |
+| Estimated energy value yesterday ☁️ | `sensor.powerwall_tedapi_estimated_energy_value_yesterday` | The Tesla app's **Energy Value** for yesterday: Tesla's estimate from the rate plan set in the app, not your bill. Yesterday's, as Tesla corrects a day's figure after it ends; unavailable for a while after midnight, until Tesla has the figure. Shown in Home Assistant's currency. Attribute: `day`. |
 | Tesla tariff 🩺 | `sensor.powerwall_tedapi_tesla_tariff` | Only with the **Tesla tariff (cloud)** option. See [Tesla tariff](tesla-tariff.md). |
 
 Cloud states come from the cloud backup every 30 minutes. Their `cloud_backend` attribute says which.

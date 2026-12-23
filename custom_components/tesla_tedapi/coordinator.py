@@ -3382,25 +3382,25 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         any; nothing is read while every sensor made from them is disabled."""
         if not self.backends:
             return
-        if self._app_figures_wanted():
-            figures = await self.hass.async_add_executor_job(self._cloud_app_figures)
+        registry = er.async_get(self.hass)
+        din = self.din or self.config_entry.entry_id
+        made = {key: entity for key in APP_FIGURES
+                if (entity := registry.async_get(registry.async_get_entity_id("sensor", DOMAIN, f"{din}_{key}") or ""))}
+        # Before the sensors are made, and while one of them is enabled.
+        if not made or any(not entity.disabled for entity in made.values()):
+            awaited = frozenset(key for key in YESTERDAY_FIGURES if key in made and not made[key].disabled)
+            figures = await self.hass.async_add_executor_job(self._cloud_app_figures, awaited)
             if figures is not None:
                 self._app_figures = figures
         data["app_figures"] = self._app_figures
 
-    def _app_figures_wanted(self) -> bool:
-        """Before the sensors are made, and while one of them is enabled."""
-        registry = er.async_get(self.hass)
-        din = self.din or self.config_entry.entry_id
-        made = [entity for key in APP_FIGURES
-                if (entity := registry.async_get(registry.async_get_entity_id("sensor", DOMAIN, f"{din}_{key}") or ""))]
-        return not made or any(not entity.disabled for entity in made)
-
-    def _cloud_app_figures(self) -> dict[str, Any] | None:
+    def _cloud_app_figures(self, awaited: frozenset[str] = frozenset()) -> dict[str, Any] | None:
         """Today's shares so far and yesterday's figures, read at most every
         CLOUD_APP_FIGURES_SECONDS (yesterday's every CLOUD_APP_YESTERDAY_SECONDS:
         Tesla revises a day's figures after it ends); None when no backup
-        gives any. The Owner API is asked first, whatever the
+        gives any. `awaited`: the sensors in use that show yesterday's figure;
+        while Tesla has none for one of them, it's asked for at every read.
+        The Owner API is asked first, whatever the
         backups' order: it gives the Tesla app's own figures, while Tesla
         Fleet's Energy Value lagged hours behind the app and had none for the
         day yet (December 2026). A figure one backup doesn't give comes from
@@ -3411,14 +3411,15 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 continue
             now = time.monotonic()
             if backend.figures is None or now - backend.figures[0] >= CLOUD_APP_FIGURES_SECONDS:
-                backend.figures = (now, self._read_app_figures(backend, (backend.figures or (now, None))[1]))
+                backend.figures = (now, self._read_app_figures(backend, (backend.figures or (now, None))[1], awaited))
             if backend.figures[1] is not None:
                 found = backend.figures[1] if found is None else _with_missing_figures(found, backend.figures[1])
             if found is not None and _figures_complete(found):
                 break
         return found
 
-    def _read_app_figures(self, backend: CloudBackend, last: dict[str, Any] | None) -> dict[str, Any] | None:
+    def _read_app_figures(self, backend: CloudBackend, last: dict[str, Any] | None,
+                          awaited: frozenset[str] = frozenset()) -> dict[str, Any] | None:
         # Today's Energy Value isn't shown (see YESTERDAY_FIGURES): its
         # shares only.
         today = self._app_figures_of(backend, None, ("self_consumption",))
@@ -3435,6 +3436,12 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             read = self._app_figures_of(backend, before, APP_FIGURE_KINDS)
             if read is not None and read["day"] == before:  # not an answer for another day
                 yesterday = read
+        elif any(APP_FIGURES[key] not in yesterday for key in awaited):
+            # Tesla has no Energy Value for the day that ended until some time
+            # after midnight (none at 00:01, 5.07 at 02:01, December 2026).
+            read = self._app_figures_of(backend, before, ("savings",))
+            if read is not None and read["day"] == before:
+                yesterday = yesterday | read
         return {"today": today, "yesterday": yesterday, "backend": backend.name,
                 "read_at": dt_util.utcnow().isoformat()}
 

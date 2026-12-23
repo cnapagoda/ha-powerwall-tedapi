@@ -297,8 +297,8 @@ CLOUD_OUTAGES_SECONDS = 3600
 # The Tesla app's own day figures (Impact: Self-Powered and Energy Value), from
 # the cloud backup: sensor key -> the field of the day's figures. Today's
 # shares are read at most every 30 minutes, the day before's shares and value
-# every 2 hours through the day; not at all while every sensor made from them
-# is disabled.
+# every 2 hours through the day (a value Tesla doesn't have yet every 30
+# minutes); not at all while every sensor made from them is disabled.
 APP_FIGURES = {"self_powered": "self_powered", "self_powered_solar": "solar",
                "self_powered_powerwall": "battery", "energy_value": "value"}
 CLOUD_APP_FIGURES_SECONDS = 1800

@@ -108,6 +108,69 @@ async def test_a_failed_read_of_yesterday_keeps_its_figures(hass: HomeAssistant,
     assert _state(hass, "self_powered").attributes["yesterday"] == 83
 
 
+async def test_a_missing_value_of_yesterday_is_asked_for_at_every_read(hass: HomeAssistant, fake_powerwall) -> None:
+    """Just after midnight Tesla has no Energy Value for the day that ended:
+    it's asked for every 30 minutes until it's there, not every 2 hours."""
+    today = dt_util.now().date()
+    tomorrow = today + timedelta(days=1)
+    FakePowerwall.app_figures = _figures(today)
+    entry = await _setup(hass, {**V1R, **ACCOUNT})
+    FakePowerwall.app_figures = {today.isoformat(): {"solar": 50, "battery": 45},
+                                 tomorrow.isoformat(): {"solar": 0, "battery": 100}}
+    with patch("custom_components.tesla_tedapi.cloud.site_today", return_value=tomorrow):
+        _due(entry)
+        await _refresh(hass, entry)
+        assert _state(hass, "energy_value").state == "unavailable"
+        assert _state(hass, "self_powered").attributes["yesterday"] == 95
+        FakePowerwall.app_figure_reads.clear()
+        _due(entry)
+        await _refresh(hass, entry)
+        assert FakePowerwall.app_figure_reads == [f"self_consumption {tomorrow}", f"savings {today}"]
+        assert _state(hass, "energy_value").state == "unavailable"
+
+        FakePowerwall.app_figures[today.isoformat()]["value"] = 5.07
+        _due(entry)
+        await _refresh(hass, entry)
+        value = _state(hass, "energy_value")
+        assert value.state == "5.07" and value.attributes["day"] == today.isoformat()
+        assert _state(hass, "self_powered").attributes["yesterday"] == 95
+
+        # It's there: yesterday's are read every 2 hours again.
+        FakePowerwall.app_figure_reads.clear()
+        _due(entry)
+        await _refresh(hass, entry)
+        assert FakePowerwall.app_figure_reads == [f"self_consumption {tomorrow}"]
+
+
+async def test_a_missing_value_is_not_asked_for_without_its_sensor(hass: HomeAssistant, fake_powerwall) -> None:
+    """A site Tesla gives no Energy Value for has no sensor for it, and one
+    that is disabled isn't shown: both keep the 2-hourly read."""
+    today = dt_util.now().date()
+    yesterday = today - timedelta(days=1)
+    FakePowerwall.app_figures = {today.isoformat(): {"solar": 42, "battery": 39},
+                                 yesterday.isoformat(): {"solar": 35, "battery": 48}}
+    entry = await _setup(hass, {**V1R, **ACCOUNT})
+    assert _eid(hass, "sensor", "energy_value") is None
+    FakePowerwall.app_figure_reads.clear()
+    _due(entry)
+    await _refresh(hass, entry)
+    assert FakePowerwall.app_figure_reads == [f"self_consumption {today}"]
+
+    FakePowerwall.app_figures[yesterday.isoformat()]["value"] = 6.1
+    _due_yesterday(entry)
+    await _refresh(hass, entry)
+    assert _state(hass, "energy_value").state == "6.1"
+    er.async_get(hass).async_update_entity(_eid(hass, "sensor", "energy_value"),
+                                           disabled_by=er.RegistryEntryDisabler.USER)
+    del FakePowerwall.app_figures[yesterday.isoformat()]["value"]
+    _due_yesterday(entry)
+    await _refresh(hass, entry)
+    FakePowerwall.app_figure_reads.clear()
+    _due(entry)
+    await _refresh(hass, entry)
+    assert FakePowerwall.app_figure_reads == [f"self_consumption {today}"]
+
+
 async def test_yesterday_is_read_again_after_midnight(hass: HomeAssistant, fake_powerwall) -> None:
     today = dt_util.now().date()
     tomorrow = today + timedelta(days=1)
