@@ -756,7 +756,7 @@
         "name": "Samowystarczalność z Powerwalla dzisiaj"
       },
       "energy_value": {
-        "name": "Wartość energii dzisiaj"
+        "name": "Szacowana wartość energii wczoraj"
       },
       "inverter_ambient_temperature": {
         "name": "Temperatura otoczenia falownika"

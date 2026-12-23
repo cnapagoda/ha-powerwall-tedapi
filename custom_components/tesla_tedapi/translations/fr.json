@@ -756,7 +756,7 @@
         "name": "Autonomie par le Powerwall aujourd'hui"
       },
       "energy_value": {
-        "name": "Valeur de l'énergie aujourd'hui"
+        "name": "Valeur estimée de l'énergie hier"
       },
       "inverter_ambient_temperature": {
         "name": "Température ambiante de l'onduleur"

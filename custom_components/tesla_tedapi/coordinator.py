@@ -79,6 +79,7 @@ from .const import (
     BACKEND_OWNER,
     BACKUP_EVENTS_SECONDS,
     CLOUD_APP_FIGURES_SECONDS,
+    CLOUD_APP_YESTERDAY_SECONDS,
     CLOUD_AUTH_FAILURES,
     CLOUD_BACKUP_TIME_SECONDS,
     CLOUD_CACHE_SECONDS,
@@ -160,6 +161,7 @@ from .const import (
     VPP_EDGE_SECONDS,
     VPP_ENROLLED_SECONDS,
     VPP_SECONDS,
+    YESTERDAY_FIGURES,
     app_soc,
     cloud_choice,
 )
@@ -709,6 +711,12 @@ def _with_missing_figures(found: dict[str, Any], other: dict[str, Any]) -> dict[
     if added:
         merged["backend"] = f"{found['backend']}, {other['backend']}"
     return merged
+
+
+def _figures_complete(found: dict[str, Any]) -> bool:
+    """Every sensor's figure is there, for the day it shows."""
+    return all(field in (found.get("yesterday" if key in YESTERDAY_FIGURES else "today") or {})
+               for key, field in APP_FIGURES.items())
 
 
 def _current_backup_event(events: dict[str, Any], now: float) -> dict[str, Any]:
@@ -3389,9 +3397,10 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return not made or any(not entity.disabled for entity in made)
 
     def _cloud_app_figures(self) -> dict[str, Any] | None:
-        """Today's figures so far and yesterday's final ones, each read at
-        most every CLOUD_APP_FIGURES_SECONDS (yesterday's once a day); None
-        when no backup gives any. The Owner API is asked first, whatever the
+        """Today's shares so far and yesterday's figures, read at most every
+        CLOUD_APP_FIGURES_SECONDS (yesterday's every CLOUD_APP_YESTERDAY_SECONDS:
+        Tesla revises a day's figures after it ends); None when no backup
+        gives any. The Owner API is asked first, whatever the
         backups' order: it gives the Tesla app's own figures, while Tesla
         Fleet's Energy Value lagged hours behind the app and had none for the
         day yet (December 2026). A figure one backup doesn't give comes from
@@ -3405,29 +3414,36 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 backend.figures = (now, self._read_app_figures(backend, (backend.figures or (now, None))[1]))
             if backend.figures[1] is not None:
                 found = backend.figures[1] if found is None else _with_missing_figures(found, backend.figures[1])
-            if found is not None and all(key in found["today"] for key in APP_FIGURES.values()):
+            if found is not None and _figures_complete(found):
                 break
         return found
 
     def _read_app_figures(self, backend: CloudBackend, last: dict[str, Any] | None) -> dict[str, Any] | None:
-        today = self._app_figures_of(backend, None)
+        # Today's Energy Value isn't shown (see YESTERDAY_FIGURES): its
+        # shares only.
+        today = self._app_figures_of(backend, None, ("self_consumption",))
         if today is None:
             return None
         before = today["day"] - timedelta(days=1)
         yesterday = (last or {}).get("yesterday")
-        if yesterday is None or yesterday["day"] != before:
-            yesterday = self._app_figures_of(backend, before)
-            if yesterday is not None and yesterday["day"] != before:
-                yesterday = None  # an answer for another day
+        if yesterday is not None and yesterday["day"] != before:
+            yesterday = None
+        now = time.monotonic()
+        if (yesterday is None or backend.figures_yesterday_at is None
+                or now - backend.figures_yesterday_at >= CLOUD_APP_YESTERDAY_SECONDS):
+            backend.figures_yesterday_at = now
+            read = self._app_figures_of(backend, before, APP_FIGURE_KINDS)
+            if read is not None and read["day"] == before:  # not an answer for another day
+                yesterday = read
         return {"today": today, "yesterday": yesterday, "backend": backend.name,
                 "read_at": dt_util.utcnow().isoformat()}
 
     @staticmethod
-    def _app_figures_of(backend: CloudBackend, day: date | None) -> dict[str, Any] | None:
-        """One day's figures (today's without a day): what each history kind
-        gave for the same day. None when neither gave any."""
+    def _app_figures_of(backend: CloudBackend, day: date | None, kinds: tuple[str, ...]) -> dict[str, Any] | None:
+        """One day's figures (today's without a day): what each of the
+        history kinds gave for the same day. None when none gave any."""
         figures: dict[str, Any] = {}
-        for kind in APP_FIGURE_KINDS:
+        for kind in kinds:
             if kind in backend.figures_unsupported:
                 continue
             try:

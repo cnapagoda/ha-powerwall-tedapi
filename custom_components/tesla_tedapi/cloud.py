@@ -115,9 +115,11 @@ class CloudBackend:
     vpp: tuple[float, dict[str, Any] | None] | None = None
     vpp_unsupported: bool = False
     # The Tesla app's own day figures (None when it gave none), with the
-    # monotonic time of the read; a history kind it answered HTTP 404 for
-    # isn't asked for again until a reload.
+    # monotonic time of the read, and of the last read of the day before's;
+    # a history kind it answered HTTP 404 for isn't asked for again until a
+    # reload.
     figures: tuple[float, dict[str, Any] | None] | None = None
+    figures_yesterday_at: float | None = None
     figures_unsupported: set[str] = field(default_factory=set)
     # When that live status was read (UTC).
     live_at: datetime | None = None

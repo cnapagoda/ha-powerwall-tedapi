@@ -756,7 +756,7 @@
         "name": "Self-powered from Powerwall today"
       },
       "energy_value": {
-        "name": "Energy value today"
+        "name": "Estimated energy value yesterday"
       },
       "inverter_ambient_temperature": {
         "name": "Inverter ambient temperature"

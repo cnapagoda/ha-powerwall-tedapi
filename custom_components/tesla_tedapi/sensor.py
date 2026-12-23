@@ -34,7 +34,7 @@ from homeassistant.util import dt as dt_util
 from . import phases
 from .alerts import LEVELS
 from .cloud import CLOUD_ENERGY_EXTRAS, ENERGY_KEYS, LIVE_READINGS, shown_grid_status
-from .const import APP_FIGURES, CONNECTION_PATHS, DOMAIN, PATH_CLOUD, PATH_NONE
+from .const import APP_FIGURES, CONNECTION_PATHS, DOMAIN, PATH_CLOUD, PATH_NONE, YESTERDAY_FIGURES
 from .coordinator import ENERGY_COUNTERS, TedapiConfigEntry, TedapiCoordinator
 from .daily import day_start
 from .entity import (
@@ -1348,8 +1348,9 @@ async def async_setup_entry(
 
         @callback
         def add_app_figures() -> None:
-            today = ((coordinator.data or {}).get("app_figures") or {}).get("today") or {}
-            new = [key for key, field in APP_FIGURES.items() if key not in figures and today.get(field) is not None]
+            read = (coordinator.data or {}).get("app_figures") or {}
+            new = [key for key, field in APP_FIGURES.items() if key not in figures and (
+                read.get("yesterday" if key in YESTERDAY_FIGURES else "today") or {}).get(field) is not None]
             figures.update(new)
             if new:
                 async_add_entities([AppFigureSensor(coordinator, key) for key in new])
@@ -1517,17 +1518,18 @@ class CloudValueSensor(TedapiCloudEntity, SensorEntity):
 
 
 class AppFigureSensor(TedapiEntity, SensorEntity):
-    """One of the Tesla app's own figures for today so far (Impact), from the
-    cloud backup: the share of the home's energy that came from solar, from
-    the Powerwall or from both (Self-Powered, whole per cent), or Tesla's
-    estimate of the day's energy value from the rate plan set in the app, not
-    the bill (shown in Home Assistant's currency). `yesterday` is the day
-    before's final figure, `day` the day the state is for."""
+    """One of the Tesla app's own day figures (Impact), from the cloud backup:
+    the share of the home's energy today so far that came from solar, from
+    the Powerwall or from both (Self-Powered, whole per cent, with
+    `yesterday` the day before's), or yesterday's Energy Value: Tesla's
+    estimate from the rate plan set in the app, not the bill (shown in Home
+    Assistant's currency). `day` is the day the state is for."""
 
     def __init__(self, coordinator: TedapiCoordinator, key: str) -> None:
         super().__init__(coordinator, key)
         self._attr_translation_key = key
         self._field = APP_FIGURES[key]
+        self._day = "yesterday" if key in YESTERDAY_FIGURES else "today"
         if self._field == "value":
             self._attr_device_class = SensorDeviceClass.MONETARY
             self._attr_native_unit_of_measurement = coordinator.hass.config.currency
@@ -1541,22 +1543,23 @@ class AppFigureSensor(TedapiEntity, SensorEntity):
 
     @property
     def available(self) -> bool:
-        return super().available and self._figures("today").get(self._field) is not None
+        return super().available and self._figures(self._day).get(self._field) is not None
 
     @property
     def native_value(self) -> float | None:
-        value: float | None = self._figures("today").get(self._field)
+        value: float | None = self._figures(self._day).get(self._field)
         return value
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         read = self.data.get("app_figures") or {}
-        today = self._figures("today")
-        attrs = {"day": today["day"].isoformat() if today else None,
-                 "yesterday": self._figures("yesterday").get(self._field),
-                 "cloud_backend": read.get("backend"), "last_updated": read.get("read_at")}
+        shown = self._figures(self._day)
+        attrs: dict[str, Any] = {"day": shown["day"].isoformat() if shown else None}
+        if self._day == "today":
+            attrs["yesterday"] = self._figures("yesterday").get(self._field)
+        attrs |= {"cloud_backend": read.get("backend"), "last_updated": read.get("read_at")}
         if self._field == "self_powered":
-            attrs["grid"] = today.get("grid")
+            attrs["grid"] = shown.get("grid")
         return attrs
 
 

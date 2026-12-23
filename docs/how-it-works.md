@@ -54,7 +54,7 @@ The integration polls the gateway every 30 seconds by default (**Polling interva
 | Tesla's backup time estimate (cloud only) | Every 5 minutes |
 | Grid outages from Tesla's backup history (cloud only) | Every hour |
 | VPP programs (cloud backup) | Every 5 minutes while Tesla lists a program for the site, else every 30 minutes; also right after the start and the end of an event Tesla lists ahead |
-| The Tesla app's **Self-powered** and **Energy value** figures (cloud backup) | Every 30 minutes, while one of the four sensors is enabled |
+| The Tesla app's **Self-powered** and **Energy value** figures (cloud backup) | Every 30 minutes (yesterday's every 2 hours), while one of the four sensors is enabled |
 | Firmware updating and a Powerwall 3's component firmware | Every 5 minutes, while one of those entities is enabled |
 | The gateway through Tesla's cloud (cloud only, option) | Every 5 minutes at least, no fast polling |
 | Tesla tariff (option) | Every 6 hours, and after each write |

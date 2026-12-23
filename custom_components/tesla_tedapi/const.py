@@ -295,13 +295,18 @@ CLOUD_HISTORY_SECONDS = 300
 CLOUD_BACKUP_TIME_SECONDS = 300
 CLOUD_OUTAGES_SECONDS = 3600
 # The Tesla app's own day figures (Impact: Self-Powered and Energy Value), from
-# the cloud backup: sensor key -> the field of the day's figures. Read at most
-# every 30 minutes, one request each for the shares and the value, and once a
-# day the day before's final ones; not at all while every sensor made from
-# them is disabled.
+# the cloud backup: sensor key -> the field of the day's figures. Today's
+# shares are read at most every 30 minutes, the day before's shares and value
+# every 2 hours through the day; not at all while every sensor made from them
+# is disabled.
 APP_FIGURES = {"self_powered": "self_powered", "self_powered_solar": "solar",
                "self_powered_powerwall": "battery", "energy_value": "value"}
 CLOUD_APP_FIGURES_SECONDS = 1800
+CLOUD_APP_YESTERDAY_SECONDS = 7200
+# The sensors that show the day before's figure, not today's: Tesla's Energy
+# Value for a day stays low until the day is over and is revised after it
+# (0.33 all day, 4.08 the next morning, December 2026).
+YESTERDAY_FIGURES = frozenset({"energy_value"})
 # Tesla's VPP programs answer (#62) is read every 30 minutes, and every 5
 # minutes while Tesla lists a program for the site: an event can come with 30
 # seconds' notice (#62, 19 Dec), and Tesla may end one early.

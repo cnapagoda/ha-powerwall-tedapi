@@ -756,7 +756,7 @@
         "name": "Autossuficiência do Powerwall hoje"
       },
       "energy_value": {
-        "name": "Valor da energia hoje"
+        "name": "Valor estimado da energia ontem"
       },
       "inverter_ambient_temperature": {
         "name": "Temperatura ambiente do inversor"

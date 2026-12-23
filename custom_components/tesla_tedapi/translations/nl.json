@@ -756,7 +756,7 @@
         "name": "Zelfvoorzienend uit de Powerwall vandaag"
       },
       "energy_value": {
-        "name": "Energiewaarde vandaag"
+        "name": "Geschatte energiewaarde gisteren"
       },
       "inverter_ambient_temperature": {
         "name": "Omgevingstemperatuur omvormer"
