@@ -311,3 +311,15 @@ async def test_the_option_is_for_a_cloud_only_entry_with_a_key(hass: HomeAssista
     assert CONF_OFF_GRID_CLOUD not in {str(key) for key in section.schema.schema}
     # Set by hand on a signed entry, it changes nothing: commands stay local.
     assert not entry.runtime_data.coordinator.relay_off_grid
+
+
+async def test_no_black_start_through_the_relay(hass: HomeAssistant, fake_powerwall) -> None:
+    """Not tested on hardware: only to the gateway itself."""
+    entry = await _setup(hass, RELAY, OFF_GRID)
+    with pytest.raises(ServiceValidationError) as err:
+        await _go(hass, black_start=True)
+    assert err.value.translation_key == "black_start_needs_local"
+    with pytest.raises(HomeAssistantError) as refused:
+        await entry.runtime_data.coordinator.async_send_black_start()
+    assert refused.value.translation_key == "black_start_needs_local"
+    assert _sent(fake_powerwall) == [] and _reader().writes == []

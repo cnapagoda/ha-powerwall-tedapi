@@ -7,6 +7,21 @@
           "off": "mdi:transmission-tower-off"
         }
       },
+      "grid_ok": {
+        "default": "mdi:transmission-tower",
+        "state": {
+          "off": "mdi:transmission-tower-off"
+        }
+      },
+      "microgrid_ok": {
+        "default": "mdi:home-lightning-bolt-outline"
+      },
+      "grid_contactor_closed": {
+        "default": "mdi:electric-switch-closed",
+        "state": {
+          "off": "mdi:electric-switch"
+        }
+      },
       "dispatch_active": {
         "default": "mdi:battery-sync",
         "state": {
@@ -45,6 +60,9 @@
       },
       "cellular_internet": {
         "default": "mdi:signal-cellular-3"
+      },
+      "firmware_updating": {
+        "default": "mdi:update"
       }
     },
     "button": {
@@ -93,11 +111,26 @@
       },
       "grid_export": {
         "default": "mdi:transmission-tower-export"
+      },
+      "tou_strategy": {
+        "default": "mdi:scale-balance"
       }
     },
     "sensor": {
       "vpp_event": {
         "default": "mdi:calendar-clock"
+      },
+      "self_powered": {
+        "default": "mdi:home-lightning-bolt"
+      },
+      "self_powered_solar": {
+        "default": "mdi:solar-power-variant"
+      },
+      "self_powered_powerwall": {
+        "default": "mdi:home-battery"
+      },
+      "energy_value": {
+        "default": "mdi:cash"
       },
       "solar_power": {
         "default": "mdi:solar-power"
@@ -119,6 +152,9 @@
         }
       },
       "grid_frequency": {
+        "default": "mdi:sine-wave"
+      },
+      "home_frequency": {
         "default": "mdi:sine-wave"
       },
       "grid_energy_imported": {
@@ -166,6 +202,18 @@
       "firmware_version": {
         "default": "mdi:chip"
       },
+      "inverter_firmware": {
+        "default": "mdi:chip"
+      },
+      "safety_firmware": {
+        "default": "mdi:chip"
+      },
+      "battery_firmware": {
+        "default": "mdi:chip"
+      },
+      "batteries_connected": {
+        "default": "mdi:battery-check-outline"
+      },
       "connection": {
         "default": "mdi:lan-connect"
       },
@@ -205,6 +253,9 @@
         "default": "mdi:solar-panel"
       },
       "string_current": {
+        "default": "mdi:solar-panel"
+      },
+      "string_state": {
         "default": "mdi:solar-panel"
       },
       "setup_health": {
@@ -261,6 +312,9 @@
       "unit_pack_cycles": {
         "default": "mdi:battery-sync-outline"
       },
+      "grid_code": {
+        "default": "mdi:transmission-tower"
+      },
       "network_connection": {
         "default": "mdi:router-network",
         "state": {
@@ -287,6 +341,9 @@
       },
       "calibration_delays_left": {
         "default": "mdi:battery-clock"
+      },
+      "load_programs": {
+        "default": "mdi:electric-switch"
       }
     },
     "switch": {

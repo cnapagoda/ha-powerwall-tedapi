@@ -302,8 +302,8 @@ async def test_energy_through_a_fleet_api_sign_in(hass: HomeAssistant, fake_powe
     assert hass.states.get(_eid(hass, "sensor", "grid_energy_imported")).state == "4000.0"
     coordinator = entry.runtime_data.coordinator
     assert coordinator.data["energy_backend"] == "tesla_fleet"
-    history = [path for method, path, _ in fleet.calls if "calendar_history" in path and "kind=backup" not in path]
-    assert history and all("kind=energy" in p and "time_zone=Australia%2FAdelaide" in p for p in history)
+    history = [path for method, path, _ in fleet.calls if "calendar_history?kind=energy" in path]
+    assert history and all("time_zone=Australia%2FAdelaide" in p for p in history)
     assert {p.split("period=")[1].split("&")[0] for p in history} == {"day", "lifetime"}
 
     # After midnight: the finished day is read within its own bounds.

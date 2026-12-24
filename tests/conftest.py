@@ -57,6 +57,15 @@ TARIFF = {
 }
 
 
+def gateway_status() -> dict[str, Any]:
+    """The part of the gateway's raw status with its health flags: on the
+    grid, everything in order."""
+    return {"control": {"islanding": {"contactorClosed": True, "customerIslandMode": "BACKUP", "gridOK": True,
+                                      "microGridOK": True},
+                        "siteShutdown": {"isShutDown": False, "reasons": []}},
+            "system": {"sitemanagerStatus": {"isRunning": True}}}
+
+
 class FakePowerwall:
     """The Powerwall behind the fakes: the gateway (local) or the site in
     the Tesla cloud (cloudmode)."""
@@ -69,6 +78,10 @@ class FakePowerwall:
     # The signed client has failed over to the Wi-Fi fallback address.
     lan_failed = False
     soe = 52.5  # raw gateway scale -> 50.0 on the app scale
+    # What the gateway config's site_info says about the grid connection.
+    site_details: dict[str, Any] = {}
+    # The gateway's raw status (its health flags), or an exception to raise.
+    status_answer: Any = None
     tedapi_mode = "v1r"
     # Remote Service Access as the gateway reports it (None: not reported).
     remote_service: dict | None = {"isEnabled": False, "expiryTime": "2026-05-31T05:57:05Z", "sessionId": "1"}
@@ -99,11 +112,16 @@ class FakePowerwall:
     login_required = False
     # on_grid_solar_curtailment_enabled: kept in site_info only while on.
     curtailment = False
+    # strategy.TOU_mode in the gateway's config (None: the config has none).
+    tou_strategy: str | None = None
     config_writes_ok = True
     grid = "UP"
     # Grid commands: answered by the gateway, and the contactor actually moves.
     contactor_answers = True
     contactor_moves = True
+    # A black start request: whether it takes the site off-grid, or what it raises.
+    black_start_moves = True
+    black_start_error: Exception | None = None
     # Cloud tariff: what get_tariff returns; tariff_applied (if set) is what
     # Tesla stores after a write instead of the written tariff.
     tariff: dict | None = None
@@ -118,6 +136,13 @@ class FakePowerwall:
     # The Owner API's VPP programs answer (None: Tesla refuses the request).
     programs: dict | None = None
     backup_history: dict | None = None
+    # The Tesla app's day figures (calendar_history, kinds self_consumption
+    # and savings): "YYYY-MM-DD" -> {"solar", "battery", "value"}, each
+    # optional; None: Tesla answers HTTP 404 for both kinds, and with
+    # app_value_missing for savings alone. app_figure_reads: "<kind> <day>".
+    app_figures: dict[str, dict] | None = None
+    app_value_missing = False
+    app_figure_reads: list[str] = []
     cloud_requests: list[str] = []
 
     def __init__(self, host: str = "", cloudmode: bool = False, **kwargs: Any) -> None:
@@ -161,15 +186,16 @@ class FakePowerwall:
         return FakePowerwall.grid
 
     def _config(self, force=False):
-        site_info = {"backup_reserve_percent": 24.0}
+        site_info = {"backup_reserve_percent": 24.0, **FakePowerwall.site_details}
         if FakePowerwall.export_rule is not None:
             site_info["customer_preferred_export_rule"] = FakePowerwall.export_rule
         if FakePowerwall.grid_charging_disallow is not None:
             site_info["disallow_charge_from_grid_with_solar_installed"] = FakePowerwall.grid_charging_disallow
         if FakePowerwall.curtailment:
             site_info["on_grid_solar_curtailment_enabled"] = True
+        strategy = {"strategy": {"TOU_mode": FakePowerwall.tou_strategy}} if FakePowerwall.tou_strategy else {}
         return {"site_info": site_info, "default_real_mode": "self_consumption",
-                "battery_blocks": FakePowerwall.battery_blocks}
+                "battery_blocks": FakePowerwall.battery_blocks, **strategy}
 
     def _write_config(self, updates):
         """pypowerwall's signed read-modify-write of config.json."""
@@ -265,6 +291,11 @@ class FakePowerwall:
     def status(self):
         return {"start_time": "2026-10-22 07:26:37 +1030"}
 
+    def get_status(self):
+        if isinstance(FakePowerwall.status_answer, Exception):
+            raise FakePowerwall.status_answer
+        return FakePowerwall.status_answer
+
     def get_device_controller(self):
         grant = FakePowerwall.remote_service
         return {"system": {"supportMode": {"remoteService": dict(grant)}} if grant is not None else {}}
@@ -353,6 +384,18 @@ class FakePowerwall:
             FakePowerwall.export_rule = mode
         return {"ok": True}
 
+    def set_tou_strategy(self, strategy, verify=True):
+        """aiopytedapi's verified config write: what the gateway held, what
+        was asked and what it holds now."""
+        from aiopytedapi import ConfigChange, ConfigValueChange
+
+        self.writes.append(("tou_strategy", strategy))
+        before = FakePowerwall.tou_strategy
+        if FakePowerwall.config_writes_ok:
+            FakePowerwall.tou_strategy = strategy
+        return ConfigChange((ConfigValueChange("strategy.TOU_mode", before, strategy, FakePowerwall.tou_strategy),),
+                            written=True, verified=verify)
+
     def dispatch_battery_power(self, power_watts, duration_seconds):
         self.dispatches.append((power_watts, duration_seconds))
         return {"accepted": True}
@@ -368,6 +411,15 @@ class FakePowerwall:
         if FakePowerwall.contactor_moves:
             FakePowerwall.grid = "DOWN"
         return {"mode": 6, "force": True, "result": 1} if FakePowerwall.contactor_answers else None
+
+    def request_black_start(self, confirm=False):
+        assert confirm is True
+        self.writes.append(("black_start",))
+        if FakePowerwall.black_start_error is not None:
+            raise FakePowerwall.black_start_error
+        if FakePowerwall.black_start_moves:
+            FakePowerwall.grid = "DOWN"
+        return True
 
     def reconnect_grid(self):
         self.writes.append(("island", 1))
@@ -438,6 +490,14 @@ class FakeSite:
         for (backup_time_remaining)."""
         from aiopytedapi.cloud import CloudError
 
+        if path.endswith("/calendar_history"):
+            params = kwargs["params"]
+            assert params["kind"] == "savings" and params["period"] == "day" and params["time_zone"]
+            day = params["start_date"][:10]
+            figures = self._app_figures("savings", day, FakePowerwall.app_value_missing)
+            entries = ([{"timestamp": params["start_date"], "value": figures["value"], "cost": 0}]
+                       if "value" in figures else [])
+            return {"response": entries, "count": len(entries)}
         FakePowerwall.cloud_requests.append(f"{method} {path}")
         if path.endswith("/programs"):
             if FakePowerwall.programs is None:
@@ -449,6 +509,18 @@ class FakeSite:
 
     async def connect(self):
         return None
+
+    @staticmethod
+    def _app_figures(kind: str, day: str, missing: bool = False) -> dict:
+        """FakePowerwall.app_figures of one day, as Tesla refuses or gives them."""
+        from aiopytedapi.cloud import CloudError
+
+        FakePowerwall.app_figure_reads.append(f"{kind} {day}")
+        if FakePowerwall.app_figures is None or missing:
+            raise CloudError("Owner API HTTP 404", 404)
+        if FakePowerwall.cloud_reads_fail:
+            raise CloudError("Owner API HTTP 408", 408)
+        return FakePowerwall.app_figures.get(day) or {}
 
     @staticmethod
     def _response(data, what: str) -> dict:
@@ -479,6 +551,12 @@ class FakeSite:
                 raise CloudResponseError("the calendar_history answer has no events list")
             raw = FakePowerwall.backup_history
             return SiteHistory(kind, period, "UTC", tuple(raw.get("events") or ()), raw)
+        if kind == "self_consumption":
+            start = kwargs["start"]
+            figures = self._app_figures(kind, start.date().isoformat())
+            entries = ([{"timestamp": start.isoformat(), "solar": figures["solar"], "battery": figures["battery"]}]
+                       if "solar" in figures else [])
+            return SiteHistory(kind, period, "UTC", tuple(entries), {"period": period, "time_series": entries})
         # A finished day (start given) answers FakePowerwall.history["YYYY-MM-DD"].
         start = kwargs.get("start")
         key = start.date().isoformat() if start is not None else period
@@ -590,11 +668,14 @@ def fake_powerwall():
     FakePowerwall.alert_list = ["SystemConnectedToGrid"]
     FakePowerwall.remote_service = {"isEnabled": False, "expiryTime": "2026-05-31T05:57:05Z", "sessionId": "1"}
     FakePowerwall.remote_service_calls = []
+    FakePowerwall.status_answer = gateway_status()
+    FakePowerwall.site_details = {}
     FakePowerwall.export_rule = "pv_only"
     FakePowerwall.grid_charging_disallow = True
     FakePowerwall.cloud_reads_fail = False
     FakePowerwall.backup_time = FakePowerwall.backup_history = None
     FakePowerwall.programs = None
+    FakePowerwall.app_figures, FakePowerwall.app_value_missing, FakePowerwall.app_figure_reads = None, False, []
     FakePowerwall.cloud_requests = []
     FakePowerwall.non_export_configured = False
     FakePowerwall.storm_capable = True
@@ -604,10 +685,13 @@ def fake_powerwall():
     FakePowerwall.battery_blocks = []
     FakePowerwall.login_required = False
     FakePowerwall.curtailment = False
+    FakePowerwall.tou_strategy = None
     FakePowerwall.config_writes_ok = True
     FakePowerwall.grid = "UP"
     FakePowerwall.contactor_answers = True
     FakePowerwall.contactor_moves = True
+    FakePowerwall.black_start_moves = True
+    FakePowerwall.black_start_error = None
     FakePowerwall.tariff = copy.deepcopy(TARIFF)
     FakePowerwall.tariff_applied = None
     FakePowerwall.tariff_writes_ok = True
@@ -771,6 +855,9 @@ class FakeFleetServer:
         self.backup_history: dict[str, Any] | None = None
         # The VPP programs answer (not in Tesla's Fleet API documentation).
         self.programs: dict[str, Any] | None = None
+        # The Tesla app's day figures, as FakePowerwall.app_figures (None:
+        # HTTP 404 for both kinds).
+        self.app_figures: dict[str, dict[str, Any]] | None = None
         self.fail: Exception | None = None
         self.hang = False
 
@@ -805,6 +892,19 @@ class FakeFleetServer:
             query = dict(part.split("=", 1) for part in path.split("?", 1)[1].split("&"))
             if query["kind"] == "backup":
                 return {"response": self.backup_history}
+            if query["kind"] in ("self_consumption", "savings"):
+                from custom_components.tesla_tedapi.fleet import FleetError
+
+                if self.app_figures is None:
+                    raise FleetError("HTTP 404", 404)
+                stamp = unquote(query["start_date"])
+                figures = self.app_figures.get(stamp[:10]) or {}
+                if query["kind"] == "savings":
+                    return {"response": [{"timestamp": stamp, "value": figures["value"], "cost": 0}]
+                            if "value" in figures else [], "count": int("value" in figures)}
+                return {"response": {"period": "day", "time_series": [
+                    {"timestamp": stamp, "solar": figures["solar"], "battery": figures["battery"]}]
+                    if "solar" in figures else []}}
             # A finished day (start_date given) answers history["YYYY-MM-DD"].
             key = unquote(query["start_date"])[:10] if "start_date" in query else query["period"]
             return {"response": {"period": query["period"], "time_series": self.history.get(key, [])}}
@@ -836,6 +936,39 @@ def entity_registry_enabled_by_default():
 
 # ---- aiopytedapi (network status, site limits, calibration delay, keys) ----
 
+def _signal(name: str, value: Any) -> dict[str, Any]:
+    """A signal as the gateway answers it: the value in the field of its type."""
+    field = "boolValue" if isinstance(value, bool) else "textValue" if isinstance(value, str) else "value"
+    return {"name": name, "value": None, "textValue": None, "boolValue": None, field: value}
+
+
+def _component(**signals: Any) -> dict[str, Any]:
+    return {"activeAlerts": [], "signals": [_signal(name, value) for name, value in signals.items()]}
+
+
+def pw3_components() -> dict[str, Any]:
+    """A Powerwall 3 with one Expansion Pack, as it answers for its own
+    components (made-up builds): 4 battery slots, 2 of them empty."""
+    return {"components": {
+        "baggr": [_component(
+            BAGGR_State="BAGGR_ACTIVE", BAGGR_NumBatteriesConnected=2, BAGGR_NumBatteriesPresent=2,
+            BAGGR_NumBatteriesExpected=2, BAGGR_LOG_BattConnectionStatus0="CONNECTED",
+            BAGGR_LOG_BattConnectionStatus1="CONNECTED", BAGGR_LOG_BattConnectionStatus2="NOT_TARGETED_NOT_PRESENT",
+            BAGGR_LOG_BattConnectionStatus3="NOT_TARGETED_NOT_PRESENT")],
+        "bms": [_component(BMS_appGitHash=None) for _ in range(4)],
+        "hvp": [
+            {**_component(HVP_State="HVP_ACTIVE", HVP_appGitHash="0a1b2c3d4e5f60"),
+             "partNumber": "1800420-11-F", "serialNumber": "TG1"},
+            {**_component(HVP_State="HVP_ACTIVE", HVP_appGitHash="0a1b2c3d4e5f61"),
+             "partNumber": "1807000-20-B", "serialNumber": "TG2"},
+            {**_component(HVP_State=None, HVP_appGitHash=None), "partNumber": "", "serialNumber": ""},
+            {**_component(HVP_State=None, HVP_appGitHash=None), "partNumber": "", "serialNumber": ""},
+        ],
+        "pch": [_component(PCH_State="Pch_Active", PCH_appGitHash="1122334455aabb")],
+        "pws": [_component(PWS_appGitHash="99887766554433")],
+    }, "pw3Can": {"firmwareUpdate": {"isUpdating": False, "progress": None}}}
+
+
 class FakeTedapi:
     """Stands in for aiopytedapi.TedapiClient (extras.py). Class attributes
     set what the gateway answers; instances records the clients built."""
@@ -849,6 +982,14 @@ class FakeTedapi:
     calibration = (3, 0, 5)  # delays left, seconds left, max delays
     limits: dict[str, Any] = {"import": None, "export": 5}
     key_fail = False
+    # Whether the gateway's status says firmware is being installed (None:
+    # it doesn't say), and what a Powerwall 3 answers for its components.
+    updating: bool | None = False
+    components: Any = None
+    # Raised by get_components alone.
+    components_error: Exception | None = None
+    # The load programs answer (None: no device has one), or what it raises.
+    programs: Any = None
 
     def __init__(self, signed: bool, host: str, password: str | None, din: str | None) -> None:
         self.signed_connection = signed
@@ -894,6 +1035,28 @@ class FakeTedapi:
             gsm=NetworkInterfaceStatus(enabled=True, connected_physical=True, connected_internet=True,
                                        connected_tesla=True, signal_strength_percent=40),
             wifi_ssid="HomeNet")
+
+    async def get_device_controller(self):
+        self._call("device_controller")
+        if FakeTedapi.updating is None:
+            return {"control": {}, "esCan": None}
+        return {"pw3Can": {"firmwareUpdate": {"isUpdating": FakeTedapi.updating, "progress": None}},
+                "esCan": {"firmwareUpdate": {"isUpdating": False, "msa": None}}}
+
+    async def get_components(self, din=None):
+        self._call("components")
+        if FakeTedapi.components_error is not None:
+            raise FakeTedapi.components_error
+        return FakeTedapi.components
+
+    async def get_device_programs(self, device_ids=None):
+        from aiopytedapi import DevicePrograms
+
+        self._call("programs")
+        self._require_signed()
+        if isinstance(FakeTedapi.programs, Exception):
+            raise FakeTedapi.programs
+        return FakeTedapi.programs or DevicePrograms()
 
     async def get_authorized_clients(self):
         from datetime import UTC, datetime
@@ -970,6 +1133,10 @@ def fake_tedapi():
     FakeTedapi.calibration = (3, 0, 5)
     FakeTedapi.limits = {"import": None, "export": 5}
     FakeTedapi.key_fail = False
+    FakeTedapi.updating = False
+    FakeTedapi.components = pw3_components()
+    FakeTedapi.components_error = None
+    FakeTedapi.programs = None
 
     def load_key(path: str):
         if FakeTedapi.key_fail:

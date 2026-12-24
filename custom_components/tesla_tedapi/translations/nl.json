@@ -6,9 +6,22 @@
         "title": "Tesla Powerwall TEDAPI",
         "description": "Zoek de Powerwall op je netwerk. Ondertekende toegang (v1r) geeft lokale metingen, lokale bediening en batterijsturing (dispatch); deze wizard kan de benodigde sleutel registreren.",
         "menu_options": {
+          "core_powerwall": "De instellingen van de Powerwall-integratie van Home Assistant gebruiken",
           "gateway": "Gateway-adres invoeren",
           "scan": "Mijn netwerk doorzoeken (duurt ongeveer 20 seconden)",
           "cloud_only": "Alleen cloud: geen lokale verbinding (Tesla-aanmelding)"
+        }
+      },
+      "core_powerwall": {
+        "title": "Vanuit de Powerwall-integratie",
+        "description": "De eigen **Tesla Powerwall**-integratie van Home Assistant is ingesteld voor een gateway die hier nog niet is ingesteld. Het adres en het klantwachtwoord daarvan worden in de volgende stap ingevuld.\n\nHet **gateway-wachtwoord** van de QR-sticker voert u nog zelf in; daarna registreert u een sleutel (één Tesla-aanmelding) of kiest u een andere verbinding.\n\nEr wordt niets verplaatst: de entiteiten van die integratie en hun geschiedenis blijven zoals ze zijn, en deze integratie maakt haar eigen entiteiten. Beide kunnen naast elkaar draaien.",
+        "data": {
+          "core_entry": "Item van de Powerwall-integratie",
+          "disable_core": "De Powerwall-integratie uitschakelen wanneer de installatie klaar is"
+        },
+        "data_description": {
+          "core_entry": "De gateway die hier wordt ingesteld.",
+          "disable_core": "De entiteiten ervan worden niet beschikbaar en behouden hun geschiedenis. Er wordt niets verwijderd: u kunt haar op elk moment weer inschakelen onder Instellingen > Apparaten & diensten."
         }
       },
       "scan": {
@@ -343,7 +356,7 @@
               "dispatch_stale_minutes": "Laden of ontladen wordt alleen gestart of verlengd op een batterijniveau van hoogstens deze leeftijd (1–5 minuten, standaard 2; nooit minder dan 2½ pollintervallen). Tijdens een sturing negeert de Powerwall zijn back-upreserve, en de grenzen worden tegen dit niveau gecontroleerd: elke minuut extra laat een sturing van 10 kW ongeveer 0,17 kWh verder voorbij een grens gaan. Verhoog het alleen als een trage verbinding sturingen steeds pauzeert.",
               "dispatch_grid_charging": "Een laad-dispatch (ook `charge_to`) schakelt Laden van het net in als het uit staat, zodat er van het net geladen kan worden, en schakelt het weer uit als de dispatch eindigt, tenzij het intussen is gewijzigd. Laden van het net kan geld kosten volgens je tarief.",
               "dispatch_reserve_fallback": "Wanneer de firmware van de Powerwall batterijopdrachten van de sleutel van deze integratie weigert (Powerwall 3-firmware 27.2.0), lopen `charge_to` en het bevriezen „alleen laden” via de back-upreserve: die wordt op het doelniveau gezet (100 % bij bevriezen) en aan het einde van de dispatch teruggezet, ook na een herstart. De batterij laadt dan alleen van het net als laden van het net aanstaat (of de optie hierboven het aanzet). `dispatch_battery_power`, `discharge_to` en het bevriezen „alleen ontladen” hebben geen tegenhanger en blijven geweigerd.",
-              "dispatch_cloud_relay": "Als de firmware van de Powerwall batterij-dispatch of hervatten van de sleutel van deze integratie weigert (Powerwall 3 firmware 27.2.0), wordt dezelfde opdracht met die sleutel opnieuw via de Tesla-cloud verstuurd (een ongedocumenteerd relais). De gateway neemt hem aan zolang **Toegang voor service op afstand** (Remote Service Access) aanstaat in de Tesla-app (Instellingen → Toegang beheren; blijft 30 dagen aan). Staat het uit, dan opent de integratie het telkens voor 30 minuten en sluit het weer als de opdrachten eindigen (in die tijd kan ook Tesla-support de gateway bereiken); een venster dat je in de Tesla-app hebt geopend wordt nooit gewijzigd. Opdrachten gelden dan 5 minuten en worden elke 2½ minuut vernieuwd: ongeveer 24 cloudverzoeken per uur, gratis via je Tesla-account; bij je eigen Tesla Fleet-app gaan ze via een endpoint dat Tesla niet documenteert of prijst, dus ze kunnen in rekening worden gebracht. Een bevriezing volgt de metingen alleen bij die vernieuwingen. Alleen cloud, met **Gateway via de Tesla-cloud lezen** aan: elke batterijopdracht gaat zo (batterijdispatch, `charge_to`, `discharge_to`, het bevriezen en zijn knoppen), met de grenzen gecontroleerd op een batterijniveau van hooguit 2½ uitlezingen (12½ minuut) oud. Ook een max-back-up wordt via de Tesla-cloud gestart en beëindigd."
+              "dispatch_cloud_relay": "Als de firmware van de Powerwall batterij-dispatch of hervatten van de sleutel van deze integratie weigert (Powerwall 3 firmware 27.2.0), wordt dezelfde opdracht met die sleutel opnieuw via de Tesla-cloud verstuurd. De gateway neemt hem aan zolang **Toegang voor service op afstand** (Remote Service Access) aanstaat in de Tesla-app (Instellingen → Toegang beheren; blijft 30 dagen aan). Staat het uit, dan opent de integratie het telkens voor 30 minuten en sluit het weer als de opdrachten eindigen (in die tijd kan ook Tesla-support de gateway bereiken); een venster dat je in de Tesla-app hebt geopend wordt nooit gewijzigd. Opdrachten gelden dan 5 minuten en worden elke 2½ minuut vernieuwd: ongeveer 24 cloudverzoeken per uur, gratis via je Tesla-account; bij je eigen Tesla Fleet-app gaan ze via een endpoint dat Tesla niet prijst, dus ze kunnen in rekening worden gebracht. Een bevriezing volgt de metingen alleen bij die vernieuwingen. Alleen cloud, met **Gateway via de Tesla-cloud lezen** aan: elke batterijopdracht gaat zo (batterijdispatch, `charge_to`, `discharge_to`, het bevriezen en zijn knoppen), met de grenzen gecontroleerd op een batterijniveau van hooguit 2½ uitlezingen (12½ minuut) oud. Ook een max-back-up wordt via de Tesla-cloud gestart en beëindigd."
             }
           },
           "advanced": {
@@ -358,7 +371,7 @@
             "data_description": {
               "tesla_tariff": "Het tarief dat Tesla voor tijdgestuurde regeling gebruikt uit de cloud-back-up lezen (sensoren, agenda's en acties om te lezen/instellen). Alleen cloud.",
               "cloud_readings": "Zolang de gateway onbereikbaar is, vermogen, batterijniveau en batterij-energie (resterend en volledige capaciteit) uit de cloudback-up tonen (ze dragen het attribuut `source: cloud` en kunnen enkele minuten oud zijn). Netstatus en Net verbonden gebruiken ook de cloudback-up als er een recente meting is. Energietellers blijven niet beschikbaar. Uit: alle metingen zijn niet beschikbaar tot de gateway antwoordt.",
-              "cloud_relay": "Alleen cloud, met een geregistreerde sleutel: de gateway zelf wordt via de Tesla-cloud gelezen (een ongedocumenteerd relais), elke 5 minuten, alleen-lezen. Voegt de eigen entiteiten van de gateway toe: meldingen, accupakketten, firmware, fasen, omvormertemperaturen. Bij je eigen Tesla Fleet-app is elke lezing een aantal verzoeken aan een endpoint dat Tesla niet documenteert of prijst; ze kunnen in rekening worden gebracht. Wijzigingen gaan nog steeds via de cloudback-up. Herlaadt de integratie.",
+              "cloud_relay": "Alleen cloud, met een geregistreerde sleutel: de gateway zelf wordt via de Tesla-cloud gelezen, elke 5 minuten, alleen-lezen. Voegt de eigen entiteiten van de gateway toe: meldingen, accupakketten, firmware, fasen, omvormertemperaturen. Bij je eigen Tesla Fleet-app is elke lezing een aantal verzoeken aan een endpoint dat Tesla niet prijst; ze kunnen in rekening worden gebracht. Wijzigingen gaan nog steeds via de cloudback-up. Herlaadt de integratie.",
               "off_grid_cloud_relay": "Alleen cloud, met **Gateway via de Tesla-cloud lezen** aan: `go_off_grid`, `reconnect_grid` en hun knoppen sturen de opdracht via de Tesla-cloud met de geregistreerde sleutel. Het opnieuw aansluiten aan het einde van een sessie gaat op dezelfde manier: zolang de Tesla-cloud of je internetverbinding uitvalt, kan Home Assistant de Powerwall niet opnieuw aansluiten (een reparatie meldt dat, en het wordt elke minuut opnieuw geprobeerd). Het batterijniveau dat een sessie beëindigt, wordt elke 5 minuten gelezen. Niet voor sessies voor begrenzing. Herlaadt de integratie.",
               "diagnostics_gateway_config": "De configuratie van de gateway toevoegen aan diagnostiekdownloads, zonder serienummers, locatie, namen en inloggegevens. Handig voor bugmeldingen."
             }
@@ -466,6 +479,31 @@
       "grid_connected": {
         "name": "Net verbonden"
       },
+      "grid_ok": {
+        "name": "Net OK"
+      },
+      "microgrid_ok": {
+        "name": "Microgrid OK"
+      },
+      "grid_contactor_closed": {
+        "name": "Netcontactor gesloten",
+        "state_attributes": {
+          "island_mode": {
+            "name": "Eilandmodus"
+          }
+        }
+      },
+      "site_running": {
+        "name": "Systeem in bedrijf",
+        "state_attributes": {
+          "shutdown_reasons": {
+            "name": "Redenen voor uitschakeling"
+          }
+        }
+      },
+      "site_manager_running": {
+        "name": "Sitemanager in bedrijf"
+      },
       "dispatch_active": {
         "name": "Dispatch actief"
       },
@@ -479,6 +517,9 @@
             "name": "Geopend door de integratie"
           }
         }
+      },
+      "firmware_updating": {
+        "name": "Firmware-update"
       },
       "alert_problem": {
         "name": "Probleem"
@@ -586,6 +627,13 @@
           "pv_only": "Alleen zon",
           "never": "Uitgeschakeld"
         }
+      },
+      "tou_strategy": {
+        "name": "Strategie voor tijdgestuurd",
+        "state": {
+          "economic": "Kostenbesparing",
+          "balanced": "Gebalanceerd"
+        }
       }
     },
     "sensor": {
@@ -635,6 +683,9 @@
       },
       "grid_frequency": {
         "name": "Netfrequentie"
+      },
+      "home_frequency": {
+        "name": "Huisfrequentie"
       },
       "grid_voltage": {
         "name": "Netspanning"
@@ -695,6 +746,18 @@
       "vpp_event": {
         "name": "VPP-gebeurtenis"
       },
+      "self_powered": {
+        "name": "Zelfvoorzienend vandaag"
+      },
+      "self_powered_solar": {
+        "name": "Zelfvoorzienend uit zon vandaag"
+      },
+      "self_powered_powerwall": {
+        "name": "Zelfvoorzienend uit de Powerwall vandaag"
+      },
+      "energy_value": {
+        "name": "Geschatte energiewaarde gisteren"
+      },
       "inverter_ambient_temperature": {
         "name": "Omgevingstemperatuur omvormer"
       },
@@ -721,6 +784,45 @@
           },
           "updated_at": {
             "name": "Bijgewerkt op"
+          }
+        }
+      },
+      "inverter_firmware": {
+        "name": "Firmware omvormer",
+        "state_attributes": {
+          "state": {
+            "name": "Status"
+          }
+        }
+      },
+      "safety_firmware": {
+        "name": "Firmware veiligheidscontroller"
+      },
+      "battery_firmware": {
+        "name": "Firmware batterij {number}",
+        "state_attributes": {
+          "state": {
+            "name": "Status"
+          },
+          "connection": {
+            "name": "Verbinding"
+          },
+          "part_number": {
+            "name": "Onderdeelnummer"
+          }
+        }
+      },
+      "batteries_connected": {
+        "name": "Verbonden batterijen",
+        "state_attributes": {
+          "present": {
+            "name": "Aanwezig"
+          },
+          "expected": {
+            "name": "Verwacht"
+          },
+          "state": {
+            "name": "Status"
           }
         }
       },
@@ -802,6 +904,15 @@
       },
       "string_current": {
         "name": "Zonne-ingang {string} stroom"
+      },
+      "string_state": {
+        "name": "Zonne-ingang {string} status",
+        "state": {
+          "active": "Actief",
+          "active_parallel": "Actief (parallel)",
+          "standby": "Stand-by",
+          "disabled": "Uitgeschakeld"
+        }
       },
       "setup_health": {
         "name": "Installatiestatus",
@@ -999,6 +1110,20 @@
       "tariff_sell_price": {
         "name": "Tarief terugleverprijs"
       },
+      "grid_code": {
+        "name": "Netcode",
+        "state_attributes": {
+          "country": {
+            "name": "Land"
+          },
+          "distributor": {
+            "name": "Netbeheerder"
+          },
+          "utility": {
+            "name": "Energieleverancier"
+          }
+        }
+      },
       "network_connection": {
         "name": "Netwerkverbinding",
         "state": {
@@ -1025,6 +1150,17 @@
       },
       "calibration_delays_left": {
         "name": "Resterende kalibratie-uitstellen"
+      },
+      "load_programs": {
+        "name": "Belastingsprogramma's",
+        "state_attributes": {
+          "active": {
+            "name": "Actief"
+          },
+          "inactive": {
+            "name": "Inactief"
+          }
+        }
       },
       "pack_cell_temp_min": {
         "name": "{pack} minimale celtemperatuur"
@@ -1223,8 +1359,17 @@
     "off_grid_not_confirmed": {
       "message": "De Powerwall accepteerde het commando maar ging niet binnen 90 seconden off-grid; het verzoek is ingetrokken."
     },
+    "off_grid_black_start_failed": {
+      "message": "De Powerwall accepteerde het commando maar bleef aan het net, ook na het black-startverzoek; het verzoek is ingetrokken. Zie het logboek voor details."
+    },
+    "black_start_needs_local": {
+      "message": "Een black start heeft de ondertekende verbinding (v1r) met de Powerwall zelf nodig: hij wordt niet via Tesla's cloud verstuurd."
+    },
     "reconnect_not_confirmed": {
       "message": "De Powerwall accepteerde het commando maar begon niet binnen 90 seconden te synchroniseren met het net. Controleer of er netstroom is, en de Tesla-app."
+    },
+    "off_grid_wait_unloaded": {
+      "message": "De integratie werd uitgeladen of opnieuw geladen terwijl ze op de Powerwall wachtte. Controleer de netstatus zodra ze weer geladen is."
     },
     "target_reached": {
       "message": "De batterij staat al op {soc}%, voorbij het doel van {target}%."
@@ -1444,6 +1589,10 @@
         "daily_limit_minutes": {
           "name": "Daglimiet",
           "description": "Met Om zonne-energie te begrenzen: toegestane off-grid tijd per dag om te begrenzen (standaard 6 uur)."
+        },
+        "black_start": {
+          "name": "Black start",
+          "description": "Voor een Powerwall die het commando accepteert en aan het net blijft: stuur na de 90 seconden ook Tesla's black-startverzoek (het vraagt de Powerwall de overgang naar off-grid nu te starten) en wacht tot 90 seconden langer. Niet getest op een echte Powerwall: op eigen risico. Alleen via de ondertekende lokale verbinding, niet via Tesla's cloud."
         }
       }
     },
@@ -1718,6 +1867,10 @@
     "wrong_gateway": {
       "title": "Op het adres van {name} antwoordt een andere Powerwall",
       "description": "De gateway op het adres dat voor {name} is ingesteld is een andere Powerwall (de ID komt niet overeen), bijvoorbeeld nadat de router het adres aan een ander apparaat gaf. Er wordt niets van gelezen of naartoe gestuurd. Stel het juiste adres in onder **Opnieuw configureren** (een vast adres of DHCP-reservering voor de gateway voorkomt dit). Deze melding verdwijnt zodra de eigen gateway van {name} daar weer antwoordt."
+    },
+    "battery_capacity_drop": {
+      "title": "Een Powerwall-batterij heeft plotseling capaciteit verloren",
+      "description": "De volle capaciteit van **{name}** is binnen een dag of twee gedaald van {before} kWh naar {after} kWh ({percent}% minder). Een batterij verliest normaal 1 tot 3% per jaar, dus dit is geen gewone veroudering: het kan een door Tesla ingestelde limiet zijn of een defect in de batterij.\n\nControleer de batterij in de Tesla-app en neem contact op met Tesla of je installateur als het zo blijft. Deze melding verdwijnt vanzelf wanneer de capaciteit terug is."
     }
   },
   "selector": {

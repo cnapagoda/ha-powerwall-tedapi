@@ -33,7 +33,9 @@ from .coordinator import TedapiConfigEntry
 TO_REDACT = {CONF_MQTT_SECRET, CONF_GW_PWD, CONF_CUSTOMER_PASSWORD, CONF_OWNERS_EMAIL, CONF_SITE_ID,
              CONF_FLEET_SITE_ID, CONF_FLEET_TOKEN,
              CONF_OAUTH_TOKEN, CONF_OAUTH_IMPLEMENTATION, CONF_MACS, CONF_HOST, CONF_WIFI_HOST,
-             CONF_RSA_KEY_PATH, "din", "serial", "unique_id", "title", "fingerprint"}
+             CONF_RSA_KEY_PATH, "din", "serial", "unique_id", "title", "fingerprint",
+             # The device of a load program.
+             "device_id"}
 REDACTED = "**REDACTED**"
 # Gateway config keys that identify the site, a person or a device, or hold
 # credentials: any key containing one of these, or equal to one of the short ones.
@@ -192,6 +194,11 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: TedapiC
     # Serials of Powerwall 3s missing from the readings: only how many.
     if isinstance(data.get("missing_powerwalls"), list):
         data["missing_powerwalls"] = len(data["missing_powerwalls"])
+    # The distributor and the utility narrow the site down to one network
+    # area: only the grid code and the country stay, as in the gateway's config.
+    if isinstance(data.get("site_details"), dict):
+        data["site_details"] = {key: value if key in ("grid_code", "country") else REDACTED
+                                for key, value in data["site_details"].items()}
     authpath = entry.data.get(CONF_OWNERS_AUTHPATH) or ""
     token = (await hass.async_add_executor_job(
         tesla_cloud.redact_token_file, os.path.join(authpath, AUTH_FILE))) if authpath else None

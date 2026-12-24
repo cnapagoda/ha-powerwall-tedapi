@@ -2,9 +2,10 @@ blueprint:
   name: Powerwall - grid outage alert
   description: >-
     Send a notification when the grid goes down and when it comes back, from the
-    `tesla_tedapi_grid_outage` event. Off-grid runs started with
-    `tesla_tedapi.go_off_grid` don't count. Home Assistant and your network
-    need power during the outage (for example a UPS) to send it.
+    `tesla_tedapi_grid_outage` event. Going off-grid on purpose (with
+    `tesla_tedapi.go_off_grid`, in the Tesla app or from another integration)
+    doesn't count. Home Assistant and your network need power during the
+    outage (for example a UPS) to send it.
   domain: automation
   source_url: https://github.com/cnapagoda/ha-powerwall-tedapi/blob/main/blueprints/automation/tesla_tedapi/grid_outage_alert.yaml
   input:

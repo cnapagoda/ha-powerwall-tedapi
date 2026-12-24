@@ -34,7 +34,7 @@ from homeassistant.util import dt as dt_util
 from . import phases
 from .alerts import LEVELS
 from .cloud import CLOUD_ENERGY_EXTRAS, ENERGY_KEYS, LIVE_READINGS, shown_grid_status
-from .const import CONNECTION_PATHS, DOMAIN, PATH_CLOUD, PATH_NONE
+from .const import APP_FIGURES, CONNECTION_PATHS, DOMAIN, PATH_CLOUD, PATH_NONE, YESTERDAY_FIGURES
 from .coordinator import ENERGY_COUNTERS, TedapiConfigEntry, TedapiCoordinator
 from .daily import day_start
 from .entity import (
@@ -72,6 +72,10 @@ def _bind[T](fn: Callable[..., T], **bound: Any) -> Callable[[dict[str, Any]], T
     """fn with a loop's values bound to its keyword arguments: the default
     argument trick for lambdas made in a loop, in a form mypy can check."""
     return functools.partial(fn, **bound)
+
+
+def _site_details(d: dict[str, Any]) -> dict[str, Any]:
+    return d.get("site_details") or {}
 
 
 def _outages(d: dict[str, Any]) -> dict[str, Any]:
@@ -595,7 +599,16 @@ _LOGGER = logging.getLogger(__name__)
 # sensors made on those signs were removed again at the next start, by
 # _async_remove_unused_inputs, which goes by the power too.
 IN_USE_WATTS = 20
-STRING_KINDS = ("power", "voltage", "current")
+STRING_KINDS = ("power", "voltage", "current", "state")
+
+
+def _input_state(value: Any) -> str | None:
+    """A solar input's state as the gateway names it, in lower case without
+    the prefix ("Pv_Active_Parallel" -> "active_parallel"); None without one."""
+    if not isinstance(value, str):
+        return None
+    text = value.strip().lower().removeprefix("pv_")
+    return text if text and text != "unknown" else None
 
 
 def _input_in_use(values: dict[str, Any]) -> bool:
@@ -670,6 +683,14 @@ def _string_sensors(name: str) -> list[TedapiSensorEntityDescription]:
             entity_registry_enabled_default=False,
             value_fn=_bind(lambda d, n: _string(d, n).get("current"), n=name),
         ),
+        TedapiSensorEntityDescription(
+            key=f"string_{name}_state",
+            translation_key="string_state",
+            translation_placeholders=placeholders,
+            entity_category=EntityCategory.DIAGNOSTIC,
+            entity_registry_enabled_default=False,
+            value_fn=_bind(lambda d, n: _input_state(_string(d, n).get("state")), n=name),
+        ),
     ]
 
 
@@ -689,6 +710,10 @@ def _limit(d: dict[str, Any], key: str) -> Any:
 
 def _keys(d: dict[str, Any]) -> dict[str, Any]:
     return d.get("registered_keys") or {}
+
+
+def _programs(d: dict[str, Any], kind: str) -> list[dict[str, Any]]:
+    return (d.get("load_programs") or {}).get(kind) or []
 
 
 def _calibration(d: dict[str, Any]) -> dict[str, Any]:
@@ -761,6 +786,33 @@ EXTRA_SENSORS: tuple[tuple[TedapiSensorEntityDescription, Callable[[dict[str, An
         attrs_fn=lambda d: {"states": _keys(d).get("states") or {}, "this_key": _keys(d).get("this_key"),
                             "keys": _keys(d).get("keys") or []},
     ), lambda d: bool(_keys(d))),
+    (TedapiSensorEntityDescription(
+        key="grid_code",
+        translation_key="grid_code",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
+        value_fn=lambda d: _site_details(d).get("grid_code"),
+        attrs_fn=lambda d: {key: _site_details(d).get(key) for key in ("country", "distributor", "utility")},
+    ), lambda d: bool(_site_details(d).get("grid_code"))),
+    # Sites with a Backup Switch or smart breakers: made once one has a program.
+    (TedapiSensorEntityDescription(
+        key="load_programs",
+        translation_key="load_programs",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda d: len(_programs(d, "active")),
+        attrs_fn=lambda d: {"active": _programs(d, "active"), "inactive": _programs(d, "inactive")},
+    ), lambda d: bool(d.get("load_programs"))),
+    # The home side of the gateway: the same as the grid's except in an outage.
+    (TedapiSensorEntityDescription(
+        key="home_frequency",
+        translation_key="home_frequency",
+        native_unit_of_measurement=UnitOfFrequency.HERTZ,
+        device_class=SensorDeviceClass.FREQUENCY,
+        state_class=SensorStateClass.MEASUREMENT,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
+        value_fn=lambda d: d.get("home_frequency"),
+    ), lambda d: d.get("home_frequency") is not None),
     (TedapiSensorEntityDescription(
         key="calibration_delays_left",
         translation_key="calibration_delays_left",
@@ -1290,6 +1342,21 @@ async def async_setup_entry(
              lambda: CloudValueSensor(coordinator, "vpp_backup_reserve", "vpp_backup_reserve")),
         ])
         add_vpp_once(entry, coordinator, lambda: async_add_entities([VppEventSensor(coordinator)]))
+        # The Tesla app's own day figures: each added once the cloud backup
+        # first gives it (a backup may have the shares and not the value).
+        figures: set[str] = set()
+
+        @callback
+        def add_app_figures() -> None:
+            read = (coordinator.data or {}).get("app_figures") or {}
+            new = [key for key, field in APP_FIGURES.items() if key not in figures and (
+                read.get("yesterday" if key in YESTERDAY_FIGURES else "today") or {}).get(field) is not None]
+            figures.update(new)
+            if new:
+                async_add_entities([AppFigureSensor(coordinator, key) for key in new])
+
+        add_app_figures()
+        entry.async_on_unload(coordinator.async_add_listener(add_app_figures))
         # Wall Connectors come from the cloud backup's live status: added when
         # one first shows up, also while the gateway can't be reached.
         connectors: set[str] = set()
@@ -1304,6 +1371,32 @@ async def async_setup_entry(
 
         add_wall_connectors()
         entry.async_on_unload(coordinator.async_add_listener(add_wall_connectors))
+
+    # The components of a Powerwall 3 that is the gateway: each added once
+    # the gateway reports it.
+    components: set[str] = set()
+
+    @callback
+    def add_components() -> None:
+        read = (coordinator.data or {}).get("components") or {}
+        found: list[SensorEntity] = []
+        for component in COMPONENT_FIRMWARE:
+            if component not in components and (read.get(component) or {}).get("firmware") is not None:
+                components.add(component)
+                found.append(ComponentFirmwareSensor(coordinator, component))
+        for battery in read.get("batteries") or []:
+            key = f"battery_{battery['number']}"
+            if key not in components and battery.get("firmware") is not None:
+                components.add(key)
+                found.append(ComponentFirmwareSensor(coordinator, "battery", battery["number"]))
+        if "connected" not in components and (read.get("connected") or {}).get("connected") is not None:
+            components.add("connected")
+            found.append(BatteriesConnectedSensor(coordinator))
+        if found:
+            async_add_entities(found)
+
+    add_components()
+    entry.async_on_unload(coordinator.async_add_listener(add_components))
 
 
 class TedapiSensor(TedapiEntity, SensorEntity):
@@ -1422,6 +1515,127 @@ class CloudValueSensor(TedapiCloudEntity, SensorEntity):
     @property
     def native_value(self) -> Any:
         return self.extras.get(self._value_key)
+
+
+class AppFigureSensor(TedapiEntity, SensorEntity):
+    """One of the Tesla app's own day figures (Impact), from the cloud backup:
+    the share of the home's energy today so far that came from solar, from
+    the Powerwall or from both (Self-Powered, whole per cent, with
+    `yesterday` the day before's), or yesterday's Energy Value: Tesla's
+    estimate from the rate plan set in the app, not the bill (shown in Home
+    Assistant's currency). `day` is the day the state is for."""
+
+    def __init__(self, coordinator: TedapiCoordinator, key: str) -> None:
+        super().__init__(coordinator, key)
+        self._attr_translation_key = key
+        self._field = APP_FIGURES[key]
+        self._day = "yesterday" if key in YESTERDAY_FIGURES else "today"
+        if self._field == "value":
+            self._attr_device_class = SensorDeviceClass.MONETARY
+            self._attr_native_unit_of_measurement = coordinator.hass.config.currency
+            self._attr_suggested_display_precision = 2
+        else:
+            self._attr_native_unit_of_measurement = PERCENTAGE
+            self._attr_state_class = SensorStateClass.MEASUREMENT
+
+    def _figures(self, day: str) -> dict[str, Any]:
+        return (self.data.get("app_figures") or {}).get(day) or {}
+
+    @property
+    def available(self) -> bool:
+        return super().available and self._figures(self._day).get(self._field) is not None
+
+    @property
+    def native_value(self) -> float | None:
+        value: float | None = self._figures(self._day).get(self._field)
+        return value
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        read = self.data.get("app_figures") or {}
+        shown = self._figures(self._day)
+        attrs: dict[str, Any] = {"day": shown["day"].isoformat() if shown else None}
+        if self._day == "today":
+            attrs["yesterday"] = self._figures("yesterday").get(self._field)
+        attrs |= {"cloud_backend": read.get("backend"), "last_updated": read.get("read_at")}
+        if self._field == "self_powered":
+            attrs["grid"] = shown.get("grid")
+        return attrs
+
+
+# Components with one firmware sensor each (a battery has one per battery).
+COMPONENT_FIRMWARE = ("inverter", "safety")
+
+
+class ComponentFirmwareSensor(TedapiEntity, SensorEntity):
+    """The firmware build (a git hash) of one component of the Powerwall 3
+    that is the gateway: its inverter, its safety controller, or a battery
+    (1 is its own, 2 and up the Expansion Packs). `state` is the component's
+    own state, `connection` a battery's. Off by default: read every 5
+    minutes while one of these or Firmware updating is enabled."""
+
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_entity_registry_enabled_default = False
+
+    def __init__(self, coordinator: TedapiCoordinator, component: str, number: int | None = None) -> None:
+        super().__init__(coordinator, f"{component}_firmware" if number is None else f"battery_{number}_firmware")
+        self._component, self._number = component, number
+        self._attr_translation_key = f"{component}_firmware"
+        if number is not None:
+            self._attr_translation_placeholders = {"number": str(number)}
+
+    @property
+    def _values(self) -> dict[str, Any]:
+        read = self.data.get("components") or {}
+        if self._number is None:
+            return read.get(self._component) or {}
+        return next((battery for battery in read.get("batteries") or [] if battery["number"] == self._number), {})
+
+    @property
+    def available(self) -> bool:
+        return (super().available and bool(self.data.get("local_ok"))
+                and self._values.get("firmware") is not None)
+
+    @property
+    def native_value(self) -> str | None:
+        value: str | None = self._values.get("firmware")
+        return value
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return {key: value for key, value in self._values.items() if key not in ("firmware", "number")}
+
+
+class BatteriesConnectedSensor(TedapiEntity, SensorEntity):
+    """How many batteries (its own and Expansion Packs) the Powerwall 3 that
+    is the gateway has connected; `present` and `expected` are how many it
+    finds and how many it was set up with, `state` the state of the group.
+    Off by default, read with the component firmware."""
+
+    _attr_translation_key = "batteries_connected"
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_entity_registry_enabled_default = False
+
+    def __init__(self, coordinator: TedapiCoordinator) -> None:
+        super().__init__(coordinator, "batteries_connected")
+
+    @property
+    def _values(self) -> dict[str, Any]:
+        return (self.data.get("components") or {}).get("connected") or {}
+
+    @property
+    def available(self) -> bool:
+        return (super().available and bool(self.data.get("local_ok"))
+                and self._values.get("connected") is not None)
+
+    @property
+    def native_value(self) -> int | None:
+        value: int | None = self._values.get("connected")
+        return value
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return {key: self._values.get(key) for key in ("present", "expected", "state")}
 
 
 class VppEventSensor(TedapiEntity, SensorEntity):

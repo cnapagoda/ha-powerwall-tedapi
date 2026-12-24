@@ -7,8 +7,8 @@ internet connection is down) is not counted: it says nothing about the sign-in."
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
-from datetime import date, datetime, time as dt_time, timedelta
+from dataclasses import dataclass, field
+from datetime import date, datetime, time as dt_time, timedelta, tzinfo
 import logging
 import os
 import time
@@ -114,6 +114,13 @@ class CloudBackend:
     # API has no such endpoint): not asked again until a reload.
     vpp: tuple[float, dict[str, Any] | None] | None = None
     vpp_unsupported: bool = False
+    # The Tesla app's own day figures (None when it gave none), with the
+    # monotonic time of the read, and of the last read of the day before's;
+    # a history kind it answered HTTP 404 for isn't asked for again until a
+    # reload.
+    figures: tuple[float, dict[str, Any] | None] | None = None
+    figures_yesterday_at: float | None = None
+    figures_unsupported: set[str] = field(default_factory=set)
     # When that live status was read (UTC).
     live_at: datetime | None = None
     # That live status had no usable grid state (see CLOUD_GRID_RETRY_SECONDS).
@@ -307,11 +314,68 @@ def history_day(history: Any) -> date | None:
     return history.day if isinstance(history, tesla.SiteHistory) else None
 
 
+def _site_zone(zone: Any) -> tzinfo:
+    """The site's time zone, Home Assistant's when the site gives none Python knows."""
+    return (dt_util.get_time_zone(zone) if isinstance(zone, str) and zone else None) or dt_util.get_default_time_zone()
+
+
 def day_bounds(day: date, zone: Any) -> tuple[datetime, datetime]:
     """The start and the last second of `day` in the site's time zone, Home
     Assistant's when the site gives none Python knows."""
-    tz = (dt_util.get_time_zone(zone) if isinstance(zone, str) and zone else None) or dt_util.get_default_time_zone()
+    tz = _site_zone(zone)
     return datetime.combine(day, dt_time.min, tz), datetime.combine(day, dt_time(23, 59, 59), tz)
+
+
+def site_today(zone: Any) -> date:
+    """Today's date in the site's time zone (as day_bounds)."""
+    return dt_util.now(_site_zone(zone)).date()
+
+
+# The Tesla app's own figures for one day (Impact), from calendar_history:
+# kind self_consumption gives the shares of the home's energy that came from
+# solar and from the battery (Self-Powered, whole per cent), kind savings
+# Tesla's estimate of the day's energy value from the rate plan set in the
+# app (Energy Value, an amount in that plan's currency; its `cost` field isn't
+# understood and isn't used). Checked against the app on a Powerwall 3 in
+# December 2026.
+APP_FIGURE_KINDS = ("self_consumption", "savings")
+
+
+def _day_entries(entries: Any) -> list[tuple[date, dict[str, Any]]]:
+    """A day history's entries with the day each is for (its timestamp's
+    date, in the offset Tesla gave it), the ones without one left out."""
+    found = []
+    for entry in _dicts(entries):
+        stamp = entry.get("timestamp")
+        parsed = dt_util.parse_datetime(stamp) if isinstance(stamp, str) else None
+        if parsed is not None:
+            found.append((parsed.date(), entry))
+    return found
+
+
+def self_powered(answer: Any) -> dict[str, Any] | None:
+    """One day's Self-Powered shares from a self_consumption answer: `solar`
+    and `battery` as Tesla gives them, and their sum. The last entry counts
+    (a day read has one); None without a usable one."""
+    for day, entry in reversed(_day_entries(answer.get("time_series") if isinstance(answer, dict) else None)):
+        solar, battery = entry.get("solar"), entry.get("battery")
+        if _number(solar) and _number(battery):
+            return {"day": day, "solar": solar, "battery": battery, "self_powered": solar + battery,
+                    "grid": max(0, 100 - solar - battery)}
+    return None
+
+
+def energy_value(answer: Any) -> dict[str, Any] | None:
+    """One day's Energy Value from a savings answer, whose entries are the
+    `response` itself (the Owner API) or its time_series. None without a
+    usable entry."""
+    entries = answer.get("response") if isinstance(answer, dict) else None
+    if isinstance(entries, dict):
+        entries = entries.get("time_series")
+    for day, entry in reversed(_day_entries(entries)):
+        if _number(value := entry.get("value")):
+            return {"day": day, "value": round(float(value), 2)}
+    return None
 
 
 # The six lifetime counters the gateway has too, and the seven flows.
@@ -607,6 +671,25 @@ class OwnerBackup:
         start, end = day_bounds(day, self._site_info().get("installation_time_zone"))
         history = self._run(self._site.get_history("energy", period, start=start, end=end, force=True))
         return history
+
+    def get_self_powered(self, day: date | None = None) -> dict[str, Any] | None:
+        """The Tesla app's Self-Powered shares of `day`, today in the site's
+        time zone without one (self_powered); None when Tesla has none."""
+        zone = self._site_info().get("installation_time_zone")
+        start, end = day_bounds(day or site_today(zone), zone)
+        history = self._run(self._site.get_history("self_consumption", "day", start=start, end=end, force=True))
+        return self_powered(history.raw)
+
+    def get_energy_value(self, day: date | None = None) -> dict[str, Any] | None:
+        """The Tesla app's Energy Value of `day`, today in the site's time
+        zone without one (energy_value); None when Tesla has none. The
+        library has no call for this history kind: the Owner API's own request."""
+        zone = self._site_info().get("installation_time_zone")
+        start, end = day_bounds(day or site_today(zone), zone)
+        params = {"kind": "savings", "period": "day", "time_zone": str(start.tzinfo),
+                  "start_date": start.isoformat(), "end_date": end.isoformat()}
+        path = f"api/1/energy_sites/{self._site.site_id}/calendar_history"
+        return energy_value(self._run(self._site.api.request("GET", path, params=params)))
 
     def get_backup_time(self) -> float | None:
         """Tesla's own backup time estimate, in hours (the library has no

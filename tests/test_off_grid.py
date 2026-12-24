@@ -2,7 +2,9 @@
 command, automatic reconnect, and a run that survives a reload."""
 from __future__ import annotations
 
+import asyncio
 from datetime import timedelta
+import time
 from unittest.mock import patch
 
 from homeassistant.core import HomeAssistant
@@ -29,6 +31,22 @@ def _grid_attrs(hass: HomeAssistant) -> dict:
 
 def _islands(fake) -> list:
     return [w for w in local(fake).writes if w[0] == "island"]
+
+
+async def _started_ago(entry, *, minutes: int) -> None:
+    """The saved run as if it had started that long ago."""
+    session = entry.runtime_data.off_grid
+    session.state.started -= timedelta(minutes=minutes)
+    await session._store.async_save(session._state_to_save())
+
+
+def _unload_at_the_read(session):
+    """A grid status read during which the entry unloads (the gateway
+    connection is closed by then, so it has no answer)."""
+    async def read() -> None:
+        session.async_shutdown()
+
+    return patch.object(session.coordinator, "async_read_grid_status", side_effect=read)
 
 
 async def test_go_off_grid_and_reconnect(hass: HomeAssistant, fake_powerwall) -> None:
@@ -201,6 +219,7 @@ async def test_run_survives_a_reload(hass: HomeAssistant, fake_powerwall) -> Non
 
     # Back on the grid by the next load: the saved run is dropped.
     fake_powerwall.grid = "UP"
+    await _started_ago(entry, minutes=5)
     assert await hass.config_entries.async_reload(entry.entry_id)
     await hass.async_block_till_done()
     assert entry.runtime_data.off_grid.state is None
@@ -269,3 +288,140 @@ async def test_no_battery_check_without_readings(hass: HomeAssistant, fake_power
     assert session.state is not None
     await session._async_end("requested")
     await session._async_end("requested")  # nothing left to end
+
+
+# ---- 2.13.0: an unload ends the wait for the contactor ----
+
+async def test_unload_during_the_automatic_reconnect_is_not_a_failure(
+        hass: HomeAssistant, fake_powerwall, caplog: pytest.LogCaptureFixture) -> None:
+    """The wait went on for 90 s against a closed connection, then logged a
+    failed reconnect, with a retry and a repair, although the grid was back.
+    Now it ends with the unload, and the next load finds the grid up."""
+    entry = await _setup(hass, V1R)
+    events = async_capture_events(hass, EVENT_OFF_GRID_ENDED)
+    await _go(hass, duration_minutes=30)
+    await _started_ago(entry, minutes=5)
+    session = entry.runtime_data.off_grid
+    with _unload_at_the_read(session), caplog.at_level("INFO"):
+        await session._async_auto_reconnect("completed")
+    assert _islands(fake_powerwall)[-1] == ("island", 1)
+    assert "Unloaded during the grid reconnect" in caplog.text
+    assert "Automatic grid reconnect" not in caplog.text
+    assert session._retry_at is None and session._busy is False
+    assert ir.async_get(hass).async_get_issue(DOMAIN, f"off_grid_reconnect_failed_{entry.entry_id}") is None
+    assert session.state is not None and events == []  # the run stays saved
+
+    # A reconnect that hadn't been sent yet isn't sent after the unload.
+    sent = len(_islands(fake_powerwall))
+    await session._async_auto_reconnect("completed")
+    assert len(_islands(fake_powerwall)) == sent
+
+    fake_powerwall.grid = "UP"  # synced back meanwhile
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert entry.runtime_data.off_grid.state is None
+    assert [e.data["reason"] for e in events] == ["reconnected_elsewhere"]
+
+
+async def test_unload_ends_a_reconnect_wait_at_once(hass: HomeAssistant, fake_powerwall) -> None:
+    """A reconnect_grid call waiting for the Powerwall fails with its own
+    message when the entry unloads, and not after the rest of the 90 s."""
+    entry = await _setup(hass, V1R)
+    await _go(hass)
+    fake_powerwall.contactor_moves = False  # accepted, and the grid stays down
+    call = hass.async_create_task(hass.services.async_call(DOMAIN, "reconnect_grid", {}, blocking=True))
+    await asyncio.sleep(0.2)  # into the wait between two status reads
+    started = time.monotonic()
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    with pytest.raises(HomeAssistantError) as err:
+        await call
+    assert err.value.translation_key == "off_grid_wait_unloaded"
+    assert time.monotonic() - started < 3
+
+
+async def test_unload_right_after_go_off_grid_keeps_the_run(hass: HomeAssistant, fake_powerwall,
+                                                            hass_storage) -> None:
+    """The command was accepted and the entry unloaded before the Powerwall
+    was seen off-grid: the run is saved (not taken back over a closed
+    connection), so the next load watches it and reconnects as asked."""
+    entry = await _setup(hass, V1R)
+    fake_powerwall.contactor_moves = False
+    with _unload_at_the_read(entry.runtime_data.off_grid), pytest.raises(HomeAssistantError) as err:
+        await _go(hass, duration_minutes=30, min_soc=25)
+    assert err.value.translation_key == "off_grid_wait_unloaded"
+    assert _islands(fake_powerwall) == [("island", 6)]
+    saved = hass_storage[f"{DOMAIN}.{entry.entry_id}.off_grid"]["data"]
+    assert saved["min_soc"] == 25 and saved["ends"] is not None
+    assert entry.runtime_data.off_grid.starting is False
+
+    # Loaded again while the grid is still up: the contactor may yet open,
+    # so the run is kept for now.
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    session = entry.runtime_data.off_grid
+    assert session.state is not None and session.state.min_soc == 25
+    # Still up after the time a contactor takes: there is no run.
+    session.state.started -= timedelta(minutes=2)
+    await _refresh(hass, entry)
+    assert session.state is None and session.last_end_reason == "reconnected_elsewhere"
+
+
+# ---- black start: for a gateway that accepts go off-grid and stays on the grid ----
+
+
+async def test_black_start_only_when_asked_for_and_needed(hass: HomeAssistant, fake_powerwall) -> None:
+    await _setup(hass, V1R)
+    # The contactor opens: no black start, also when asked for.
+    response = await _go(hass, black_start=True)
+    assert local(fake_powerwall).writes == [("island", 6)] and "black_start" not in response
+
+
+async def test_black_start_after_a_gateway_that_stays_on_the_grid(hass: HomeAssistant, fake_powerwall) -> None:
+    entry = await _setup(hass, V1R)
+    fake_powerwall.contactor_moves = False
+    with patch("custom_components.tesla_tedapi.off_grid.CONTACTOR_WAIT_SECONDS", 0.05), \
+            patch("custom_components.tesla_tedapi.off_grid.CONTACTOR_POLL_SECONDS", 0.01):
+        response = await _go(hass, duration_minutes=30, black_start=True)
+    await hass.async_block_till_done()
+    assert local(fake_powerwall).writes == [("island", 6), ("black_start",)]
+    assert response["black_start"] is True and response["grid_status"] == "DOWN"
+    assert _grid_attrs(hass)["off_grid_run"] is True and _grid_attrs(hass)["reconnect_at"] is not None
+    assert entry.runtime_data.coordinator.command_results["black_start"]["accepted"] == 1
+
+
+async def test_black_start_that_changes_nothing_is_taken_back(hass: HomeAssistant, fake_powerwall) -> None:
+    await _setup(hass, V1R)
+    fake_powerwall.contactor_moves = fake_powerwall.black_start_moves = False
+    with patch("custom_components.tesla_tedapi.off_grid.CONTACTOR_WAIT_SECONDS", 0), \
+            pytest.raises(HomeAssistantError) as err:
+        await _go(hass, black_start=True)
+    assert err.value.translation_key == "off_grid_black_start_failed"
+    assert local(fake_powerwall).writes == [("island", 6), ("black_start",), ("island", 1)]
+    assert _grid_attrs(hass)["off_grid_run"] is False
+
+
+async def test_black_start_refused_by_the_gateway(hass: HomeAssistant, fake_powerwall, caplog) -> None:
+    from aiopytedapi import NotSupportedError  # noqa: PLC0415
+
+    entry = await _setup(hass, V1R)
+    fake_powerwall.contactor_moves = False
+    fake_powerwall.black_start_error = NotSupportedError(12, "not implemented")
+    with patch("custom_components.tesla_tedapi.off_grid.CONTACTOR_WAIT_SECONDS", 0), \
+            pytest.raises(HomeAssistantError) as err:
+        await _go(hass, black_start=True)
+    assert err.value.translation_key == "off_grid_black_start_failed"
+    assert "The black start request failed" in caplog.text
+    # Not waited for again; the off-grid request is taken back.
+    assert local(fake_powerwall).writes == [("island", 6), ("black_start",), ("island", 1)]
+    results = entry.runtime_data.coordinator.command_results["black_start"]
+    assert results["not_accepted"] == 1 and results["last_not_accepted"]["result"] == "refused"
+
+
+async def test_black_start_needs_the_signed_connection(hass: HomeAssistant, fake_powerwall) -> None:
+    entry = await _setup(hass, V1R)
+    coordinator = entry.runtime_data.coordinator
+    local(fake_powerwall).tedapi_mode = "full"  # failed over to the read-only Wi-Fi connection
+    with pytest.raises(HomeAssistantError) as err:
+        await coordinator.async_send_black_start()
+    assert err.value.translation_key == "black_start_needs_local"
+    assert local(fake_powerwall).writes == []

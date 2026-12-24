@@ -30,9 +30,10 @@ from aiopytedapi import (
     split_din,
 )
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
-from homeassistant.helpers import device_registry as dr, issue_registry as ir
+from homeassistant.helpers import device_registry as dr, entity_registry as er, issue_registry as ir
+from homeassistant.helpers.event import async_track_point_in_utc_time
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
@@ -40,7 +41,9 @@ from homeassistant.util import dt as dt_util
 from . import gateway, phases as phases_mod, tariff as tariff_mod, tesla_cloud
 from .alerts import (
     GRID_ALERTS,
+    HELD_ALERTS,
     HELD_FOR,
+    REQUESTED_ISLAND_ALERT,
     SEVERITY_FAULT,
     AlertChange,
     AlertTracker,
@@ -53,6 +56,7 @@ from .alerts import (
 from .battery_net import NetBatteryEnergy
 from .client import LocalPowerwall, RelayPowerwall, local_kwargs
 from .cloud import (
+    APP_FIGURE_KINDS,
     CloudBackend,
     OwnerBackup,
     energy_history,
@@ -68,11 +72,14 @@ from .cloud import (
 )
 from .cloud_energy import CATCH_UP_DAYS, CloudEnergy
 from .const import (
+    APP_FIGURES,
     APP_HIDDEN_PCT,
     AUTH_FILE,
     BACKEND_FLEET,
     BACKEND_OWNER,
     BACKUP_EVENTS_SECONDS,
+    CLOUD_APP_FIGURES_SECONDS,
+    CLOUD_APP_YESTERDAY_SECONDS,
     CLOUD_AUTH_FAILURES,
     CLOUD_BACKUP_TIME_SECONDS,
     CLOUD_CACHE_SECONDS,
@@ -149,13 +156,17 @@ from .const import (
     TARIFF_READBACK_ONCE_SECONDS,
     TARIFF_READBACK_WAITS,
     TARIFF_SECONDS,
+    TOU_STRATEGY,
+    VPP_EDGE_RETRY_SECONDS,
+    VPP_EDGE_SECONDS,
     VPP_ENROLLED_SECONDS,
     VPP_SECONDS,
+    YESTERDAY_FIGURES,
     app_soc,
     cloud_choice,
 )
 from .daily import DailyEnergy, GridCheck
-from .extras import GatewayExtras, remote_service
+from .extras import GatewayExtras, component_key, remote_service, site_details, site_health
 from .firmware import FirmwareTracker, split_version
 from .fleet import FleetBackup, FleetTimeout, entry_api, provider_label
 from .flows import EnergyFlows
@@ -163,8 +174,8 @@ from .outages import OutageTracker
 from .privacy import scrub
 from .readtimes import ReadTimes, is_timeout
 from .texts import texts as shared_texts
-from .vpp import vpp_status
-from .wear import CapacityTrend
+from .vpp import vpp_edge, vpp_status
+from .wear import CapacityDrops, CapacityTrend
 
 if TYPE_CHECKING:
     from .dispatch import DispatchSession
@@ -682,6 +693,32 @@ def _battery_units(inventory: BatteryInventory | None, packs: dict[str, dict[str
              "read": unit.serial in packs} for unit in inventory]
 
 
+def _with_missing_figures(found: dict[str, Any], other: dict[str, Any]) -> dict[str, Any]:
+    """The Tesla app's figures `found` with what another backup's `other`
+    adds for the same days: one backup's answer can lack a figure that
+    another gives. `backend` then names both."""
+    if other["today"]["day"] != found["today"]["day"]:
+        return found  # read on either side of midnight
+    merged, added = dict(found), False
+    for which in ("today", "yesterday"):
+        mine, theirs = found.get(which), other.get(which)
+        if not theirs:
+            continue
+        if not mine:
+            merged[which], added = theirs, True
+        elif mine["day"] == theirs["day"] and (extra := {k: v for k, v in theirs.items() if k not in mine}):
+            merged[which], added = {**mine, **extra}, True
+    if added:
+        merged["backend"] = f"{found['backend']}, {other['backend']}"
+    return merged
+
+
+def _figures_complete(found: dict[str, Any]) -> bool:
+    """Every sensor's figure is there, for the day it shows."""
+    return all(field in (found.get("yesterday" if key in YESTERDAY_FIGURES else "today") or {})
+               for key, field in APP_FIGURES.items())
+
+
 def _current_backup_event(events: dict[str, Any], now: float) -> dict[str, Any]:
     """{"active", "kind", "start", "end"} for the backup event running at
     now (epoch seconds): the manual one, or a scheduled one such as Storm
@@ -858,7 +895,8 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         # Settings the gateway drops from its config now and then (export rule,
         # grid charging): the last value set or seen, written back when missing.
-        self.wanted: dict[str, Any] = dict.fromkeys(DROPPABLE_SETTINGS)
+        # Also Time-Based Control's strategy, once it was chosen here.
+        self.wanted: dict[str, Any] = dict.fromkeys((*DROPPABLE_SETTINGS, TOU_STRATEGY))
         # A charge dispatch turned Grid charging on (option "Turn on grid
         # charging for a charge", 2.9.0): it's turned off again when the
         # dispatch ends, also after a restart. Cleared when anyone else
@@ -871,8 +909,8 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # The last Grid charging value written from Home Assistant, and when
         # (monotonic): a reading can lag a write by a few seconds.
         self._grid_charging_written: tuple[bool, float] | None = None
-        self.restores: dict[str, int] = dict.fromkeys(DROPPABLE_SETTINGS, 0)
-        self.last_restored: dict[str, datetime | None] = dict.fromkeys(DROPPABLE_SETTINGS)
+        self.restores: dict[str, int] = dict.fromkeys((*DROPPABLE_SETTINGS, TOU_STRATEGY), 0)
+        self.last_restored: dict[str, datetime | None] = dict.fromkeys((*DROPPABLE_SETTINGS, TOU_STRATEGY))
         self._restore_at: dict[str, float] = {}
         # How long to wait before the next restore of each setting: the
         # minimum, doubled after each failed restore (2.11.0).
@@ -886,6 +924,8 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.grid_check = GridCheck()
         self.flows = EnergyFlows(self._scan_interval(entry).total_seconds())
         self.capacity_trend = CapacityTrend()
+        self.capacity_drops = CapacityDrops()
+        self._drop_issues: set[str] = set()
         # Fast polling: the last full read (as fetched) and when (monotonic).
         # Between full reads only power, battery level and grid status are
         # read and laid over it.
@@ -950,6 +990,15 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # Tesla's last VPP programs answer, and what it said (vpp.vpp_status).
         self._vpp_answer: dict[str, Any] | None = None
         self._vpp: dict[str, Any] | None = None
+        # The start or end of a listed VPP event the answer is read again
+        # after (with whether an event should run after it), the reads done
+        # for it, the timer of the next one, and whether the next poll reads.
+        self._vpp_edge: tuple[datetime, bool] | None = None
+        self._vpp_edge_reads = 0
+        self._vpp_edge_unsub: CALLBACK_TYPE | None = None
+        self._vpp_read_due = False
+        # The Tesla app's own day figures last read (today's and yesterday's).
+        self._app_figures: dict[str, Any] | None = None
         self._store: Store[dict[str, Any]] = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}")
         # Network status, site limits, calibration delay and registered keys
         # (aiopytedapi, async).
@@ -1209,7 +1258,24 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """A full read, or between two of them (fast polling) only the live
         readings laid over the last full read."""
         if not self._full_due():
-            return {**(self._full or {}), **self._fetch_live_or_hold(self._pw), "full_read": False}
+            before = (self._last_live or {}).get("grid_status")
+            live = self._fetch_live_or_hold(self._pw)
+            fast = {**(self._full or {}), **live, "full_read": False}
+            if live.get("held") or live["grid_status"] in (None, before):
+                return fast
+            # The grid went or came back: a full read now, for the alerts that
+            # tell an outage from an off-grid run asked for elsewhere. Should
+            # it fail, the fast read stands.
+            try:
+                return self._fetch_all_full()
+            except (KeyNotAuthorizedError, GatewayAuthError):
+                raise
+            except (TedapiError, TimeoutError) as err:
+                _LOGGER.debug("The full read after a grid status change failed: %s", scrub(err))
+                return fast
+        return self._fetch_all_full()
+
+    def _fetch_all_full(self) -> dict[str, Any]:
         # Through the relay nothing is written back (it refuses commands).
         data = {**self._fetch_full(readonly=self.relay), "relay": self.relay}
         self._full, self._full_at = dict(data), time.monotonic()
@@ -1275,6 +1341,7 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         aggregates = self._read_aggregates(pw)
         soe = pw.level()
         grid_status = pw.grid_status()
+        health = self._read_site_health(pw)
 
         vitals: dict[str, Any] = {}
         try:
@@ -1302,9 +1369,14 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             raise WrongGateway("the gateway at this address is a different Powerwall")
 
         control = self._read_control(pw) if self.control_enabled else {}
-        site_info = self._read_site_info(pw) if self.control_enabled else None
+        config = self._read_config(pw) if self.control_enabled else None
+        site_info = config["site_info"] if config is not None else None
         missing = self._check_dropped(pw, control, site_info) if site_info is not None and not readonly else {}
         soe_value = round(soe, 1) if isinstance(soe, (int, float)) else None
+        # The inverter's reading; without one, the gateway's on its grid side.
+        grid_frequency = _extract_pinv_value(vitals, "PINV_Fout", "PINV_Fnet", din=din)
+        if grid_frequency is None:
+            grid_frequency = phases_mod.frequency(vitals, "grid")
 
         return {
             "solar_power": _instant_power(aggregates, "solar"),
@@ -1314,7 +1386,8 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "battery_soe": soe_value,
             "battery_level": app_soc(soe_value),
             "grid_status": grid_status,
-            "grid_frequency": _extract_pinv_value(vitals, "PINV_Fout", "PINV_Fnet", din=din),
+            "grid_frequency": grid_frequency,
+            "home_frequency": phases_mod.frequency(vitals, "home"),
             "grid_voltage": _extract_pinv_value(vitals, "PINV_Vout", "PINV_VSplit1", din=din),
             "din": din,
             "firmware_version": version,
@@ -1328,6 +1401,7 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "lan_failed": _lan_failed(pw),
             "backup_event": self._read_backup_event(pw),
             "remote_service": self._read_remote_service(pw),
+            "site_health": health,
             **self._fetch_extras(pw, vitals, aggregates, grid_status),
             "local_ok": True,
             **{key: control.get(key) for key in CONTROL_KEYS},
@@ -1338,6 +1412,7 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "solar_curtailment": bool(site_info.get(SOLAR_CURTAILMENT_KEY)) if site_info is not None else None,
             # Import and export limits, from the same config read.
             "site_limits": SiteLimits.from_site_info(site_info).to_dict() if site_info is not None else None,
+            **self._check_tou_strategy(pw, config, readonly),
         }
 
     @staticmethod
@@ -1443,16 +1518,15 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return answers
 
     @staticmethod
-    def _read_site_info(pw: Any) -> dict[str, Any] | None:
-        """The gateway's own config ("site_info"), or None if it can't be read.
-        No config at all (the gateway is stalled) is "can't be read", not
-        "every setting dropped"."""
+    def _read_config(pw: Any) -> dict[str, Any] | None:
+        """The gateway's own config (with its "site_info"), or None if it
+        can't be read. No config at all (the gateway is stalled) is "can't be
+        read", not "every setting dropped"."""
         try:
             config = pw.get_config()
         except Exception:  # noqa: BLE001
             return None
-        site_info = config.get("site_info") if isinstance(config, dict) else None
-        return site_info if isinstance(site_info, dict) else None
+        return config if isinstance(config, dict) and isinstance(config.get("site_info"), dict) else None
 
     def _check_dropped(self, pw: Any, control: dict[str, Any], site_info: dict[str, Any]) -> dict[str, bool]:
         """Which settings in DROPPABLE_SETTINGS are missing from the gateway's
@@ -1479,35 +1553,65 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if wanted is None or wanted == default:
             return False  # nothing set, or the same as the default
         control[key] = wanted
-        name = key.replace("_", " ")
+        setter = pw.set_grid_export if key == "grid_export" else pw.set_grid_charging
+        return not self._restore(key, key.replace("_", " "), wanted, lambda: setter(wanted))
+
+    def _restore(self, key: str, name: str, wanted: Any, write: Callable[[], Any]) -> bool:
+        """Write a setting the gateway dropped back (the restore option, a
+        signed connection), at most once per wait. True when it was written."""
         last = self._restore_at.get(key)
         wait = self._restore_wait.get(key, RESTORE_MIN_SECONDS)
-        if (self.restore_settings and self._conn_mode == MODE_V1R
+        if not (self.restore_settings and self._conn_mode == MODE_V1R
                 and (last is None or time.monotonic() - last >= wait)):
-            self._restore_at[key] = time.monotonic()
-            setter = pw.set_grid_export if key == "grid_export" else pw.set_grid_charging
-            try:
-                ok = self._write_ok(setter(wanted))
-            except Exception as err:  # noqa: BLE001
-                ok = False
-                _LOGGER.debug("Restoring %s failed: %s", name, err)
-            if ok:
-                self.restores[key] += 1
-                self.last_restored[key] = dt_util.utcnow()
-                self._restore_wait[key] = RESTORE_MIN_SECONDS
-                # Normal: the gateway drops these about hourly. Only a failed
-                # restore is worth a warning.
-                _LOGGER.info("The Powerwall dropped its %s setting; restored it to %s", name, wanted)
-                return False
-            # A gateway that refuses the write (firmware that no longer takes
-            # it from this key, say) isn't asked again every two minutes: the
-            # wait doubles each time, up to an hour. The warning once per
-            # streak; the retries at info level.
-            self._restore_wait[key] = min(wait * 2, RESTORE_MAX_SECONDS)
-            log = _LOGGER.warning if wait == RESTORE_MIN_SECONDS else _LOGGER.info
-            log("The Powerwall dropped its %s setting; restoring %s failed, next try in %d minutes",
-                name, wanted, self._restore_wait[key] // 60)
-        return True
+            return False
+        self._restore_at[key] = time.monotonic()
+        try:
+            ok = self._write_ok(write())
+        except Exception as err:  # noqa: BLE001
+            ok = False
+            _LOGGER.debug("Restoring %s failed: %s", name, err)
+        if ok:
+            self.restores[key] += 1
+            self.last_restored[key] = dt_util.utcnow()
+            self._restore_wait[key] = RESTORE_MIN_SECONDS
+            # Normal: the gateway drops these about hourly. Only a failed
+            # restore is worth a warning.
+            _LOGGER.info("The Powerwall dropped its %s setting; restored it to %s", name, wanted)
+            return True
+        # A gateway that refuses the write (firmware that no longer takes
+        # it from this key, say) isn't asked again every two minutes: the
+        # wait doubles each time, up to an hour. The warning once per
+        # streak; the retries at info level.
+        self._restore_wait[key] = min(wait * 2, RESTORE_MAX_SECONDS)
+        log = _LOGGER.warning if wait == RESTORE_MIN_SECONDS else _LOGGER.info
+        log("The Powerwall dropped its %s setting; restoring %s failed, next try in %d minutes",
+            name, wanted, self._restore_wait[key] // 60)
+        return False
+
+    def _check_tou_strategy(self, pw: Any, config: dict[str, Any] | None, readonly: bool) -> dict[str, Any]:
+        """Time-Based Control's strategy in the gateway's config (signed
+        connection). One that was chosen here and is gone from the config is
+        shown as chosen and written back, like the settings the gateway drops
+        (_check_setting); one never chosen here is left alone."""
+        strategy = config.get("strategy") if config is not None and self.local_commands else None
+        value = strategy.get("TOU_mode") if isinstance(strategy, dict) else None
+        if isinstance(value, str) and value:
+            if self.wanted[TOU_STRATEGY] is not None:
+                self.wanted[TOU_STRATEGY] = value  # changed elsewhere since: that one counts now
+            return {TOU_STRATEGY: value, f"{TOU_STRATEGY}_missing": False}
+        wanted = self.wanted[TOU_STRATEGY]
+        if wanted is None or config is None or not self.local_commands:
+            return {TOU_STRATEGY: None, f"{TOU_STRATEGY}_missing": False}
+        restored = not readonly and self._restore(TOU_STRATEGY, "Time-Based Control strategy", wanted,
+                                                  lambda: self._write_tou_strategy(pw, wanted))
+        return {TOU_STRATEGY: wanted, f"{TOU_STRATEGY}_missing": not restored}
+
+    @staticmethod
+    def _write_tou_strategy(pw: Any, strategy: str) -> bool:
+        """Write the strategy to the gateway's config. The gateway stores any
+        text it is given, so the library reads the config back: False when
+        the value read back isn't the one written."""
+        return pw.set_tou_strategy(strategy).confirmed is not False
 
     def _take_energy(self, key: str, value: Any) -> None:
         """Keep a lifetime counter reading (Wh) if it's plausible: positive and
@@ -1672,6 +1776,7 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "missing_powerwalls": _missing_powerwalls(inventory, vitals),
             "pack_count": _pack_count(inventory),
             "battery_units": _battery_units(inventory, packs),
+            "site_details": site_details(config),
             "battery_full_kwh": round(full_wh / 1000, 2) if num(full_wh) and full_wh > 0 else None,
             "battery_remaining_kwh": round(remaining_wh / 1000, 2) if num(remaining_wh) else None,
             "battery_usable_kwh": round(usable_wh / 1000, 2) if usable_wh is not None else None,
@@ -1816,6 +1921,30 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     async def async_set_solar_curtailment(self, enabled: bool) -> None:
         await self.hass.async_add_executor_job(self._set_solar_curtailment, enabled)
+        await self.async_request_refresh()
+
+    def _set_tou_strategy(self, strategy: str) -> None:
+        """Time-Based Control's strategy, in the gateway's config over the
+        signed connection only (the cloud backups have no write for it)."""
+        pw = self._pw
+        if pw is None or getattr(pw, "tedapi_mode", None) != "v1r":
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="command_needs_v1r")
+        try:
+            ok = self._write_tou_strategy(pw, strategy)
+            self._note_command(TOU_STRATEGY, ok=ok)
+            if not ok:
+                _LOGGER.warning("Time-Based Control strategy: the Powerwall didn't keep %s", strategy)
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.warning("Time-Based Control strategy write error: %s", scrub(err))
+            self._note_command(TOU_STRATEGY, err)
+            ok = False
+        if not ok:
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="write_failed")
+        self.wanted[TOU_STRATEGY] = strategy
+        _LOGGER.info("Time-Based Control strategy set to %s (local)", strategy)
+
+    async def async_set_tou_strategy(self, strategy: str) -> None:
+        await self.hass.async_add_executor_job(self._set_tou_strategy, strategy)
         await self.async_request_refresh()
 
     def _set_storm_watch(self, enabled: bool) -> None:
@@ -2100,6 +2229,22 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                         "Go off-grid" if off_grid else "Grid reconnect", result.get("result"))
         return result
 
+    def _send_black_start(self) -> None:
+        """Tesla's black start request: it asks the gateway to start the
+        off-grid transition now. For one that accepted go off-grid and
+        stayed on the grid (off_grid.py). Signed v1r to the gateway itself
+        only: not tested on hardware, so not through Tesla's cloud relay."""
+        pw = self._pw
+        if pw is None or getattr(pw, "tedapi_mode", None) != "v1r" or self.cloud_only:
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="black_start_needs_local")
+        try:
+            pw.request_black_start(confirm=True)
+        except Exception as err:  # noqa: BLE001
+            self._command_error("Black start", err, "black_start")
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="contactor_refused") from err
+        self._note_command("black_start")
+        _LOGGER.warning("Black start requested")
+
     def _read_grid_status(self) -> str | None:
         """UP, DOWN or SYNCING, read straight from the gateway."""
         pw = self._pw
@@ -2111,6 +2256,9 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     async def async_send_island(self, off_grid: bool) -> dict[str, Any]:
         result: dict[str, Any] = await self._async_gateway_command(self._send_island, off_grid)
         return result
+
+    async def async_send_black_start(self) -> None:
+        await self.hass.async_add_executor_job(self._send_black_start)
 
     async def async_read_grid_status(self) -> str | None:
         try:
@@ -2366,6 +2514,17 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 or time.monotonic() - self._dispatch_sent_at > DISPATCH_CLOUD_CHUNK_SECONDS):
             self.hass.async_create_task(self.async_close_remote_service())
 
+    @staticmethod
+    def _read_site_health(pw: Any) -> dict[str, Any] | None:
+        """The gateway's health flags, from the status the readings before
+        it came from (the client keeps it for a moment: no request of its
+        own). None when the status has none, or isn't given."""
+        try:
+            return site_health(pw.get_status())
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.debug("Site health not read: %s", scrub(err))
+            return None
+
     def _read_remote_service(self, pw: Any) -> dict[str, Any] | None:
         """Remote Service Access (Tesla app → Settings → Manage Access) as the
         gateway reports it in its status: whether Tesla's cloud may send it
@@ -2616,6 +2775,7 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         stored = await self._store.async_load() or {}
         self.wanted["grid_export"] = stored.get("export_wanted")
         self.wanted["grid_charging"] = stored.get("grid_charging_wanted")
+        self.wanted[TOU_STRATEGY] = stored.get("tou_strategy_wanted")
         self.grid_charging_by_dispatch = stored.get("grid_charging_by_dispatch") is True
         before = stored.get("reserve_by_dispatch")
         self.reserve_by_dispatch = (int(before) if isinstance(before, (int, float)) and not isinstance(before, bool)
@@ -2636,6 +2796,12 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.grid_check.restore(stored.get("grid_check") or {})
         self.flows.restore(stored.get("flows") or {})
         self.capacity_trend.restore(stored.get("capacity_trend") or {})
+        self.capacity_drops.restore(stored.get("capacity_drops") or {})
+        # Repairs a reload left showing: known again, so they clear when the
+        # capacity is back. After a restart they are raised again instead.
+        self._drop_issues = {issue_id for (domain, issue_id), issue in ir.async_get(self.hass).issues.items()
+                             if domain == DOMAIN and issue.active
+                             and issue_id.startswith(f"battery_capacity_drop_{self.config_entry.entry_id}_")}
         self.cloud_counters.restore(stored.get("cloud_energy") or {})
         answered = stored.get("wifi_fallback_answered")
         self._fallback_answered = answered if isinstance(answered, str) else None
@@ -2659,6 +2825,7 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     def _state_to_save(self) -> dict[str, Any]:
         return {"export_wanted": self.wanted["grid_export"],
                 "grid_charging_wanted": self.wanted["grid_charging"],
+                "tou_strategy_wanted": self.wanted[TOU_STRATEGY],
                 "grid_charging_by_dispatch": self.grid_charging_by_dispatch,
                 "reserve_by_dispatch": self.reserve_by_dispatch,
                 "remote_service_opened": self.remote_service_opened,
@@ -2671,6 +2838,7 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 "grid_check": self.grid_check.as_dict(),
                 "flows": self.flows.as_dict(),
                 "capacity_trend": self.capacity_trend.as_dict(),
+                "capacity_drops": self.capacity_drops.as_dict(),
                 "cloud_energy": self.cloud_counters.as_dict(),
                 "pack_names": dict(self._pack_names),
                 "wifi_fallback_answered": self._fallback_answered,
@@ -2863,6 +3031,7 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         await self._async_cloud_energy(data)
         await self._async_cloud_outages(data)
         await self._async_cloud_vpp(data)
+        await self._async_cloud_app_figures(data)
         now = time.monotonic()
         check_due = self._tariff_check_at is not None and now >= self._tariff_check_at
         if self.tariff_enabled and (check_due or self._tariff_at is None or now - self._tariff_at >= TARIFF_SECONDS):
@@ -2885,7 +3054,7 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._track_remote_service(data)
         self._check_cloud_writes(data)
         self._sync_cloud_issue()
-        for key in DROPPABLE_SETTINGS:
+        for key in (*DROPPABLE_SETTINGS, TOU_STRATEGY):
             data[f"{key}_restores"] = self.restores[key]
             data[f"{key}_last_restored"] = self.last_restored[key]
         data["health"] = await self._async_health(data)
@@ -2896,6 +3065,16 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._store.async_delay_save(self._state_to_save, 10)
         return data
 
+    def _components_wanted(self) -> bool:
+        """Once after a start, which makes the entities (off by default),
+        then only while one of them is enabled."""
+        if not self.extras.components_read:
+            return True
+        prefix = f"{self.din or self.config_entry.entry_id}_"
+        entities = er.async_entries_for_config_entry(er.async_get(self.hass), self.config_entry.entry_id)
+        return any(not entity.disabled and component_key(entity.unique_id.removeprefix(prefix))
+                   for entity in entities)
+
     async def _async_extras(self, data: dict[str, Any]) -> None:
         """Network status, registered keys, calibration delay and (when the
         poll doesn't read the gateway's config) site limits: read every
@@ -2904,12 +3083,16 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # Not over the read-only Wi-Fi client: these reads need the key.
         if data.get("local_ok") and not data.get("readonly") and extras.due():
             try:
-                await extras.async_read(limits=data.get("site_limits") is None)
+                await extras.async_read(limits=data.get("site_limits") is None,
+                                        components=self._components_wanted())
             except Exception as err:  # noqa: BLE001
                 _LOGGER.debug("Gateway extras read failed: %s", err)
         data["network"] = extras.network
         data["registered_keys"] = extras.keys
         data["calibration_delay"] = extras.calibration
+        data["firmware_updating"] = extras.firmware_updating
+        data["components"] = extras.components
+        data["load_programs"] = extras.programs
         if data.get("site_limits") is None:
             if self.cloud_only:
                 # The site info has the limits too (read-only there).
@@ -3112,7 +3295,8 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         cloud doesn't give one."""
         if not self.backends:
             return
-        answer = await self.hass.async_add_executor_job(self._cloud_programs)
+        due, self._vpp_read_due = self._vpp_read_due, False
+        answer = await self.hass.async_add_executor_job(self._cloud_programs, due)
         if answer is not None:
             self._vpp_answer = answer
         status = vpp_status(self._vpp_answer, dt_util.utcnow())
@@ -3127,18 +3311,59 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                           event.get("start"), event.get("end"), event.get("hold_start"))
         self._vpp = status
         data["vpp"] = status
+        self._follow_vpp_edge(status, due)
 
-    def _cloud_programs(self) -> dict[str, Any] | None:
+    def _follow_vpp_edge(self, status: dict[str, Any] | None, read: bool) -> None:
+        """Read the programs answer again right after the start and the end
+        of an event Tesla lists ahead, on top of the regular reads:
+        VPP_EDGE_SECONDS after it and, while Tesla still reports the state
+        from before, after each of VPP_EDGE_RETRY_SECONDS. read: this poll
+        read for it. The sensors keep following what Tesla reports."""
+        now = dt_util.utcnow()
+        edge = self._vpp_edge
+        if edge is not None and edge[0] <= now:
+            if not read:
+                return  # its read is on its way
+            retries = VPP_EDGE_RETRY_SECONDS[self._vpp_edge_reads:]
+            self._vpp_edge_reads += 1
+            if retries and (status or {}).get("event_active") is not edge[1]:
+                self._vpp_read_at(now + timedelta(seconds=retries[0]))
+                return
+            self._vpp_edge = edge = None
+        ahead = vpp_edge(status, now)
+        if ahead != edge:
+            self.async_cancel_vpp_read()
+            self._vpp_edge, self._vpp_edge_reads = ahead, 0
+            if ahead is not None:
+                self._vpp_read_at(ahead[0] + timedelta(seconds=VPP_EDGE_SECONDS))
+
+    def _vpp_read_at(self, when: datetime) -> None:
+        _LOGGER.debug("VPP programs: reading again at %s", when)
+        self._vpp_edge_unsub = async_track_point_in_utc_time(self.hass, self._async_vpp_read, when)
+
+    async def _async_vpp_read(self, _now: datetime) -> None:
+        self._vpp_edge_unsub = None
+        self._vpp_read_due = True
+        await self.async_request_refresh()
+
+    @callback
+    def async_cancel_vpp_read(self) -> None:
+        if self._vpp_edge_unsub is not None:
+            self._vpp_edge_unsub()
+            self._vpp_edge_unsub = None
+
+    def _cloud_programs(self, due: bool = False) -> dict[str, Any] | None:
         """Tesla's VPP programs answer from the first backup (in order) that
         gives one, read at most every VPP_SECONDS, and every
-        VPP_ENROLLED_SECONDS while it lists a program for the site; None when
-        none does. A backup without the endpoint (HTTP 404) isn't asked again."""
+        VPP_ENROLLED_SECONDS while it lists a program for the site, and now
+        when due (_follow_vpp_edge); None when none does. A backup without
+        the endpoint (HTTP 404) isn't asked again."""
         seconds = VPP_ENROLLED_SECONDS if self._vpp else VPP_SECONDS
         for backend in self.backends:
             if backend.failing or backend.vpp_unsupported:
                 continue
             now = time.monotonic()
-            if backend.vpp is None or now - backend.vpp[0] >= seconds:
+            if backend.vpp is None or due or now - backend.vpp[0] >= seconds:
                 answer = None
                 try:
                     answer = backend.get_client().get_programs()
@@ -3150,6 +3375,95 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             if backend.vpp[1] is not None:
                 return backend.vpp[1]
         return None
+
+    async def _async_cloud_app_figures(self, data: dict[str, Any]) -> None:
+        """The Tesla app's own day figures (Self-Powered, Energy Value) from
+        the cloud backup. The last ones stay while the cloud doesn't give
+        any; nothing is read while every sensor made from them is disabled."""
+        if not self.backends:
+            return
+        registry = er.async_get(self.hass)
+        din = self.din or self.config_entry.entry_id
+        made = {key: entity for key in APP_FIGURES
+                if (entity := registry.async_get(registry.async_get_entity_id("sensor", DOMAIN, f"{din}_{key}") or ""))}
+        # Before the sensors are made, and while one of them is enabled.
+        if not made or any(not entity.disabled for entity in made.values()):
+            awaited = frozenset(key for key in YESTERDAY_FIGURES if key in made and not made[key].disabled)
+            figures = await self.hass.async_add_executor_job(self._cloud_app_figures, awaited)
+            if figures is not None:
+                self._app_figures = figures
+        data["app_figures"] = self._app_figures
+
+    def _cloud_app_figures(self, awaited: frozenset[str] = frozenset()) -> dict[str, Any] | None:
+        """Today's shares so far and yesterday's figures, read at most every
+        CLOUD_APP_FIGURES_SECONDS (yesterday's every CLOUD_APP_YESTERDAY_SECONDS:
+        Tesla revises a day's figures after it ends); None when no backup
+        gives any. `awaited`: the sensors in use that show yesterday's figure;
+        while Tesla has none for one of them, it's asked for at every read.
+        The Owner API is asked first, whatever the
+        backups' order: it gives the Tesla app's own figures, while Tesla
+        Fleet's Energy Value lagged hours behind the app and had none for the
+        day yet (December 2026). A figure one backup doesn't give comes from
+        the next. A backup that has neither history kind isn't asked again."""
+        found: dict[str, Any] | None = None
+        for backend in sorted(self.backends, key=lambda backend: backend.name != BACKEND_OWNER):
+            if backend.failing or len(backend.figures_unsupported) == len(APP_FIGURE_KINDS):
+                continue
+            now = time.monotonic()
+            if backend.figures is None or now - backend.figures[0] >= CLOUD_APP_FIGURES_SECONDS:
+                backend.figures = (now, self._read_app_figures(backend, (backend.figures or (now, None))[1], awaited))
+            if backend.figures[1] is not None:
+                found = backend.figures[1] if found is None else _with_missing_figures(found, backend.figures[1])
+            if found is not None and _figures_complete(found):
+                break
+        return found
+
+    def _read_app_figures(self, backend: CloudBackend, last: dict[str, Any] | None,
+                          awaited: frozenset[str] = frozenset()) -> dict[str, Any] | None:
+        # Today's Energy Value isn't shown (see YESTERDAY_FIGURES): its
+        # shares only.
+        today = self._app_figures_of(backend, None, ("self_consumption",))
+        if today is None:
+            return None
+        before = today["day"] - timedelta(days=1)
+        yesterday = (last or {}).get("yesterday")
+        if yesterday is not None and yesterday["day"] != before:
+            yesterday = None
+        now = time.monotonic()
+        if (yesterday is None or backend.figures_yesterday_at is None
+                or now - backend.figures_yesterday_at >= CLOUD_APP_YESTERDAY_SECONDS):
+            backend.figures_yesterday_at = now
+            read = self._app_figures_of(backend, before, APP_FIGURE_KINDS)
+            if read is not None and read["day"] == before:  # not an answer for another day
+                yesterday = read
+        elif any(APP_FIGURES[key] not in yesterday for key in awaited):
+            # Tesla has no Energy Value for the day that ended until some time
+            # after midnight (none at 00:01, 5.07 at 02:01, December 2026).
+            read = self._app_figures_of(backend, before, ("savings",))
+            if read is not None and read["day"] == before:
+                yesterday = yesterday | read
+        return {"today": today, "yesterday": yesterday, "backend": backend.name,
+                "read_at": dt_util.utcnow().isoformat()}
+
+    @staticmethod
+    def _app_figures_of(backend: CloudBackend, day: date | None, kinds: tuple[str, ...]) -> dict[str, Any] | None:
+        """One day's figures (today's without a day): what each of the
+        history kinds gave for the same day. None when none gave any."""
+        figures: dict[str, Any] = {}
+        for kind in kinds:
+            if kind in backend.figures_unsupported:
+                continue
+            try:
+                client = backend.get_client()
+                read = client.get_self_powered(day) if kind == "self_consumption" else client.get_energy_value(day)
+            except Exception as err:  # noqa: BLE001
+                if getattr(err, "status", None) == 404:
+                    backend.figures_unsupported.add(kind)
+                _LOGGER.debug("%s %s history read failed: %s", backend.label, kind, scrub(err))
+                continue
+            if read is not None and figures.setdefault("day", read["day"]) == read["day"]:
+                figures |= read
+        return figures or None
 
     async def _async_cloud_energy(self, data: dict[str, Any]) -> None:
         """Without the gateway's counters: the lifetime and today's energy
@@ -3259,6 +3573,35 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 and isinstance(full, (int, float)) and not isinstance(full, bool)):
             self.capacity_trend.update(dt_util.now().date(), full / packs, packs)
         data["capacity_trend"] = self.capacity_trend.summary()
+        self._track_capacity_drops(data)
+
+    def _track_capacity_drops(self, data: dict[str, Any]) -> None:
+        """A repair for a pack whose full capacity fell suddenly, until it is
+        back. Full reads only, and not while the battery calibrates: its
+        capacity is being measured then. Left in place on unload, so Ignore
+        survives a reload; it goes with the config entry."""
+        packs = data.get("packs") or {}
+        calibrating = any(alert in self.alerts.since for alert in HELD_ALERTS)
+        if data.get("local_ok") and data.get("full_read", True) and packs and not calibrating:
+            self.capacity_drops.update(dt_util.now(), {sn: pack.get("full_kwh") for sn, pack in packs.items()})
+        dropped = self.capacity_drops.dropped()
+        prefix = f"battery_capacity_drop_{self.config_entry.entry_id}_"
+        for serial, drop in dropped.items():
+            if (issue_id := prefix + serial) in self._drop_issues:
+                continue
+            name = (packs.get(serial) or {}).get("name") or self._pack_names.get(serial) or DEFAULT_MODEL
+            _LOGGER.warning("%s: the full capacity of %s fell from %.2f to %.2f kWh", self._log_name, name,
+                            drop["from"], drop["to"])
+            self._drop_issues.add(issue_id)
+            ir.async_create_issue(
+                self.hass, DOMAIN, issue_id, is_fixable=False, severity=ir.IssueSeverity.WARNING,
+                translation_key="battery_capacity_drop",
+                translation_placeholders={"name": name, "before": f"{drop['from']:.1f}", "after": f"{drop['to']:.1f}",
+                                          "percent": str(round((1 - drop["to"] / drop["from"]) * 100))})
+        for issue_id in [known for known in self._drop_issues if known.removeprefix(prefix) not in dropped]:
+            _LOGGER.info("%s: a battery's full capacity is back", self._log_name)
+            self._drop_issues.discard(issue_id)
+            ir.async_delete_issue(self.hass, DOMAIN, issue_id)
 
     @callback
     def _sync_device(self) -> None:
@@ -3287,11 +3630,18 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             registry.async_update_device(device.id, **changes)
 
     def _track_outages(self, data: dict[str, Any]) -> None:
-        """Only the gateway's own readings count: unreachable is not an outage."""
+        """Only the gateway's own readings count: unreachable is not an outage.
+        Nor is an off-grid run: one started here, or one asked for elsewhere
+        (the gateway's alert for it, from a full read: a fast poll carries
+        the last full read's alerts)."""
         now = dt_util.utcnow()
         if data.get("local_ok"):
-            change = self.outages.update(data.get("grid_status"), now, self.intentional_off_grid())
-            if change is not None:
+            requested = data.get("full_read", True) and REQUESTED_ISLAND_ALERT in (data.get("alerts") or ())
+            change = self.outages.update(data.get("grid_status"), now, self.intentional_off_grid() or requested)
+            if change is not None and change.phase == "taken_back":
+                _LOGGER.info("The Powerwall is off-grid because it was asked to be (not from here): "
+                             "not counted as a grid outage")
+            elif change is not None:
                 if change.phase == "started":
                     _LOGGER.warning("Grid outage: the Powerwall reports the grid %s", data.get("grid_status"))
                 else:

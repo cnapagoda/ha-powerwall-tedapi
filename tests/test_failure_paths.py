@@ -261,7 +261,9 @@ class _DropsDuringACommand:
     ("_send_dispatch", (-3000, 120), lambda pw: pw.dispatches[-1] == (-3000, 120)),
     ("_send_resume", (), lambda pw: pw.resumes == 1),
     ("_set_solar_curtailment", (True,), lambda pw: pw.writes[-1][0] == "config"),
-], ids=["start max backup", "cancel max backup", "go off-grid", "reconnect", "dispatch", "resume", "curtailment"])
+    ("_set_tou_strategy", ("balanced",), lambda pw: pw.writes[-1] == ("tou_strategy", "balanced")),
+], ids=["start max backup", "cancel max backup", "go off-grid", "reconnect", "dispatch", "resume", "curtailment",
+        "strategy"])
 async def test_command_survives_a_poll_that_drops_the_connection(
         hass: HomeAssistant, fake_powerwall, method: str, args: tuple, sent) -> None:
     """2.7.0: a poll that fails while a command is on its way clears the

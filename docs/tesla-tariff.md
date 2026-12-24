@@ -113,7 +113,7 @@ How the fields work:
 |---|---|
 | `would_send` | The payload. |
 | `backend` | The backup it would go through. |
-| `warnings` | What Tesla would change or leave unpriced: negative rates (Tesla stores 0), sell rates above the buy rate (Tesla raises the buy rate to match), times of the week in no period (or in two), days of the year in no season (or in two), seasons without months, prices without a period and periods without a buy price, a missing `sell_tariff`, and `demand_charges` copied from `get_tariff` (a write doesn't need them). |
+| `warnings` | What Tesla would change or leave unpriced: negative rates (Tesla stores 0), sell rates above the buy rate (Tesla raises the buy rate to match), times of the week in no period (or in two), days of the year in no season (or in two), seasons without months, prices without a period and periods without a buy price, a missing `sell_tariff`, and `demand_charges` copied from `get_tariff` (a write doesn't need them). A sell tariff with its own `seasons` has its prices checked against those seasons, and its calendar warnings start with `sell tariff:`. |
 | `unchanged` | Whether these rates are the ones last sent or the ones Tesla already shows. |
 
 ```yaml

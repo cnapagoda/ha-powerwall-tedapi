@@ -221,6 +221,7 @@ The same command as *Go off-grid* in the Tesla app: the Powerwall opens its grid
 | `min_soc` | No | Reconnect when **Battery level** falls to this. Default: the backup reserve. |
 | `curtailment` | No | `true`: a last-resort way to limit solar on the Powerwall's own inputs, which off-grid only produce what the house and battery take. Such a run reconnects at 40 % (or the backup reserve, if higher) unless `min_soc` is given, at midnight, and once the daily limit is used up. Try Grid export *never* first; see [Safety](safety.md#going-off-grid). Signed connection only. |
 | `daily_limit_minutes` | No | With `curtailment`: off-grid time for curtailment allowed per day, 1–1440. Default 360 (6 hours). |
+| `black_start` | No | `true`: for a Powerwall that accepts the command and stays on the grid. After the 90 seconds it also sends Tesla's black start request and waits up to 90 seconds more. **Not tested on a real Powerwall**: see [Safety](safety.md#going-off-grid). Signed local connection only, not through Tesla's cloud. |
 | `config_entry_id` | No | Only with several Powerwalls. |
 
 How an off-grid run works:
@@ -241,7 +242,7 @@ data:
   min_soc: 50
 ```
 
-**Response** (optional): `off_grid_run`, `off_grid_since`, `reconnect_at`, `reconnect_below`, `curtailment`, `grid_status`, and the gateway's `response`.
+**Response** (optional): `off_grid_run`, `off_grid_since`, `reconnect_at`, `reconnect_below`, `curtailment`, `grid_status`, and the gateway's `response`; `black_start: true` when it took the black start request to go off-grid.
 
 The **Go off-grid** [button](entities.md#buttons) (disabled by default) starts a 60-minute run that reconnects at 30 % battery, or at the backup reserve if that's higher.
 

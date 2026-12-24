@@ -11,6 +11,12 @@ same commands through it (2.12.0, option): the checks then run on a reading
 up to one poll (5 minutes) old, and a reconnect needs Tesla's cloud. Not for
 curtailment.
 
+A gateway may accept the command and stay on the grid. With black_start
+(2.13.0, off unless asked for) Tesla's black start request is then sent too,
+which asks the gateway to start the transition now, and the wait starts
+again. Not tested on hardware; over the signed connection to the gateway
+itself only.
+
 A run for curtailment (2.9.0: solar on the Powerwall's own inputs is throttled
 to what the house and battery take while off-grid) has a higher battery floor,
 a daily limit and ends at midnight; reconnect_grid with curtailment_only ends
@@ -19,6 +25,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Callable
+from contextlib import suppress
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 import logging
@@ -57,6 +64,13 @@ def off_grid_store(hass: HomeAssistant, entry_id: str) -> Store[dict[str, Any]]:
     return Store(hass, 1, f"{DOMAIN}.{entry_id}.off_grid")
 
 
+class OffGridUnloaded(HomeAssistantError):
+    """The entry unloaded during a wait for the grid contactor."""
+
+    def __init__(self) -> None:
+        super().__init__(translation_domain=DOMAIN, translation_key="off_grid_wait_unloaded")
+
+
 @dataclass
 class OffGridState:
     started: datetime
@@ -83,6 +97,8 @@ class OffGridSession:
         self._issue = False
         # Off-grid time for curtailment already used today: (local date, s).
         self._curtailed: tuple[str, float] | None = None
+        # Set when the entry unloads: a wait for the contactor ends at once.
+        self._unloaded = asyncio.Event()
 
     @property
     def intentional(self) -> bool:
@@ -125,7 +141,13 @@ class OffGridSession:
     # ---- control ----
 
     async def async_go_off_grid(self, minutes: int | None, min_soc: float | None, *,
-                                curtailment: bool = False, daily_limit: int | None = None) -> dict[str, Any]:
+                                curtailment: bool = False, daily_limit: int | None = None,
+                                black_start: bool = False) -> dict[str, Any]:
+        if black_start and self.coordinator.cloud_only:
+            raise ServiceValidationError(
+                "A black start needs the signed (v1r) connection to the Powerwall itself",
+                translation_domain=DOMAIN, translation_key="black_start_needs_local",
+            )
         if curtailment and self.coordinator.cloud_only:
             # Off and on again by an automation, each reconnect depending on
             # Tesla's cloud: only over the signed connection.
@@ -168,9 +190,21 @@ class OffGridSession:
                 )
 
         self.starting = True
+        black_started = False
         try:
             result = await self.coordinator.async_send_island(True)
             status = await self._async_wait(lambda s: s != "UP")
+            if status is None and black_start:
+                black_started = await self._async_black_start()
+                if black_started:
+                    status = await self._async_wait(lambda s: s != "UP")
+        except OffGridUnloaded:
+            # The command was accepted, so the Powerwall may go off-grid: the
+            # run is saved, and watched when the entry loads again.
+            await self._async_save_run(minutes, min_soc, curtailment, left)
+            _LOGGER.warning("Unloaded while waiting for the Powerwall to go off-grid: the run is saved "
+                            "and watched when the integration loads again")
+            raise
         finally:
             self.starting = False
         if status is None:
@@ -179,22 +213,31 @@ class OffGridSession:
                 await self.coordinator.async_send_island(False)
             except HomeAssistantError as err:
                 _LOGGER.warning("Could not take back the off-grid request: %s", scrub(err))
-            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="off_grid_not_confirmed")
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="off_grid_black_start_failed" if black_start else "off_grid_not_confirmed")
 
-        now = dt_util.utcnow()
-        ends = now + timedelta(minutes=minutes) if minutes else None
-        if left is not None:
-            ends = min(ends or now + timedelta(seconds=left), now + timedelta(seconds=left))
         self._cancel_timers()
-        self.state = OffGridState(now, ends, min_soc, curtailment)
         self._retry_at = None
-        await self._store.async_save(self._state_to_save())
+        await self._async_save_run(minutes, min_soc, curtailment, left)
         self._arm()
         _LOGGER.warning("The Powerwall is off-grid (%s%s); it reconnects %s", status,
                         ", for curtailment" if curtailment else "", self._plan())
         self.coordinator.async_update_listeners()
         self.hass.async_create_task(self.coordinator.async_request_refresh())
-        return {**self.as_dict(), "grid_status": status, "response": result}
+        return {**self.as_dict(), "grid_status": status, "response": result,
+                **({"black_start": True} if black_started else {})}
+
+    async def _async_black_start(self) -> bool:
+        """The gateway accepted go off-grid and stayed on the grid: ask it
+        to start the transition now. False when it didn't take the request."""
+        _LOGGER.warning("The Powerwall accepted go off-grid and stayed on the grid: requesting a black start")
+        try:
+            await self.coordinator.async_send_black_start()
+        except HomeAssistantError as err:
+            _LOGGER.warning("The black start request failed: %s", scrub(err))
+            return False
+        return True
 
     async def async_reconnect(self, reason: str = "requested", *, curtailment_only: bool = False) -> dict[str, Any]:
         """Close the contactor (also when no run is known, e.g. one started in
@@ -202,6 +245,8 @@ class OffGridSession:
         With curtailment_only, only a run started here for curtailment."""
         if curtailment_only and not (self.state is not None and self.state.curtailment):
             return {"reconnected": False}
+        if self._unloaded.is_set():
+            raise OffGridUnloaded
         result = await self.coordinator.async_send_island(False)
         status = await self._async_wait(lambda s: s in ("UP", "SYNCING"))
         if status is None:
@@ -228,14 +273,20 @@ class OffGridSession:
         self.state = OffGridState(started, ends, stored.get("min_soc"), stored.get("curtailment") is True)
         data = self.coordinator.data or {}
         if data.get("local_ok") and data.get("grid_status") == "UP":
-            await self._async_end("reconnected_elsewhere")
-            return
-        _LOGGER.warning("An off-grid run started %s is still on; it reconnects %s", started, self._plan())
+            if (dt_util.utcnow() - started).total_seconds() > CONTACTOR_WAIT_SECONDS:
+                await self._async_end("reconnected_elsewhere")
+                return
+            # Saved moments ago (an unload right after the command): the
+            # contactor may still open, see _check.
+        else:
+            _LOGGER.warning("An off-grid run started %s is still on; it reconnects %s", started, self._plan())
         self._arm()
 
     def async_shutdown(self) -> None:
-        """Entry unloading: stop watching. A run stays saved and is watched again
-        when the entry loads; the Powerwall stays off-grid meanwhile."""
+        """Entry unloading: stop watching, and end a wait for the contactor.
+        A run stays saved and is watched again when the entry loads; the
+        Powerwall stays off-grid meanwhile."""
+        self._unloaded.set()
         self._cancel_timers()
         if self.state is not None:
             _LOGGER.warning("Unloading while the Powerwall is off-grid: it stays off-grid until "
@@ -261,18 +312,33 @@ class OffGridSession:
             out["curtailed"] = {"date": self._curtailed[0], "seconds": round(self._curtailed[1])}
         return out
 
+    async def _async_save_run(self, minutes: int | None, min_soc: float | None, curtailment: bool,
+                              left: float | None) -> None:
+        """A run that starts now, with at most `left` seconds (curtailment)."""
+        now = dt_util.utcnow()
+        ends = now + timedelta(minutes=minutes) if minutes else None
+        if left is not None:
+            ends = min(ends or now + timedelta(seconds=left), now + timedelta(seconds=left))
+        self.state = OffGridState(now, ends, min_soc, curtailment)
+        await self._store.async_save(self._state_to_save())
+
     async def _async_wait(self, done: Callable[[str], bool]) -> str | None:
         """The gateway's grid status once done() accepts it, or None after
-        CONTACTOR_WAIT_SECONDS."""
+        CONTACTOR_WAIT_SECONDS. Not past an unload (OffGridUnloaded): the
+        connection is closed then, and every read would fail."""
         deadline = time.monotonic() + CONTACTOR_WAIT_SECONDS
         poll = CONTACTOR_CLOUD_POLL_SECONDS if self.coordinator.cloud_only else CONTACTOR_POLL_SECONDS
-        while True:
+        while not self._unloaded.is_set():
             status = await self.coordinator.async_read_grid_status()
             if status is not None and done(status):
                 return status
+            if self._unloaded.is_set():
+                break
             if time.monotonic() >= deadline:
                 return None
-            await asyncio.sleep(poll)
+            with suppress(TimeoutError):
+                await asyncio.wait_for(self._unloaded.wait(), poll)
+        raise OffGridUnloaded
 
     def _arm(self) -> None:
         self._unsubs = [self.coordinator.async_add_listener(self._check)]
@@ -315,6 +381,10 @@ class OffGridSession:
         try:
             _LOGGER.warning("Reconnecting the Powerwall to the grid (%s)", reason)
             await self.async_reconnect(reason)
+        except OffGridUnloaded:
+            # Not a failure: the saved run is checked when the entry loads.
+            _LOGGER.info("Unloaded during the grid reconnect (%s): the off-grid run is checked when "
+                         "the integration loads again", reason)
         except HomeAssistantError as err:
             self._retry_at = time.monotonic() + RECONNECT_RETRY_SECONDS
             _LOGGER.error("Automatic grid reconnect (%s) failed, trying again in %s s: %s",

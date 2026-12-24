@@ -1,11 +1,11 @@
 # Safety
 
-**Disclaimer.** This integration is provided "as is", without warranty of any kind, under the MIT license. It controls electrical equipment through interfaces Tesla doesn't document, and nobody knows every way that could go wrong. You are responsible for how you use it: for staying within what your installation can safely carry, your network operator's rules (including export limits) and your Powerwall warranty. The author is not liable for any damage, loss, cost or penalty that results.
+**Disclaimer.** This integration is provided "as is", without warranty of any kind, under the MIT license. It controls electrical equipment, and nobody knows every way that could go wrong. You are responsible for how you use it: for staying within what your installation can safely carry, your network operator's rules (including export limits) and your Powerwall warranty. The author is not liable for any damage, loss, cost or penalty that results.
 
-This integration controls real electrical equipment through interfaces Tesla doesn't document. Monitoring is harmless. Changing settings is what the Tesla app does too. **Battery dispatch and going off-grid go further.** Read this page before you use them.
+This integration controls real electrical equipment. Monitoring is harmless. Changing settings is what the Tesla app does too. **Battery dispatch and going off-grid go further.** Read this page before you use them.
 
 > [!WARNING]
-> **Not affiliated with Tesla.** Tesla can change these interfaces at any time, and a firmware update may change how commands behave. You use the control features at your own risk.
+> **Not affiliated with Tesla.** A Powerwall firmware update may change how commands behave. You use the control features at your own risk.
 
 ## Battery dispatch
 
@@ -43,6 +43,7 @@ The Powerwall refuses what it can't deliver, but it doesn't know your wiring or 
 - Solar stops for about 30 seconds while the contactor switches.
 - Don't use it for long periods unattended. It's meant for testing your backup, with you nearby.
 - **Going off-grid to limit solar** (`curtailment: true`, or the last resort in the negative feed-in blueprint) switches the grid contactor each time it runs. That wears the contactor, and Tesla's warranty may not cover it. Use it only where Grid export *never* doesn't stop the export. Such runs reconnect at 40 % (or the backup reserve), after 6 hours a day by default, and at midnight.
+- **`black_start: true` is untested.** It sends a second Tesla command, only when the Powerwall accepted *Go off-grid* and stayed on the grid. Nobody has reported what a Powerwall does with it yet. Use it only while you are there to watch, and tell us what happened.
 
 The integration helps:
 

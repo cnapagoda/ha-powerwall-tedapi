@@ -236,6 +236,11 @@ DROPPABLE_SETTINGS = {
     "grid_export": ("customer_preferred_export_rule", "battery_ok"),
     "grid_charging": ("disallow_charge_from_grid_with_solar_installed", True),
 }
+# Time-Based Control's strategy in the gateway's config (strategy.TOU_mode):
+# the Tesla app's Cost Saving and Balanced. One chosen here is written back
+# when the gateway's config no longer has it, like the settings above.
+TOU_STRATEGY = "tou_strategy"
+TOU_STRATEGIES = ("economic", "balanced")
 # Experimental: Tesla's on-grid solar curtailment flag in the gateway's site_info.
 SOLAR_CURTAILMENT_KEY = "on_grid_solar_curtailment_enabled"
 # A restore of each setting is written at most this often; after a failed
@@ -289,11 +294,30 @@ CLOUD_HISTORY_SECONDS = 300
 # history category, which Tesla hasn't priced.
 CLOUD_BACKUP_TIME_SECONDS = 300
 CLOUD_OUTAGES_SECONDS = 3600
+# The Tesla app's own day figures (Impact: Self-Powered and Energy Value), from
+# the cloud backup: sensor key -> the field of the day's figures. Today's
+# shares are read at most every 30 minutes, the day before's shares and value
+# every 2 hours through the day (a value Tesla doesn't have yet every 30
+# minutes); not at all while every sensor made from them is disabled.
+APP_FIGURES = {"self_powered": "self_powered", "self_powered_solar": "solar",
+               "self_powered_powerwall": "battery", "energy_value": "value"}
+CLOUD_APP_FIGURES_SECONDS = 1800
+CLOUD_APP_YESTERDAY_SECONDS = 7200
+# The sensors that show the day before's figure, not today's: Tesla's Energy
+# Value for a day stays low until the day is over and is revised after it
+# (0.33 all day, 4.08 the next morning, December 2026).
+YESTERDAY_FIGURES = frozenset({"energy_value"})
 # Tesla's VPP programs answer (#62) is read every 30 minutes, and every 5
 # minutes while Tesla lists a program for the site: an event can come with 30
 # seconds' notice (#62, 19 Dec), and Tesla may end one early.
 VPP_SECONDS = 1800
 VPP_ENROLLED_SECONDS = 300
+# The start and end of an event Tesla lists ahead are known: the answer is read
+# again VPP_EDGE_SECONDS after each and, while Tesla still reports the state
+# from before, after each of VPP_EDGE_RETRY_SECONDS. Then the regular reads
+# go on.
+VPP_EDGE_SECONDS = 5
+VPP_EDGE_RETRY_SECONDS = (30, 60, 120)
 # Tesla tariff (cloud, optional): read every 6 hours.
 TARIFF_SECONDS = 6 * 3600
 # After a write, the tariff is read back after these waits (at 0, 1, 3, 7, 15
@@ -446,6 +470,7 @@ ATTR_MAX_SOC = "max_soc"
 ATTR_DURATION_MINUTES = "duration_minutes"
 ATTR_CONFIRM = "confirm"
 ATTR_CURTAILMENT = "curtailment"
+ATTR_BLACK_START = "black_start"
 ATTR_DAILY_LIMIT_MINUTES = "daily_limit_minutes"
 ATTR_CURTAILMENT_ONLY = "curtailment_only"
 ATTR_TARGET_SOC = "target_soc"

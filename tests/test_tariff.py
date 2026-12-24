@@ -451,6 +451,48 @@ async def test_option_offered_only_with_cloud(hass: HomeAssistant, fake_powerwal
     assert ("tesla_tariff" in advanced) is offered
 
 
+def test_check_write_sell_tariff_with_its_own_seasons() -> None:
+    # Buy prices for Summer and Winter, feed-in for one year-round season of
+    # the sell tariff's own: nothing to warn about.
+    whole_day = {"ALL": {"periods": [{**ALL_WEEK, "fromHour": 0, "toHour": 0}]}}
+    buy_seasons = {
+        "Summer": {"fromMonth": 1, "toMonth": 6, "fromDay": 1, "toDay": 30, "tou_periods": whole_day},
+        "Winter": {"fromMonth": 7, "toMonth": 12, "fromDay": 1, "toDay": 31, "tou_periods": whole_day}}
+    buy = {"Summer": {"rates": {"ALL": 0.3}}, "Winter": {"rates": {"ALL": 0.2}}}
+    assert tariff.check_write(_write(
+        seasons=buy_seasons, energy_charges=buy,
+        sell_tariff={"seasons": {"FeedIn": {**YEAR, "tou_periods": whole_day}},
+                     "energy_charges": {"FeedIn": {"rates": {"ALL": 0.08}}}})) == []
+
+    # The sell tariff's own calendar is checked like the buy side's, and its
+    # prices against its own seasons.
+    warnings = tariff.check_write(_write(
+        seasons=buy_seasons, energy_charges=buy,
+        sell_tariff={
+            "seasons": {
+                "FeedIn": {"fromMonth": 1, "toMonth": 6, "fromDay": 1, "toDay": 30, "tou_periods": {
+                    "A": {"periods": [{**ALL_WEEK, "fromHour": 0, "toHour": 12}]}}},
+                "Spare": {"tou_periods": {}}},
+            "energy_charges": {"FeedIn": {"rates": {"A": 0.08, "B": 0.05}}, "Summer": {"rates": {"ALL": 0.1}}}}))
+    assert warnings == [
+        "FeedIn.B has a sell price but no time periods",
+        "sell prices for season Summer, which isn't in sell_tariff.seasons",
+        "sell tariff: season Spare has no months, so Tesla treats it as inactive",
+        "sell tariff: 1 Jul-31 Dec is in no season",
+        *[f"sell tariff: FeedIn: {day} 12:00-24:00 is in no period" for day in tariff.DAYS[:5]],
+        "sell tariff: ... and 2 more gaps",
+    ]
+
+
+def test_check_write_sell_prices_on_the_buy_seasons() -> None:
+    # Without seasons of its own, the sell tariff's prices use the buy seasons.
+    warnings = tariff.check_write(_write(
+        seasons={"Y": {**YEAR, "tou_periods": {"ALL": {"periods": [{**ALL_WEEK, "fromHour": 0, "toHour": 0}]}}}},
+        energy_charges={"Y": {"rates": {"ALL": 0.3}}},
+        sell_tariff={"energy_charges": {"Y": {"rates": {"ALL": 0.08}}, "Other": {"rates": {"ALL": 0.05}}}}))
+    assert warnings == ["sell prices for season Other, which isn't in seasons"]
+
+
 def test_check_write_with_only_empty_seasons() -> None:
     warnings = tariff.check_write(_write(seasons={"Winter": {"tou_periods": {}}},
                                          energy_charges={"ALL": {"rates": {"ALL": 0.3}}},

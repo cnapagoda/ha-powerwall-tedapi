@@ -6,9 +6,22 @@
         "title": "Tesla Powerwall TEDAPI",
         "description": "Die Powerwall in deinem Netzwerk finden. Signierter Zugriff (v1r) bietet lokale Messwerte, lokale Steuerung und Batteriesteuerung (Dispatch); dieser Assistent kann den dafür nötigen Schlüssel registrieren.",
         "menu_options": {
+          "core_powerwall": "Einstellungen der Powerwall-Integration von Home Assistant verwenden",
           "gateway": "Gateway-Adresse eingeben",
           "scan": "Mein Netzwerk durchsuchen (dauert etwa 20 Sekunden)",
           "cloud_only": "Nur Cloud: keine lokale Verbindung (Tesla-Anmeldung)"
+        }
+      },
+      "core_powerwall": {
+        "title": "Aus der Powerwall-Integration",
+        "description": "Die **Tesla Powerwall**-Integration von Home Assistant ist für ein Gateway eingerichtet, das hier noch nicht eingerichtet ist. Dessen Adresse und Kundenpasswort werden im nächsten Schritt eingetragen.\n\nDas **Gateway-Passwort** vom QR-Aufkleber geben Sie weiterhin selbst ein; danach registrieren Sie einen Schlüssel (eine Tesla-Anmeldung) oder wählen eine andere Verbindung.\n\nEs wird nichts verschoben: Die Entitäten dieser Integration und ihr Verlauf bleiben, wie sie sind, und diese Integration legt ihre eigenen an. Beide können nebeneinander laufen.",
+        "data": {
+          "core_entry": "Eintrag der Powerwall-Integration",
+          "disable_core": "Die Powerwall-Integration deaktivieren, wenn die Einrichtung abgeschlossen ist"
+        },
+        "data_description": {
+          "core_entry": "Das Gateway, das hier eingerichtet wird.",
+          "disable_core": "Ihre Entitäten werden nicht verfügbar und behalten ihren Verlauf. Es wird nichts gelöscht: Unter Einstellungen > Geräte & Dienste lässt sie sich jederzeit wieder aktivieren."
         }
       },
       "scan": {
@@ -343,7 +356,7 @@
               "dispatch_stale_minutes": "Ein Laden oder Entladen wird nur mit einem höchstens so alten Batteriestand gestartet oder verlängert (1–5 Minuten, Standard 2; nie weniger als 2½ Abfrageintervalle). Während einer Steuerung ignoriert die Powerwall ihre Notstromreserve, und ihre Grenzen werden gegen diesen Stand geprüft: jede Minute mehr lässt eine 10-kW-Steuerung etwa 0,17 kWh weiter über eine Grenze laufen. Nur erhöhen, wenn eine langsame Verbindung Steuerungen immer wieder pausiert.",
               "dispatch_grid_charging": "Eine Lade-Steuerung (auch `charge_to`) schaltet Laden aus dem Netz ein, wenn es aus ist, damit sie aus dem Netz laden kann, und schaltet es am Ende der Steuerung wieder aus, sofern es zwischendurch nicht geändert wurde. Laden aus dem Netz kann je nach Tarif Geld kosten.",
               "dispatch_reserve_fallback": "Lehnt die Firmware der Powerwall Batteriebefehle vom Schlüssel dieser Integration ab (Powerwall 3 Firmware 27.2.0), laufen `charge_to` und das Einfrieren „nur laden“ stattdessen über die Notstromreserve: Sie wird auf den Zielstand gesetzt (100 % beim Einfrieren) und am Ende des Dispatch zurückgesetzt, auch nach einem Neustart. Aus dem Netz lädt die Batterie dann nur, wenn Netzladen eingeschaltet ist (oder die Option oben es einschaltet). `dispatch_battery_power`, `discharge_to` und das Einfrieren „nur entladen“ haben kein Gegenstück und bleiben abgelehnt.",
-              "dispatch_cloud_relay": "Lehnt die Firmware der Powerwall Batterie-Dispatch oder Resume vom Schlüssel dieser Integration ab (Powerwall 3 Firmware 27.2.0), wird derselbe Befehl mit diesem Schlüssel noch einmal über Teslas Cloud gesendet (ein undokumentiertes Relais). Das Gateway nimmt ihn an, solange in der Tesla-App der **Fernwartungszugriff** (Remote Service Access) eingeschaltet ist (Einstellungen → Zugriff verwalten; bleibt 30 Tage an). Ist er aus, öffnet die Integration ihn jeweils für 30 Minuten und schließt ihn wieder, wenn die Befehle enden (in dieser Zeit kann auch der Tesla-Support das Gateway erreichen); ein in der Tesla-App geöffnetes Fenster wird nie verändert. Befehle gelten dann 5 Minuten und werden alle 2½ Minuten erneuert: etwa 24 Cloud-Anfragen pro Stunde, über das Tesla-Konto kostenlos; bei einer eigenen Tesla-Fleet-App laufen sie über einen Endpunkt, den Tesla weder dokumentiert noch bepreist, und können daher kostenpflichtig sein. Ein Einfrieren folgt den Messwerten nur bei diesen Erneuerungen. Nur Cloud, mit **Gateway über Teslas Cloud lesen** an: Jeder Batteriebefehl geht diesen Weg (Batterie-Dispatch, `charge_to`, `discharge_to`, das Einfrieren und seine Tasten); seine Grenzen werden an einem bis zu 2½ Abfragen (12½ Minuten) alten Batteriestand geprüft. Auch ein Max-Backup wird über Teslas Cloud gestartet und beendet."
+              "dispatch_cloud_relay": "Lehnt die Firmware der Powerwall Batterie-Dispatch oder Resume vom Schlüssel dieser Integration ab (Powerwall 3 Firmware 27.2.0), wird derselbe Befehl mit diesem Schlüssel noch einmal über Teslas Cloud gesendet. Das Gateway nimmt ihn an, solange in der Tesla-App der **Fernwartungszugriff** (Remote Service Access) eingeschaltet ist (Einstellungen → Zugriff verwalten; bleibt 30 Tage an). Ist er aus, öffnet die Integration ihn jeweils für 30 Minuten und schließt ihn wieder, wenn die Befehle enden (in dieser Zeit kann auch der Tesla-Support das Gateway erreichen); ein in der Tesla-App geöffnetes Fenster wird nie verändert. Befehle gelten dann 5 Minuten und werden alle 2½ Minuten erneuert: etwa 24 Cloud-Anfragen pro Stunde, über das Tesla-Konto kostenlos; bei einer eigenen Tesla-Fleet-App laufen sie über einen Endpunkt, den Tesla nicht bepreist, und können daher kostenpflichtig sein. Ein Einfrieren folgt den Messwerten nur bei diesen Erneuerungen. Nur Cloud, mit **Gateway über Teslas Cloud lesen** an: Jeder Batteriebefehl geht diesen Weg (Batterie-Dispatch, `charge_to`, `discharge_to`, das Einfrieren und seine Tasten); seine Grenzen werden an einem bis zu 2½ Abfragen (12½ Minuten) alten Batteriestand geprüft. Auch ein Max-Backup wird über Teslas Cloud gestartet und beendet."
             }
           },
           "advanced": {
@@ -358,7 +371,7 @@
             "data_description": {
               "tesla_tariff": "Den Tarif, den Tesla für die zeitbasierte Steuerung nutzt, über das Cloud-Backup lesen (Sensoren, Kalender und Aktionen zum Lesen/Setzen). Nur Cloud.",
               "cloud_readings": "Solange das Gateway nicht erreichbar ist, Leistung, Batteriestand und Batterieenergie (verbleibend und volle Kapazität) stattdessen aus dem Cloud-Backup anzeigen (sie tragen das Attribut `source: cloud` und können einige Minuten alt sein). Netzstatus und Netz verbunden nutzen ebenfalls das Cloud-Backup, wenn ein aktueller Netzstatus vorliegt. Energiezähler bleiben nicht verfügbar. Aus: alle Messwerte sind nicht verfügbar, bis das Gateway antwortet.",
-              "cloud_relay": "Nur Cloud, mit registriertem Schlüssel: Das Gateway selbst wird über Teslas Cloud gelesen (ein nicht dokumentiertes Relais), alle 5 Minuten, nur lesend. Fügt die Entitäten des Gateways hinzu: Meldungen, Batteriemodule, Firmware, Phasen, Wechselrichtertemperaturen. Bei einer eigenen Tesla-Fleet-App sind das pro Lesevorgang mehrere Anfragen an einen Endpunkt, den Tesla weder dokumentiert noch bepreist; sie können kostenpflichtig sein. Änderungen laufen weiter über die Cloud-Sicherung. Lädt die Integration neu.",
+              "cloud_relay": "Nur Cloud, mit registriertem Schlüssel: Das Gateway selbst wird über Teslas Cloud gelesen, alle 5 Minuten, nur lesend. Fügt die Entitäten des Gateways hinzu: Meldungen, Batteriemodule, Firmware, Phasen, Wechselrichtertemperaturen. Bei einer eigenen Tesla-Fleet-App sind das pro Lesevorgang mehrere Anfragen an einen Endpunkt, den Tesla nicht bepreist; sie können kostenpflichtig sein. Änderungen laufen weiter über die Cloud-Sicherung. Lädt die Integration neu.",
               "off_grid_cloud_relay": "Nur Cloud, mit **Gateway über Teslas Cloud lesen** an: `go_off_grid`, `reconnect_grid` und ihre Tasten senden den Befehl mit dem registrierten Schlüssel über Teslas Cloud. Das Wiederverbinden am Ende eines Laufs geht denselben Weg: Solange Teslas Cloud oder deine Internetverbindung ausfällt, kann Home Assistant die Powerwall nicht wieder verbinden (eine Reparaturmeldung weist darauf hin, und es wird jede Minute erneut versucht). Der Batteriestand, der einen Lauf beendet, wird alle 5 Minuten gelesen. Nicht für Läufe zur Abregelung. Lädt die Integration neu.",
               "diagnostics_gateway_config": "Die Konfiguration des Gateways zu Diagnose-Downloads hinzufügen, ohne Seriennummern, Standort, Namen und Zugangsdaten. Hilfreich für Fehlerberichte."
             }
@@ -466,6 +479,31 @@
       "grid_connected": {
         "name": "Netz verbunden"
       },
+      "grid_ok": {
+        "name": "Netz OK"
+      },
+      "microgrid_ok": {
+        "name": "Inselnetz OK"
+      },
+      "grid_contactor_closed": {
+        "name": "Netzschütz geschlossen",
+        "state_attributes": {
+          "island_mode": {
+            "name": "Inselmodus"
+          }
+        }
+      },
+      "site_running": {
+        "name": "Anlage in Betrieb",
+        "state_attributes": {
+          "shutdown_reasons": {
+            "name": "Abschaltgründe"
+          }
+        }
+      },
+      "site_manager_running": {
+        "name": "Site Manager in Betrieb"
+      },
       "dispatch_active": {
         "name": "Dispatch aktiv"
       },
@@ -479,6 +517,9 @@
             "name": "Von der Integration geöffnet"
           }
         }
+      },
+      "firmware_updating": {
+        "name": "Firmware-Aktualisierung"
       },
       "alert_problem": {
         "name": "Problem"
@@ -586,6 +627,13 @@
           "pv_only": "Nur Solar",
           "never": "Deaktiviert"
         }
+      },
+      "tou_strategy": {
+        "name": "Strategie der zeitbasierten Steuerung",
+        "state": {
+          "economic": "Kosten sparen",
+          "balanced": "Ausgewogen"
+        }
       }
     },
     "sensor": {
@@ -635,6 +683,9 @@
       },
       "grid_frequency": {
         "name": "Netzfrequenz"
+      },
+      "home_frequency": {
+        "name": "Hausfrequenz"
       },
       "grid_voltage": {
         "name": "Netzspannung"
@@ -695,6 +746,18 @@
       "vpp_event": {
         "name": "VPP-Ereignis"
       },
+      "self_powered": {
+        "name": "Eigenversorgung heute"
+      },
+      "self_powered_solar": {
+        "name": "Eigenversorgung aus Solar heute"
+      },
+      "self_powered_powerwall": {
+        "name": "Eigenversorgung aus der Powerwall heute"
+      },
+      "energy_value": {
+        "name": "Geschätzter Energiewert gestern"
+      },
       "inverter_ambient_temperature": {
         "name": "Wechselrichter-Umgebungstemperatur"
       },
@@ -721,6 +784,45 @@
           },
           "updated_at": {
             "name": "Aktualisiert am"
+          }
+        }
+      },
+      "inverter_firmware": {
+        "name": "Wechselrichter-Firmware",
+        "state_attributes": {
+          "state": {
+            "name": "Zustand"
+          }
+        }
+      },
+      "safety_firmware": {
+        "name": "Firmware der Sicherheitssteuerung"
+      },
+      "battery_firmware": {
+        "name": "Firmware Batterie {number}",
+        "state_attributes": {
+          "state": {
+            "name": "Zustand"
+          },
+          "connection": {
+            "name": "Verbindung"
+          },
+          "part_number": {
+            "name": "Teilenummer"
+          }
+        }
+      },
+      "batteries_connected": {
+        "name": "Verbundene Batterien",
+        "state_attributes": {
+          "present": {
+            "name": "Vorhanden"
+          },
+          "expected": {
+            "name": "Erwartet"
+          },
+          "state": {
+            "name": "Zustand"
           }
         }
       },
@@ -802,6 +904,15 @@
       },
       "string_current": {
         "name": "PV-Eingang {string} Strom"
+      },
+      "string_state": {
+        "name": "PV-Eingang {string} Status",
+        "state": {
+          "active": "Aktiv",
+          "active_parallel": "Aktiv (parallel)",
+          "standby": "Standby",
+          "disabled": "Deaktiviert"
+        }
       },
       "setup_health": {
         "name": "Einrichtungsstatus",
@@ -999,6 +1110,20 @@
       "tariff_sell_price": {
         "name": "Tarif Einspeisepreis"
       },
+      "grid_code": {
+        "name": "Netzcode",
+        "state_attributes": {
+          "country": {
+            "name": "Land"
+          },
+          "distributor": {
+            "name": "Netzbetreiber"
+          },
+          "utility": {
+            "name": "Energieversorger"
+          }
+        }
+      },
       "network_connection": {
         "name": "Netzwerkverbindung",
         "state": {
@@ -1025,6 +1150,17 @@
       },
       "calibration_delays_left": {
         "name": "Verbleibende Kalibrierungsaufschübe"
+      },
+      "load_programs": {
+        "name": "Lastprogramme",
+        "state_attributes": {
+          "active": {
+            "name": "Aktiv"
+          },
+          "inactive": {
+            "name": "Inaktiv"
+          }
+        }
       },
       "pack_cell_temp_min": {
         "name": "{pack} minimale Zelltemperatur"
@@ -1223,8 +1359,17 @@
     "off_grid_not_confirmed": {
       "message": "Die Powerwall hat den Befehl angenommen, sich aber nicht innerhalb von 90 Sekunden vom Netz getrennt. Die Anfrage wurde zurückgenommen."
     },
+    "off_grid_black_start_failed": {
+      "message": "Die Powerwall hat den Befehl angenommen, blieb aber auch nach der Schwarzstart-Anfrage am Netz. Die Anfrage wurde zurückgenommen. Details stehen im Protokoll."
+    },
+    "black_start_needs_local": {
+      "message": "Ein Schwarzstart braucht die signierte Verbindung (v1r) zur Powerwall selbst: Er wird nicht über Teslas Cloud gesendet."
+    },
     "reconnect_not_confirmed": {
       "message": "Die Powerwall hat den Befehl angenommen, aber nicht innerhalb von 90 Sekunden mit der Netzsynchronisierung begonnen. Prüfe, ob Netzstrom da ist, und die Tesla-App."
+    },
+    "off_grid_wait_unloaded": {
+      "message": "Die Integration wurde entladen oder neu geladen, während sie auf die Powerwall wartete. Prüfe den Netzstatus, sobald sie wieder geladen ist."
     },
     "target_reached": {
       "message": "Der Akku steht schon bei {soc} % und damit jenseits des Ziels von {target} %."
@@ -1444,6 +1589,10 @@
         "daily_limit_minutes": {
           "name": "Tageslimit",
           "description": "Mit Zur Abregelung: pro Tag erlaubte netzgetrennte Zeit zur Abregelung (Standard 6 Stunden)."
+        },
+        "black_start": {
+          "name": "Schwarzstart",
+          "description": "Für eine Powerwall, die den Befehl annimmt und am Netz bleibt: nach den 90 Sekunden zusätzlich Teslas Schwarzstart-Anfrage senden (sie bittet die Powerwall, die Netztrennung jetzt zu beginnen) und bis zu 90 Sekunden länger warten. Nicht an einer echten Powerwall getestet: auf eigenes Risiko. Nur über die signierte lokale Verbindung, nicht über Teslas Cloud."
         }
       }
     },
@@ -1718,6 +1867,10 @@
     "wrong_gateway": {
       "title": "Unter der Adresse von {name} antwortet eine andere Powerwall",
       "description": "Das Gateway unter der für {name} eingetragenen Adresse ist eine andere Powerwall (ihre Kennung passt nicht), zum Beispiel nachdem der Router die Adresse einem anderen Gerät gegeben hat. Von ihm wird nichts gelesen und nichts an es gesendet. Trage unter **Neu konfigurieren** die richtige Adresse ein (eine feste Adresse oder DHCP-Reservierung für das Gateway verhindert das). Dieser Hinweis verschwindet, sobald das eigene Gateway von {name} dort wieder antwortet."
+    },
+    "battery_capacity_drop": {
+      "title": "Eine Powerwall-Batterie hat plötzlich Kapazität verloren",
+      "description": "Die volle Kapazität von **{name}** ist innerhalb von ein bis zwei Tagen von {before} kWh auf {after} kWh gefallen ({percent}% weniger). Eine Batterie verliert normalerweise 1 bis 3% pro Jahr, das ist also keine gewöhnliche Alterung: Es kann eine von Tesla gesetzte Begrenzung oder ein Fehler in der Batterie sein.\n\nPrüfe die Batterie in der Tesla-App und wende dich an Tesla oder deinen Installateur, wenn es so bleibt. Dieser Hinweis verschwindet von selbst, sobald die Kapazität wieder da ist."
     }
   },
   "selector": {

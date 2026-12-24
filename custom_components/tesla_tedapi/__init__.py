@@ -17,6 +17,8 @@ from homeassistant.helpers.typing import ConfigType
 import voluptuous as vol
 
 from .const import (
+    APP_FIGURES,
+    ATTR_BLACK_START,
     ATTR_CONFIG_ENTRY_ID,
     ATTR_CONFIRM,
     ATTR_CURTAILMENT,
@@ -91,7 +93,9 @@ CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 # backup), by the key in their unique id ("<DIN>_<key>"). Once the entry no
 # longer makes them, they're removed from the entity registry rather than
 # left unavailable (2.9.0); their history stays in the recorder.
-CLOUD_ONLY_KEYS = frozenset({"storm_watch", "storm_watch_active", "grid_services_active", "off_grid_reserve"})
+CLOUD_ONLY_KEYS = frozenset({"storm_watch", "storm_watch_active", "grid_services_active", "off_grid_reserve",
+                             "backup_capable", "permission_to_operate", "vpp_backup_reserve", "vpp_event_active",
+                             "vpp_event", *APP_FIGURES})
 CLOUD_ONLY_PREFIXES = ("wall_connector_",)
 TARIFF_KEYS = frozenset({"tesla_tariff", "tariff_buy_price", "tariff_sell_price", "buy_tariff", "sell_tariff"})
 CONTROL_KEYS = frozenset({"backup_reserve", "grid_charging", "operation_mode", "grid_export"})
@@ -156,6 +160,7 @@ GO_OFF_GRID_SCHEMA = vol.Schema({
     vol.Optional(ATTR_CURTAILMENT, default=False): cv.boolean,
     vol.Optional(ATTR_DAILY_LIMIT_MINUTES): vol.All(
         vol.Coerce(int), vol.Range(min=1, max=OFF_GRID_MAX_MINUTES)),
+    vol.Optional(ATTR_BLACK_START, default=False): cv.boolean,
 })
 RECONNECT_GRID_SCHEMA = vol.Schema({
     vol.Optional(ATTR_CONFIG_ENTRY_ID): cv.string,
@@ -294,7 +299,8 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             )
         return await _off_grid(hass, call).async_go_off_grid(
             call.data.get(ATTR_DURATION_MINUTES), call.data.get(ATTR_MIN_SOC),
-            curtailment=call.data[ATTR_CURTAILMENT], daily_limit=call.data.get(ATTR_DAILY_LIMIT_MINUTES))
+            curtailment=call.data[ATTR_CURTAILMENT], daily_limit=call.data.get(ATTR_DAILY_LIMIT_MINUTES),
+            black_start=call.data[ATTR_BLACK_START])
 
     async def reconnect_grid(call: ServiceCall) -> ServiceResponse:
         return await _off_grid(hass, call).async_reconnect(curtailment_only=call.data[ATTR_CURTAILMENT_ONLY])
@@ -384,6 +390,7 @@ async def async_migrate_entry(hass: HomeAssistant, entry: TedapiConfigEntry) -> 
 async def async_setup_entry(hass: HomeAssistant, entry: TedapiConfigEntry) -> bool:
     await hass.async_add_executor_job(mask_library_logs)
     coordinator = TedapiCoordinator(hass, entry)
+    entry.async_on_unload(coordinator.async_cancel_vpp_read)
     await coordinator.async_load_state()
     try:
         await coordinator.async_config_entry_first_refresh()
@@ -568,6 +575,9 @@ async def async_remove_entry(hass: HomeAssistant, entry: TedapiConfigEntry) -> N
     # Unload leaves this one, so Ignore survives a reload. Removing the entry
     # is when it goes.
     ir.async_delete_issue(hass, DOMAIN, f"powerwall_follower_hidden_{entry.entry_id}")
+    for domain, issue_id in list(ir.async_get(hass).issues):
+        if domain == DOMAIN and issue_id.startswith(f"battery_capacity_drop_{entry.entry_id}_"):
+            ir.async_delete_issue(hass, DOMAIN, issue_id)
     if entry.options.get(CONF_MQTT_PUBLISH):
         from .mqtt_bridge import async_clear, base_topic  # noqa: PLC0415
 
