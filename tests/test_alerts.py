@@ -19,6 +19,7 @@ from custom_components.tesla_tedapi.alerts import (
     CalibrationTracker,
     calibrating,
     describe,
+    forced_export,
     level,
     problem_after,
     summary,
@@ -475,3 +476,124 @@ async def test_calibration_hold_lasts_until_the_next_full_read(hass: HomeAssista
     assert "CalibrationRequested" not in coordinator.alerts.since
     assert hass.states.get(calibrating_id).state == "off"
     assert coordinator.calibration.last_end == "cleared"
+
+
+# ---- 2.13.1 (#68): a request that stays listed is not a calibration ----
+
+REQUESTED = "2026-12-16T02:04:28+00:00"
+
+
+def _hours(hours: float) -> datetime:
+    return _t(REQUESTED) + timedelta(hours=hours)
+
+
+def test_request_already_listed_at_the_first_reading_does_not_count() -> None:
+    t = CalibrationTracker()
+    req = _row("CalibrationRequested", REQUESTED)
+    t.update([req], _hours(0), first=True)
+    t.update([req], _hours(1))
+    # Kept across a restart.
+    again = CalibrationTracker()
+    again.restore(t.as_dict())
+    again.update([req], _hours(2))
+    assert again.attributes() == {"started": None, "last_ended": None, "last_end": None}
+    # A new request does count.
+    new = _row("CalibrationRequested", "2026-12-18T00:00:00+00:00")
+    again.update([new], _t("2026-12-18T00:00:00+00:00"))
+    assert again.attributes()["started"] == "2026-12-18T00:00:00+00:00"
+
+
+def test_request_without_a_calibration_stops_counting() -> None:
+    t = CalibrationTracker()
+    req = _row("CalibrationRequested", REQUESTED)
+    t.update([req], _hours(0))
+    t.update([req], _hours(95))  # the app postpones by up to 3 days
+    assert t.started == _t(REQUESTED)
+    t.update([req], _hours(96))
+    # Not a calibration that ended: none was seen.
+    assert t.attributes() == {"started": None, "last_ended": None, "last_end": None}
+    t.update([], _hours(97))
+    assert t.attributes() == {"started": None, "last_ended": None, "last_end": None}
+
+
+def test_stuck_calibration_saved_by_an_older_version_is_corrected() -> None:
+    t = CalibrationTracker()
+    t.restore({"started": REQUESTED, "last_ended": None, "last_end": None, "ended_request": None})
+    t.update([_row("CalibrationRequested", REQUESTED)], _hours(9 * 24))
+    assert t.started is None
+
+
+def test_export_against_the_settings_makes_a_request_count_again() -> None:
+    t = CalibrationTracker()
+    req = _row("CalibrationRequested", REQUESTED)
+    t.update([req], _hours(0), first=True)
+    t.update([req], _hours(200), exporting=True)
+    t.update([req], _hours(200.1), exporting=True)
+    assert t.started is None  # too short: a load switched off, a VPP event not read yet
+    t.update([req], _hours(200.12))
+    t.update([req], _hours(201), exporting=True)
+    t.update([req], _hours(201.2), exporting=True)
+    assert t.started == _hours(201)
+    # On for a day after the export, or until an end alert.
+    t.update([req], _hours(225))
+    assert t.started == _hours(201)
+    t.update([req, _row("BMS_a045_SW_SOC_Change", _hours(225.1).isoformat())], _hours(225.1))
+    assert t.started is None and t.last_end == "recalibrated"
+
+
+def test_postponed_from_here_counts_until_it_has_run() -> None:
+    t = CalibrationTracker()
+    req = _row("CalibrationRequested", REQUESTED)
+    t.postponed(24, _hours(0))  # nothing to postpone
+    assert t.until is None
+    t.update([req], _hours(0))
+    t.postponed(168, _hours(1))
+    t.update([req], _hours(192))
+    assert t.started == _t(REQUESTED)
+    t.update([req], _hours(194))
+    assert t.started is None
+
+
+def test_battery_calibration_alert_always_counts() -> None:
+    t = CalibrationTracker()
+    rows = [_row("CalibrationRequested", REQUESTED), _row("BatteryCalibration", REQUESTED)]
+    t.update(rows, _hours(0), first=True)
+    t.update(rows, _hours(200))
+    assert t.started == _t(REQUESTED)
+
+
+def test_forced_export() -> None:
+    data = {"battery_power": 9400, "grid_power": -8800, "operation_mode": "autonomous", "grid_export": "pv_only"}
+    assert forced_export(data, False)
+    assert forced_export({**data, "operation_mode": "self_consumption", "grid_export": "battery_ok"}, False)
+    assert not forced_export({**data, "grid_export": "battery_ok"}, False)  # allowed
+    assert not forced_export({**data, "operation_mode": None, "grid_export": None}, False)
+    assert not forced_export(data, True)  # a dispatch from here
+    assert not forced_export({**data, "vpp": {"event_active": True}}, False)
+    assert not forced_export({**data, "cloud_extras": {"grid_services_active": True}}, False)
+    assert not forced_export({**data, "grid_power": -200}, False)
+    assert not forced_export({**data, "battery_power": 1279}, False)
+    assert not forced_export({**data, "grid_power": None}, False)
+
+
+async def test_calibrating_off_for_a_request_there_at_setup(hass: HomeAssistant, fake_powerwall, freezer) -> None:
+    fake_powerwall.alert_list = ["SystemConnectedToGrid", "CalibrationRequested"]
+    entry = MockConfigEntry(domain=DOMAIN, unique_id=DIN, data=V1R, title="Powerwall")
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    calibrating_id = _eid(hass, "binary_sensor", "battery_calibrating")
+    assert hass.states.get(calibrating_id).state == "off"
+    coordinator = entry.runtime_data.coordinator
+    freezer.tick(timedelta(seconds=30))
+    await coordinator.async_refresh()
+    await hass.async_block_till_done()
+    assert hass.states.get(calibrating_id).state == "off"
+    assert "CalibrationRequested" in coordinator.data["alerts_listed"]
+    # A real calibration, against the settings.
+    with patch("custom_components.tesla_tedapi.coordinator.forced_export", return_value=True):
+        for _ in range(2):
+            freezer.tick(timedelta(minutes=10))
+            await coordinator.async_refresh()
+            await hass.async_block_till_done()
+    assert hass.states.get(calibrating_id).state == "on"

@@ -65,6 +65,7 @@ More cards in [Dashboards](dashboards.md).
 Now and then the Powerwall calibrates its battery's charge level. It runs the battery almost empty, **at full power and exporting whatever the operation mode and export setting**, then charges it to full. With a feed-in price below zero that can cost money.
 
 - **Battery calibrating** (binary sensor) is on while a calibration runs, and while one postponed in the Tesla app waits. Its attributes say when it started, and when and how the last one ended.
+- The Powerwall can keep listing `CalibrationRequested` with no calibration coming. So **Battery calibrating** turns off after 4 days without one, and stays off for a request that was already listed when you added the integration. It turns on again if the battery exports at high power for 10 minutes although the settings don't allow it. **Active alerts** shows the request either way.
 - The alert is `CalibrationRequested`, a status alert. On a Powerwall 3 it appears as the calibration starts, not ahead of it; some firmware also reports `BatteryCalibration`.
 - The **[Calibration alert](automations.md#blueprints)** blueprint sends a notification with a button to postpone it. The Tesla app can postpone it too.
 - The **Delay battery calibration** button postpones it by 24 hours. It's available while **Battery calibrating** is on and a delay is left.

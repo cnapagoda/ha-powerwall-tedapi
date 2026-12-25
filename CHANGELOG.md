@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.13.1
+
+### Fixed
+
+- **Battery calibrating no longer stays on when no calibration is running.** Now and then the Powerwall tests how much its battery can hold (a calibration), and **Battery calibrating** is on while it does. The Powerwall can keep listing a *Calibration requested* alert for many days with no calibration running, and the sensor then stayed on all that time. It now turns off by itself after 4 days if no calibration was seen, and a request that was already there when you added the integration no longer turns it on. If the battery later sends a lot of power to the grid although your settings don't allow it, which is what a calibration does, the sensor turns on again. The alert itself is still shown in **Active alerts**. If your sensor is stuck on, it corrects itself after the update. (#68)
+- **The alert for a sudden loss of battery capacity works again on those systems.** That check pauses during a calibration, so a *Calibration requested* alert that never went away switched it off for good.
+
 ## 2.13.0
 
 ### New

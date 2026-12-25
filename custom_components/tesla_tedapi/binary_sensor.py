@@ -175,7 +175,7 @@ class AlertProblemSensor(TedapiEntity, BinarySensorEntity):
 
 class BatteryCalibratingSensor(TedapiEntity, BinarySensorEntity):
     """On while the Powerwall calibrates its charge level, or a postponed
-    calibration waits (see CalibrationTracker.calibrating())."""
+    calibration waits (see CalibrationTracker)."""
 
     _attr_translation_key = "battery_calibrating"
     _attr_device_class = BinarySensorDeviceClass.RUNNING
