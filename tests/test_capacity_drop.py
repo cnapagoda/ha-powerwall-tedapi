@@ -191,6 +191,17 @@ async def test_no_repair_while_calibrating(hass: HomeAssistant, fake_powerwall, 
         assert entry.runtime_data.coordinator.capacity_drops.packs[SERIAL]["low"] == 0
 
 
+async def test_repair_with_a_request_that_stays_listed(hass: HomeAssistant, fake_powerwall, freezer) -> None:
+    """#68: a request there since the setup is no calibration, so the check runs."""
+    freezer.move_to("2026-12-01T02:00:00+00:00")
+    FakePowerwall.alert_list = ["SystemConnectedToGrid", "CalibrationRequested"]
+    entry = await _setup(hass, V1R)
+    with _pack_at(7000):
+        await _later(hass, entry, freezer)
+        await _later(hass, entry, freezer, 20)
+    assert _issue(hass, entry) is not None
+
+
 async def test_repair_goes_with_the_entry(hass: HomeAssistant, fake_powerwall, freezer) -> None:
     freezer.move_to("2026-12-01T02:00:00+00:00")
     entry = await _setup(hass, V1R)

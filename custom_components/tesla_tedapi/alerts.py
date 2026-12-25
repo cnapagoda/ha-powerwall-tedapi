@@ -297,6 +297,19 @@ CALIBRATION_ENDS = ("recalibrated", "software_error", "cleared")
 # mid-calibration came back without CalibrationRequested (and other gateway
 # alerts), which ended the calibration and announced it again a minute later.
 HELD_ALERTS = ("BatteryCalibration", "CalibrationRequested")
+# A request can stay listed long after its calibration, or with none coming
+# (#68: listed for nine days, nothing in the Tesla app, no discharge). It
+# counts as a calibration this long: the Tesla app postpones one by 3 days at
+# most, plus a day to run.
+REQUEST_LASTS = timedelta(days=4)
+# And this long after the battery was last seen exporting against the settings.
+CALIBRATION_RUNS = timedelta(days=1)
+# How a calibration's discharge looks (9 kW of 9.4 exported on a Powerwall 3),
+# and how long it has to last: a load switching off exports for a moment too,
+# and a VPP event can be 5 minutes old when Tesla's answer is read.
+CALIBRATION_DISCHARGE_W = 3000
+CALIBRATION_EXPORT_W = 1000
+CALIBRATION_EXPORT_FOR = timedelta(minutes=10)
 # A second reading without them counts only this long after the first: a
 # refresh sooner (after a setting change, a dispatch call) can be the client's
 # cached copy of the same reading, kept up to 5 s.
@@ -346,10 +359,28 @@ def calibrating(details: list[dict[str, Any]]) -> bool:
     return _ended_since(times, times["CalibrationRequested"]) is None
 
 
+def forced_export(data: dict[str, Any], dispatching: bool) -> bool:
+    """The battery exports at high power although the settings don't let it:
+    what a calibration does. Not during a dispatch or a VPP event, which do
+    it too, and not when the settings allow battery export."""
+    battery, grid = data.get("battery_power"), data.get("grid_power")
+    if battery is None or grid is None or dispatching:
+        return False
+    if (data.get("vpp") or {}).get("event_active") or (data.get("cloud_extras") or {}).get("grid_services_active"):
+        return False
+    mode, export = data.get("operation_mode"), data.get("grid_export")
+    forbidden = mode in ("self_consumption", "backup") or export in ("pv_only", "never")
+    return forbidden and battery >= CALIBRATION_DISCHARGE_W and grid <= -CALIBRATION_EXPORT_W
+
+
 class CalibrationTracker:
     """When the current calibration started, and when and how the last one
     ended: `recalibrated` (BMS_a045), `software_error` (BMS_a023) or
-    `cleared` (the calibration alert went without either)."""
+    `cleared` (the calibration alert went without either).
+
+    A request alone counts for REQUEST_LASTS, and one that was already listed
+    at the very first reading not at all: its age isn't known (#68). The
+    battery exporting against the settings makes either count again."""
 
     def __init__(self) -> None:
         self.started: datetime | None = None
@@ -358,9 +389,15 @@ class CalibrationTracker:
         # The request (its start time) still listed when the last calibration
         # ended: once its end alert clears, it doesn't start another.
         self.ended_request: datetime | None = None
+        # The request listed now (its start time), and until when it counts.
+        self.request: datetime | None = None
+        self.until: datetime | None = None
+        # Since when the battery exports against the settings.
+        self._exporting: datetime | None = None
 
     def calibrating(self, details: list[dict[str, Any]]) -> bool:
-        """calibrating(), except for a request whose calibration has ended."""
+        """calibrating(), except for a request whose calibration has ended.
+        Doesn't look at the request's age (see update())."""
         if not calibrating(details):
             return False
         times = _since_times(details)
@@ -370,11 +407,42 @@ class CalibrationTracker:
             or times["CalibrationRequested"] != self.ended_request
         )
 
-    def update(self, details: list[dict[str, Any]], now: datetime) -> None:
+    def _request_counts(self, request: datetime | None, now: datetime, first: bool, exporting: bool) -> bool:
+        """Whether the request listed now still stands for a calibration."""
+        if self.until is None or (request is not None and request != self.request):
+            self.request = request or now
+            self.until = self.request if first else self.request + REQUEST_LASTS
+        self._exporting = (self._exporting or now) if exporting else None
+        if self._exporting is not None and now - self._exporting >= CALIBRATION_EXPORT_FOR:
+            self.until = max(self.until, now + CALIBRATION_RUNS)
+        return now < self.until
+
+    def postponed(self, hours: int, now: datetime) -> None:
+        """The calibration was postponed from here, maybe for longer than
+        REQUEST_LASTS: keep counting its request until it has run."""
+        if self.started is not None and self.until is not None:
+            self.until = max(self.until, now + timedelta(hours=hours) + CALIBRATION_RUNS)
+
+    def update(self, details: list[dict[str, Any]], now: datetime, *, first: bool = False,
+               exporting: bool = False) -> None:
+        """One reading's alerts. first: the first reading ever, so an alert's
+        start time isn't known. exporting: see forced_export()."""
         times = _since_times(details)
+        if "CalibrationRequested" in times:
+            counts = self._request_counts(times["CalibrationRequested"], now, first, exporting)
+        else:
+            self.request = self.until = self._exporting = None
+            counts = False
         if self.calibrating(details):
-            if self.started is None:
-                self.started = times.get("BatteryCalibration") or times.get("CalibrationRequested") or now
+            if "BatteryCalibration" not in times and not counts:
+                # Nothing seen of a calibration: it neither runs nor ended.
+                self.started = None
+            elif self.started is None:
+                # A request that didn't count until now: the calibration
+                # started with the export, not with the request.
+                late = "BatteryCalibration" not in times and self._exporting
+                self.started = (late or times.get("BatteryCalibration")
+                                or times.get("CalibrationRequested") or now)
             return
         if self.started is None:
             return
@@ -392,7 +460,9 @@ class CalibrationTracker:
 
     def as_dict(self) -> dict[str, Any]:
         return {**self.attributes(),
-                "ended_request": self.ended_request.isoformat() if self.ended_request else None}
+                "ended_request": self.ended_request.isoformat() if self.ended_request else None,
+                "request": self.request.isoformat() if self.request else None,
+                "until": self.until.isoformat() if self.until else None}
 
     def restore(self, saved: dict[str, Any]) -> None:
         def when(key: str) -> datetime | None:
@@ -405,6 +475,8 @@ class CalibrationTracker:
         self.started = when("started")
         self.last_ended = when("last_ended")
         self.ended_request = when("ended_request")
+        # Not saved before 2.13.1: the request then counts from its own time.
+        self.request, self.until = when("request"), when("until")
         end = saved.get("last_end")
         self.last_end = end if end in CALIBRATION_ENDS else None
 
@@ -431,6 +503,11 @@ class AlertTracker:
         self._held: dict[str, datetime] = {}
         # Language of the descriptions in changes and details.
         self.texts = texts
+
+    @property
+    def initialised(self) -> bool:
+        """Whether there was a reading before, here or saved."""
+        return self._initialised
 
     def update(self, gateway: list[str] | None, packs: dict[str, list[str]], now: datetime) -> list[AlertChange]:
         """Feed one reading; returns what was raised or cleared since the last one.

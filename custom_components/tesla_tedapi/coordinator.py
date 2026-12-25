@@ -41,7 +41,6 @@ from homeassistant.util import dt as dt_util
 from . import gateway, phases as phases_mod, tariff as tariff_mod, tesla_cloud
 from .alerts import (
     GRID_ALERTS,
-    HELD_ALERTS,
     HELD_FOR,
     REQUESTED_ISLAND_ALERT,
     SEVERITY_FAULT,
@@ -49,6 +48,7 @@ from .alerts import (
     AlertTracker,
     CalibrationTracker,
     describe,
+    forced_export,
     level,
     problem_after,
     summary,
@@ -3141,6 +3141,7 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="gateway_command_failed",
                                      translation_placeholders={"error": str(err)}) from err
         self._note_command("delay_calibration")
+        self.calibration.postponed(hours, dt_util.utcnow())
         self._apply_extras(calibration_delay=status)
         return status
 
@@ -3581,8 +3582,7 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         capacity is being measured then. Left in place on unload, so Ignore
         survives a reload; it goes with the config entry."""
         packs = data.get("packs") or {}
-        calibrating = any(alert in self.alerts.since for alert in HELD_ALERTS)
-        if data.get("local_ok") and data.get("full_read", True) and packs and not calibrating:
+        if data.get("local_ok") and data.get("full_read", True) and packs and self.calibration.started is None:
             self.capacity_drops.update(dt_util.now(), {sn: pack.get("full_kwh") for sn, pack in packs.items()})
         dropped = self.capacity_drops.dropped()
         prefix = f"battery_capacity_drop_{self.config_entry.entry_id}_"
@@ -4087,10 +4087,13 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 for source in sources:
                     if source != "gateway" and source not in names_read and source in known:
                         packs.setdefault(source, []).append(alert)
+            first = not self.alerts.initialised
             self.alert_changes = self.alerts.update(data["alerts"], packs, now)
             for change in self.alert_changes:
                 _LOGGER.info("Powerwall alert %s: %s (%s)", change.kind, change.name, change.description)
-            self.calibration.update(self.alerts.details(), now)
+            dispatch = getattr(getattr(self.config_entry, "runtime_data", None), "dispatch", None)
+            self.calibration.update(self.alerts.details(), now, first=first,
+                                    exporting=forced_export(data, bool(dispatch and dispatch.active)))
         # A reading without alert data (the gateway timing out) keeps the
         # last list for the Alerts sensor, which otherwise read unknown
         # until the next full read.
