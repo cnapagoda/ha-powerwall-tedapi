@@ -36,7 +36,8 @@ async def async_setup_entry(
     entities: list[BinarySensorEntity] = [GridConnectedSensor(coordinator, entry.runtime_data.off_grid)]
     if coordinator.gateway_readings:
         # Alerts come from the gateway only.
-        entities += [AlertProblemSensor(coordinator), BatteryCalibratingSensor(coordinator)]
+        entities += [AlertProblemSensor(coordinator), BatteryCalibratingSensor(coordinator),
+                     CalibrationWaitingSensor(coordinator)]
     dispatch = entry.runtime_data.dispatch
     if dispatch is not None:
         entities.append(DispatchActiveSensor(coordinator, dispatch))
@@ -174,8 +175,8 @@ class AlertProblemSensor(TedapiEntity, BinarySensorEntity):
 
 
 class BatteryCalibratingSensor(TedapiEntity, BinarySensorEntity):
-    """On while the Powerwall calibrates its charge level, or a postponed
-    calibration waits (see CalibrationTracker)."""
+    """On while the Powerwall calibrates its charge level (see
+    CalibrationTracker)."""
 
     _attr_translation_key = "battery_calibrating"
     _attr_device_class = BinarySensorDeviceClass.RUNNING
@@ -197,6 +198,28 @@ class BatteryCalibratingSensor(TedapiEntity, BinarySensorEntity):
         """When the current calibration started, and when and how the last
         one ended (seen here; kept across restarts)."""
         return dict(self.data.get("calibration") or {})
+
+
+class CalibrationWaitingSensor(TedapiEntity, BinarySensorEntity):
+    """On while the Powerwall has asked for a calibration that doesn't run yet."""
+
+    _attr_translation_key = "calibration_waiting"
+
+    def __init__(self, coordinator: TedapiCoordinator) -> None:
+        super().__init__(coordinator, "calibration_waiting")
+
+    @property
+    def available(self) -> bool:
+        return super().available and bool(self.data.get("local_ok"))
+
+    @property
+    def is_on(self) -> bool:
+        return self.data.get("calibration_waiting") is not None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """When the request was first seen here."""
+        return {"since": self.data.get("calibration_waiting")}
 
 
 class DispatchActiveSensor(TedapiEntity, BinarySensorEntity):

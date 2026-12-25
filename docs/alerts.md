@@ -62,13 +62,14 @@ More cards in [Dashboards](dashboards.md).
 
 ## Battery calibration
 
-Now and then the Powerwall calibrates its battery's charge level. It runs the battery almost empty, **at full power and exporting whatever the operation mode and export setting**, then charges it to full. With a feed-in price below zero that can cost money.
+Now and then the Powerwall calibrates its battery's charge level. It runs the battery almost empty, often **at full power and exporting whatever the operation mode and export setting**, then charges it to full. With a feed-in price below zero that can cost money.
 
-- **Battery calibrating** (binary sensor) is on while a calibration runs, and while one postponed in the Tesla app waits. Its attributes say when it started, and when and how the last one ended.
-- The Powerwall can keep listing `CalibrationRequested` with no calibration coming. So **Battery calibrating** turns off after 4 days without one, and stays off for a request that was already listed when you added the integration. It turns on again if the battery exports at high power for 10 minutes although the settings don't allow it. **Active alerts** shows the request either way.
-- The alert is `CalibrationRequested`, a status alert. On a Powerwall 3 it appears as the calibration starts, not ahead of it; some firmware also reports `BatteryCalibration`.
+- **Battery calibration waiting** (binary sensor) is on while the gateway lists `CalibrationRequested` and no calibration runs yet, also after one was postponed. The calibration can follow at once or much later: on one Powerwall 3 it came after at least nine days.
+- **Battery calibrating** (binary sensor) is on while the calibration runs. Its attributes say when it started, and when and how the last one ended. The gateway usually doesn't say that a calibration runs, so with a request listed it's worked out from the battery, once this lasts 10 minutes: the battery sends energy to the grid in Self-Powered mode or with the export setting on solar only or never, or it discharges below the backup reserve while the grid is there. If the battery exports at high power right as the request appears, it turns on at once.
+- **What it can't see:** a calibration that only runs the home, above the backup reserve, looks like normal use. The same goes for an old request while your settings let the battery export. **Battery calibrating** can then turn on later than the Tesla app says *Calibration in Progress*, or not at all. To be safe, let an automation look at both sensors.
+- The alert is `CalibrationRequested`, a status alert. On some Powerwall 3s it appeared as the calibration started, on another days ahead of it; some firmware also reports `BatteryCalibration`.
 - The **[Calibration alert](automations.md#blueprints)** blueprint sends a notification with a button to postpone it. The Tesla app can postpone it too.
-- The **Delay battery calibration** button postpones it by 24 hours. It's available while **Battery calibrating** is on and a delay is left.
+- The **Delay battery calibration** button postpones it by 24 hours. It's available while **Battery calibrating** or **Battery calibration waiting** is on and a delay is left.
 - Postponing can't be undone, and only a limited number of postponements is allowed: see [`delay_battery_calibration`](actions.md#tesla_tedapidelay_battery_calibration).
 
 ## Known codes
@@ -97,6 +98,7 @@ Now and then the Powerwall calibrates its battery's charge level. It runs the ba
 | `UserEVSEMIA` | notice | EV charger not responding (user alert) | The gateway can't reach an EV charger (Wall Connector), user-facing alert |
 | `EVSENotChargingWhenAllowed` | notice | EV charger not charging | An EV charger (Wall Connector) is not charging although it is allowed to |
 | `BMS_a023_SW_Assertion` | notice | Battery software error | Battery management software reported an internal error (seen on a Powerwall 3 as a calibration ended; turns **Battery calibrating** off) |
+| `SafeDischargeActive` | notice | Slow discharge running | The battery is discharging slowly by itself (seen on a Powerwall 2 for about 16 hours when its capacity was capped) |
 | `PWS_a082_PowerLimits` | notice | Power held at a limit | The Powerwall held its power at a limit for a moment (seen while exporting at the site's export limit) |
 | `HighControlLoopJitter` | notice | Control timing irregular | The gateway's control timing was briefly irregular (seen during full-power export) |
 | `BMS_a083_Nvram_Filecache` | notice | Battery data cache problem | Battery management reported a problem with its stored-data cache (seen after a firmware update) |
@@ -126,6 +128,7 @@ Now and then the Powerwall calibrates its battery's charge level. It runs the ba
 | `PWS_a010_AfciFault` | warning | Arc-fault detector fault | The Powerwall's arc-fault detector reported a fault |
 | `BAGGR_a005_NumBatteriesExpectedMismatch` | warning | Battery packs missing | Fewer battery packs found than expected |
 | `BMS_a037_SW_NVRAM_Config_Error` | warning | Battery settings error | Battery management settings could not be read |
+| `FullPackEnergyCapped` | warning | Battery capacity capped | The battery's capacity is capped: it holds less energy than normal (seen on a Powerwall 2 that fell to about half its capacity) |
 | `BatteryFault` | fault | Battery fault | Battery fault |
 | `SystemShutdown` | fault | System shut down | System shut down |
 | `PWS_a009_Rsd` | fault | Rapid shutdown active | Rapid shutdown is active (On/Off switch or rapid-shutdown button) |

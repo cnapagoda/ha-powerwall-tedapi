@@ -22,6 +22,12 @@
           "off": "mdi:electric-switch"
         }
       },
+      "calibration_waiting": {
+        "default": "mdi:battery-clock",
+        "state": {
+          "off": "mdi:battery-clock-outline"
+        }
+      },
       "dispatch_active": {
         "default": "mdi:battery-sync",
         "state": {

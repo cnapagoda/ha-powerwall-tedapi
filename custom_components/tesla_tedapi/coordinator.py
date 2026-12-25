@@ -48,9 +48,10 @@ from .alerts import (
     AlertTracker,
     CalibrationTracker,
     describe,
-    forced_export,
+    forced_discharge,
     level,
     problem_after,
+    strong_export,
     summary,
 )
 from .battery_net import NetBatteryEnergy
@@ -3141,7 +3142,7 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="gateway_command_failed",
                                      translation_placeholders={"error": str(err)}) from err
         self._note_command("delay_calibration")
-        self.calibration.postponed(hours, dt_util.utcnow())
+        self.calibration.postponed()
         self._apply_extras(calibration_delay=status)
         return status
 
@@ -4092,8 +4093,10 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             for change in self.alert_changes:
                 _LOGGER.info("Powerwall alert %s: %s (%s)", change.kind, change.name, change.description)
             dispatch = getattr(getattr(self.config_entry, "runtime_data", None), "dispatch", None)
+            dispatching = bool(dispatch and dispatch.active)
             self.calibration.update(self.alerts.details(), now, first=first,
-                                    exporting=forced_export(data, bool(dispatch and dispatch.active)))
+                                    forced=forced_discharge(data, dispatching),
+                                    strong=strong_export(data, dispatching))
         # A reading without alert data (the gateway timing out) keeps the
         # last list for the Alerts sensor, which otherwise read unknown
         # until the next full read.
@@ -4105,6 +4108,8 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         data["alert_summary"] = summary(active, self.texts)
         data["alert_details"] = self.alerts.details()
         data["calibration"] = self.calibration.attributes()
+        waiting = self.calibration.waiting_since
+        data["calibration_waiting"] = waiting.isoformat() if waiting else None
         data["alert_problems"] = self.alerts.problems(now, self.problem_after)
         self._sync_issues(data["alert_problems"])
 

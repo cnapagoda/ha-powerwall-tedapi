@@ -359,7 +359,7 @@ response_variable: limits
 ## `tesla_tedapi.delay_battery_calibration`
 
 > [!CAUTION]
-> This can't be undone. The gateway allows only a limited number of delays, and a call may use one even when no calibration is waiting. Not every firmware says how many are left. Call it only while **Battery calibrating** is on.
+> This can't be undone. The gateway allows only a limited number of delays, and a call may use one even when no calibration is waiting. Not every firmware says how many are left. Call it only while **Battery calibrating** or **Battery calibration waiting** is on.
 
 Postpones the Powerwall's next battery calibration by `delay_hours` (1–168; the Tesla app offers 1 to 3 days on a Powerwall 3, and on a Powerwall 2 only 1 day for a calibration already running). A calibration can't be started this way, only postponed. See [Battery calibration](alerts.md#battery-calibration) for what a calibration does.
 

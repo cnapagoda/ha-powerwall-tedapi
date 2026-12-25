@@ -543,6 +543,14 @@
           }
         }
       },
+      "calibration_waiting": {
+        "name": "Batteriekalibrierung steht an",
+        "state_attributes": {
+          "since": {
+            "name": "Gemeldet seit"
+          }
+        }
+      },
       "backup_event": {
         "name": "Backup-Ereignis"
       },
@@ -1922,6 +1930,8 @@
         "baggr_a005_numbatteriesexpectedmismatch": "Weniger Batteriemodule gefunden als erwartet",
         "bms_a037_sw_nvram_config_error": "Einstellungen des Batteriemanagements konnten nicht gelesen werden",
         "bms_a023_sw_assertion": "Die Batteriemanagement-Software hat einen internen Fehler gemeldet",
+        "safedischargeactive": "Die Batterie entlädt sich von selbst langsam (beobachtet bei einer Powerwall 2 etwa 16 Stunden lang, als ihre Kapazität begrenzt wurde)",
+        "fullpackenergycapped": "Die Kapazität der Batterie ist begrenzt: Sie speichert weniger Energie als normal (beobachtet bei einer Powerwall 2, die auf etwa die Hälfte ihrer Kapazität fiel)",
         "batteryfault": "Batteriestörung",
         "systemshutdown": "System heruntergefahren",
         "pws_a009_rsd": "Schnellabschaltung ist aktiv (Ein/Aus-Schalter oder Not-Aus-Taster)",
@@ -1981,6 +1991,8 @@
         "baggr_a005_numbatteriesexpectedmismatch": "Batteriemodule fehlen",
         "bms_a037_sw_nvram_config_error": "Fehler in Batterieeinstellungen",
         "bms_a023_sw_assertion": "Fehler in Batteriesoftware",
+        "safedischargeactive": "Langsame Entladung läuft",
+        "fullpackenergycapped": "Batteriekapazität begrenzt",
         "pws_a009_rsd": "Schnellabschaltung aktiv",
         "pws_a014_hvpfault": "Störung Batteriesteuerung",
         "pws_a044_hvprsdfault": "Störung Schnellabschaltung",

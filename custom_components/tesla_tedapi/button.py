@@ -38,11 +38,12 @@ class TedapiButtonEntityDescription(ButtonEntityDescription):
 
 
 def _can_delay_calibration(data: dict[str, Any]) -> bool:
-    """While a calibration runs or waits (Battery calibrating is on), unless
-    the gateway says no delay is left. Not every firmware says how many are.
+    """While a calibration runs (Battery calibrating) or waits (Battery
+    calibration waiting), unless the gateway says no delay is left. Not every firmware says how many are.
     A delay can't be taken back, so the button isn't offered at other times."""
     left = (data.get("calibration_delay") or {}).get("calibration_delays_left")
-    return bool((data.get("calibration") or {}).get("started")) and (left is None or left > 0)
+    pending = (data.get("calibration") or {}).get("started") or data.get("calibration_waiting")
+    return bool(pending) and (left is None or left > 0)
 
 
 async def _go_off_grid(runtime: TedapiRuntimeData) -> object:

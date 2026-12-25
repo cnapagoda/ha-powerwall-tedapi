@@ -543,6 +543,14 @@
           }
         }
       },
+      "calibration_waiting": {
+        "name": "Calibrage de la batterie en attente",
+        "state_attributes": {
+          "since": {
+            "name": "Signalé depuis"
+          }
+        }
+      },
       "backup_event": {
         "name": "Événement de secours"
       },
@@ -1922,6 +1930,8 @@
         "baggr_a005_numbatteriesexpectedmismatch": "Moins de batteries détectées que prévu",
         "bms_a037_sw_nvram_config_error": "Les réglages de gestion de la batterie n'ont pas pu être lus",
         "bms_a023_sw_assertion": "Le logiciel de gestion de la batterie a signalé une erreur interne",
+        "safedischargeactive": "La batterie se décharge lentement d'elle-même (observé sur un Powerwall 2 pendant environ 16 heures lorsque sa capacité a été plafonnée)",
+        "fullpackenergycapped": "La capacité de la batterie est plafonnée : elle stocke moins d'énergie que la normale (observé sur un Powerwall 2 tombé à environ la moitié de sa capacité)",
         "batteryfault": "Défaut de batterie",
         "systemshutdown": "Système arrêté",
         "pws_a009_rsd": "L'arrêt rapide est actif (interrupteur marche/arrêt ou bouton d'arrêt rapide)",
@@ -1981,6 +1991,8 @@
         "baggr_a005_numbatteriesexpectedmismatch": "Batteries manquantes",
         "bms_a037_sw_nvram_config_error": "Erreur de réglages batterie",
         "bms_a023_sw_assertion": "Erreur logicielle batterie",
+        "safedischargeactive": "Décharge lente en cours",
+        "fullpackenergycapped": "Capacité batterie plafonnée",
         "pws_a009_rsd": "Arrêt rapide actif",
         "pws_a014_hvpfault": "Défaut contrôleur batterie",
         "pws_a044_hvprsdfault": "Défaut d'arrêt rapide",

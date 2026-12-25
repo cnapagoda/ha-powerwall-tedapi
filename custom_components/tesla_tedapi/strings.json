@@ -543,6 +543,14 @@
           }
         }
       },
+      "calibration_waiting": {
+        "name": "Battery calibration waiting",
+        "state_attributes": {
+          "since": {
+            "name": "Listed since"
+          }
+        }
+      },
       "backup_event": {
         "name": "Backup event"
       },
@@ -1922,6 +1930,8 @@
         "baggr_a005_numbatteriesexpectedmismatch": "Fewer battery packs found than expected",
         "bms_a037_sw_nvram_config_error": "Battery management settings could not be read",
         "bms_a023_sw_assertion": "Battery management software reported an internal error",
+        "safedischargeactive": "The battery is discharging slowly by itself (seen on a Powerwall 2 for about 16 hours when its capacity was capped)",
+        "fullpackenergycapped": "The battery's capacity is capped: it holds less energy than normal (seen on a Powerwall 2 that fell to about half its capacity)",
         "batteryfault": "Battery fault",
         "systemshutdown": "System shut down",
         "pws_a009_rsd": "Rapid shutdown is active (On/Off switch or rapid-shutdown button)",
@@ -1981,6 +1991,8 @@
         "baggr_a005_numbatteriesexpectedmismatch": "Battery packs missing",
         "bms_a037_sw_nvram_config_error": "Battery settings error",
         "bms_a023_sw_assertion": "Battery software error",
+        "safedischargeactive": "Slow discharge running",
+        "fullpackenergycapped": "Battery capacity capped",
         "pws_a009_rsd": "Rapid shutdown active",
         "pws_a014_hvpfault": "Battery controller fault",
         "pws_a044_hvprsdfault": "Rapid-shutdown fault",
