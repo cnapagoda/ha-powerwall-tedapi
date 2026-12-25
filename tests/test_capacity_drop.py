@@ -183,7 +183,7 @@ async def test_repair_is_raised_again_after_a_restart(hass: HomeAssistant, fake_
 async def test_no_repair_while_calibrating(hass: HomeAssistant, fake_powerwall, freezer) -> None:
     freezer.move_to("2026-12-01T02:00:00+00:00")
     entry = await _setup(hass, V1R)
-    FakePowerwall.alert_list = ["SystemConnectedToGrid", "CalibrationRequested"]
+    FakePowerwall.alert_list = ["SystemConnectedToGrid", "BatteryCalibration"]
     with _pack_at(7000):
         for _ in range(4):
             await _later(hass, entry, freezer)
@@ -192,7 +192,7 @@ async def test_no_repair_while_calibrating(hass: HomeAssistant, fake_powerwall, 
 
 
 async def test_repair_with_a_request_that_stays_listed(hass: HomeAssistant, fake_powerwall, freezer) -> None:
-    """#68: a request there since the setup is no calibration, so the check runs."""
+    """#68: a calibration that only waits doesn't stop the check."""
     freezer.move_to("2026-12-01T02:00:00+00:00")
     FakePowerwall.alert_list = ["SystemConnectedToGrid", "CalibrationRequested"]
     entry = await _setup(hass, V1R)

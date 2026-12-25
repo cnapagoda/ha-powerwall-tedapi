@@ -543,6 +543,14 @@
           }
         }
       },
+      "calibration_waiting": {
+        "name": "Calibración de batería pendiente",
+        "state_attributes": {
+          "since": {
+            "name": "Indicada desde"
+          }
+        }
+      },
       "backup_event": {
         "name": "Evento de respaldo"
       },
@@ -1922,6 +1930,8 @@
         "baggr_a005_numbatteriesexpectedmismatch": "Se encontraron menos baterías de las esperadas",
         "bms_a037_sw_nvram_config_error": "No se pudieron leer los ajustes de gestión de la batería",
         "bms_a023_sw_assertion": "El software de gestión de la batería informó de un error interno",
+        "safedischargeactive": "La batería se está descargando lentamente por sí sola (visto en un Powerwall 2 durante unas 16 horas cuando se limitó su capacidad)",
+        "fullpackenergycapped": "La capacidad de la batería está limitada: almacena menos energía de lo normal (visto en un Powerwall 2 que bajó a cerca de la mitad de su capacidad)",
         "batteryfault": "Fallo de batería",
         "systemshutdown": "Sistema apagado",
         "pws_a009_rsd": "El apagado rápido está activo (interruptor de encendido o botón de apagado rápido)",
@@ -1981,6 +1991,8 @@
         "baggr_a005_numbatteriesexpectedmismatch": "Faltan baterías",
         "bms_a037_sw_nvram_config_error": "Error de ajustes de batería",
         "bms_a023_sw_assertion": "Error de software de batería",
+        "safedischargeactive": "Descarga lenta en curso",
+        "fullpackenergycapped": "Capacidad de batería limitada",
         "pws_a009_rsd": "Apagado rápido activo",
         "pws_a014_hvpfault": "Fallo del controlador de batería",
         "pws_a044_hvprsdfault": "Fallo de apagado rápido",

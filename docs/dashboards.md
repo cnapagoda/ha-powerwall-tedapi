@@ -258,14 +258,19 @@ entities:
 
 ### Postpone a calibration
 
-This button shows only while **Battery calibrating** is on, because a [delay](actions.md#tesla_tedapidelay_battery_calibration) can't be undone and the gateway allows only a few. The [Calibration alert](automations.md) blueprint offers the same from a notification. The **Delay battery calibration** button is the simpler choice: it postpones by 24 hours and is itself only available while a calibration runs and a delay is left.
+This button shows only while a calibration runs or waits, because a [delay](actions.md#tesla_tedapidelay_battery_calibration) can't be undone and the gateway allows only a few. The [Calibration alert](automations.md) blueprint offers the same from a notification. The **Delay battery calibration** button is the simpler choice: it postpones by 24 hours and is itself only available while a calibration runs or waits and a delay is left.
 
 ```yaml
 type: conditional
 conditions:
-  - condition: state
-    entity: binary_sensor.powerwall_tedapi_battery_calibrating
-    state: "on"
+  - condition: or
+    conditions:
+      - condition: state
+        entity: binary_sensor.powerwall_tedapi_battery_calibrating
+        state: "on"
+      - condition: state
+        entity: binary_sensor.powerwall_tedapi_battery_calibration_waiting
+        state: "on"
 card:
   type: button
   name: Postpone calibration 24 h

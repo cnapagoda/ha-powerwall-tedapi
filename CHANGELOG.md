@@ -1,5 +1,21 @@
 # Changelog
 
+## 2.13.2
+
+### New
+
+- **New sensor: Battery calibration waiting.** It is on while the Powerwall has asked for a calibration that hasn't started, or that was postponed. On one Powerwall 3 that was at least nine days ahead, on others the calibration started right away. The **Delay battery calibration** button is available then too.
+- **A capped battery is now reported as a problem.** Some Powerwall 2 owners found that a battery suddenly held only about half its normal energy, with the Powerwall listing the alert `FullPackEnergyCapped`. The integration now knows that alert: it reads *Battery capacity capped*, and if it lasts, **Problem** turns on and an entry appears under **Settings → Repairs**. This also works when the battery was capped before you installed the integration. **Problem** stays on for as long as the Powerwall lists the alert.
+- **The alert `SafeDischargeActive` has a description.** It reads *Slow discharge running*: the battery discharges slowly by itself. It was seen for about 16 hours on a Powerwall 2 as its capacity was capped. It is a notice, so it doesn't turn on **Problem**.
+
+### Fixed
+
+- **Battery calibrating missed a gentle calibration** (#70). When the Powerwall asks for a calibration, that now means *waiting*, and **Battery calibrating** turns on when the calibration really runs: when the battery, for 10 minutes, discharges below the backup reserve with the grid there, or sends energy to the grid although your settings don't allow it. Before, a request that had been listed for a long time counted only if the battery exported a lot of power. If the battery exports a lot right as the request appears, the sensor still turns on at once. A calibration that only runs your home, above the backup reserve, looks like normal use, so the sensor can turn on later than the Tesla app. Thanks [@salmanslim](https://github.com/salmanslim) for the report and the diagnostics file.
+
+### Changed
+
+- **Battery calibrating is off while a calibration only waits.** It used to be on for up to 4 days after a new request. If an automation should also react to a calibration that is still to come, add **Battery calibration waiting** to it.
+
 ## 2.13.1
 
 ### Fixed

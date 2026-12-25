@@ -230,7 +230,8 @@ async def test_buttons_unavailable_without_the_gateway(hass: HomeAssistant, fake
     assert hass.states.get(_eid(hass, "button", "stop_dispatch")).state != STATE_UNAVAILABLE
 
 
-async def _calibration(hass: HomeAssistant, entry, started: str | None, left: int | None = 3) -> None:
+async def _calibration(hass: HomeAssistant, entry, started: str | None, left: int | None = 3,
+                       waiting: str | None = None) -> None:
     """What a poll publishes: Battery calibrating (started) and the delays left
     (None: the firmware doesn't say)."""
     coordinator = entry.runtime_data.coordinator
@@ -238,7 +239,7 @@ async def _calibration(hass: HomeAssistant, entry, started: str | None, left: in
                                        "max_calibration_delays": 5}
     coordinator.async_set_updated_data({
         **coordinator.data, "calibration": {"started": started, "last_ended": None, "last_end": None},
-        "calibration_delay": delay})
+        "calibration_waiting": waiting, "calibration_delay": delay})
     await hass.async_block_till_done()
 
 
@@ -254,6 +255,8 @@ async def test_delay_calibration_button(hass: HomeAssistant, fake_powerwall) -> 
     await _press(hass, "delay_calibration")
     assert not [call for client in FakeTedapi.instances for call in client.calls if call[0] == "delay"]
 
+    await _calibration(hass, entry, None, waiting="2026-12-09T10:00:00+00:00")
+    assert hass.states.get(entity_id).state != STATE_UNAVAILABLE
     await _calibration(hass, entry, "2026-12-09T10:00:00+00:00")
     assert hass.states.get(entity_id).state != STATE_UNAVAILABLE
     await _press(hass, "delay_calibration")

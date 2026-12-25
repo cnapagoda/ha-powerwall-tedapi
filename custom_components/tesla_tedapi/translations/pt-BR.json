@@ -543,6 +543,14 @@
           }
         }
       },
+      "calibration_waiting": {
+        "name": "Calibração da bateria pendente",
+        "state_attributes": {
+          "since": {
+            "name": "Informada desde"
+          }
+        }
+      },
       "backup_event": {
         "name": "Evento de backup"
       },
@@ -1922,6 +1930,8 @@
         "baggr_a005_numbatteriesexpectedmismatch": "Encontradas menos baterias que o esperado",
         "bms_a037_sw_nvram_config_error": "Não foi possível ler as configurações de gerenciamento da bateria",
         "bms_a023_sw_assertion": "O software de gerenciamento da bateria relatou um erro interno",
+        "safedischargeactive": "A bateria está descarregando lentamente por conta própria (visto em um Powerwall 2 por cerca de 16 horas quando sua capacidade foi limitada)",
+        "fullpackenergycapped": "A capacidade da bateria está limitada: ela armazena menos energia do que o normal (visto em um Powerwall 2 que caiu para cerca de metade da capacidade)",
         "batteryfault": "Falha da bateria",
         "systemshutdown": "Sistema desligado",
         "pws_a009_rsd": "O desligamento rápido está ativo (chave liga/desliga ou botão de desligamento rápido)",
@@ -1981,6 +1991,8 @@
         "baggr_a005_numbatteriesexpectedmismatch": "Baterias ausentes",
         "bms_a037_sw_nvram_config_error": "Erro nas configurações da bateria",
         "bms_a023_sw_assertion": "Erro de software da bateria",
+        "safedischargeactive": "Descarga lenta em andamento",
+        "fullpackenergycapped": "Capacidade da bateria limitada",
         "pws_a009_rsd": "Desligamento rápido ativo",
         "pws_a014_hvpfault": "Falha do controlador da bateria",
         "pws_a044_hvprsdfault": "Falha do desligamento rápido",

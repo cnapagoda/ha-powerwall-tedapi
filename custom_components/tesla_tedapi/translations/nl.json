@@ -543,6 +543,14 @@
           }
         }
       },
+      "calibration_waiting": {
+        "name": "Batterijkalibratie in afwachting",
+        "state_attributes": {
+          "since": {
+            "name": "Gemeld sinds"
+          }
+        }
+      },
       "backup_event": {
         "name": "Back-upgebeurtenis"
       },
@@ -1922,6 +1930,8 @@
         "baggr_a005_numbatteriesexpectedmismatch": "Minder batterijpakketten gevonden dan verwacht",
         "bms_a037_sw_nvram_config_error": "Instellingen van het batterijbeheer konden niet worden gelezen",
         "bms_a023_sw_assertion": "De batterijbeheersoftware meldde een interne fout",
+        "safedischargeactive": "De batterij ontlaadt langzaam uit zichzelf (gezien bij een Powerwall 2, ongeveer 16 uur lang, toen de capaciteit werd begrensd)",
+        "fullpackenergycapped": "De capaciteit van de batterij is begrensd: ze slaat minder energie op dan normaal (gezien bij een Powerwall 2 die tot ongeveer de helft van de capaciteit daalde)",
         "batteryfault": "Batterijstoring",
         "systemshutdown": "Systeem uitgeschakeld",
         "pws_a009_rsd": "Snelle uitschakeling is actief (aan/uit-schakelaar of noodstopknop)",
@@ -1981,6 +1991,8 @@
         "baggr_a005_numbatteriesexpectedmismatch": "Batterijpakketten ontbreken",
         "bms_a037_sw_nvram_config_error": "Fout in batterij-instellingen",
         "bms_a023_sw_assertion": "Fout in batterijsoftware",
+        "safedischargeactive": "Langzame ontlading bezig",
+        "fullpackenergycapped": "Batterijcapaciteit begrensd",
         "pws_a009_rsd": "Snelle uitschakeling actief",
         "pws_a014_hvpfault": "Storing batterijregelaar",
         "pws_a044_hvprsdfault": "Storing snelle uitschakeling",

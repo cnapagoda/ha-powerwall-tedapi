@@ -543,6 +543,14 @@
           }
         }
       },
+      "calibration_waiting": {
+        "name": "Oczekująca kalibracja baterii",
+        "state_attributes": {
+          "since": {
+            "name": "Zgłoszona od"
+          }
+        }
+      },
       "backup_event": {
         "name": "Zdarzenie awaryjne"
       },
@@ -1922,6 +1930,8 @@
         "baggr_a005_numbatteriesexpectedmismatch": "Znaleziono mniej modułów baterii niż oczekiwano",
         "bms_a037_sw_nvram_config_error": "Nie można odczytać ustawień zarządzania baterią",
         "bms_a023_sw_assertion": "Oprogramowanie zarządzania baterią zgłosiło błąd wewnętrzny",
+        "safedischargeactive": "Bateria sama powoli się rozładowuje (zaobserwowano w Powerwallu 2 przez około 16 godzin, gdy ograniczono jego pojemność)",
+        "fullpackenergycapped": "Pojemność baterii jest ograniczona: magazynuje ona mniej energii niż zwykle (zaobserwowano w Powerwallu 2, którego pojemność spadła do około połowy)",
         "batteryfault": "Usterka baterii",
         "systemshutdown": "System wyłączony",
         "pws_a009_rsd": "Szybkie wyłączenie jest aktywne (włącznik lub przycisk szybkiego wyłączenia)",
@@ -1981,6 +1991,8 @@
         "baggr_a005_numbatteriesexpectedmismatch": "Brak modułów baterii",
         "bms_a037_sw_nvram_config_error": "Błąd ustawień baterii",
         "bms_a023_sw_assertion": "Błąd oprogramowania baterii",
+        "safedischargeactive": "Trwa powolne rozładowanie",
+        "fullpackenergycapped": "Ograniczona pojemność baterii",
         "pws_a009_rsd": "Szybkie wyłączenie aktywne",
         "pws_a014_hvpfault": "Usterka sterownika baterii",
         "pws_a044_hvprsdfault": "Usterka szybkiego wyłączenia",

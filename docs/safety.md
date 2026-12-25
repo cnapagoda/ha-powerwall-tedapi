@@ -59,7 +59,7 @@ The integration helps:
 
 ## Postponing a calibration
 
-`delay_battery_calibration` (also the **Delay battery calibration** button and the **Postpone** button of the Calibration alert blueprint) can't be undone. The gateway allows only a limited number of postponements, and a call may use one even when no calibration is waiting; not every firmware says how many are left. Use it only while **Battery calibrating** is on.
+`delay_battery_calibration` (also the **Delay battery calibration** button and the **Postpone** button of the Calibration alert blueprint) can't be undone. The gateway allows only a limited number of postponements, and a call may use one even when no calibration is waiting; not every firmware says how many are left. Use it only while **Battery calibrating** or **Battery calibration waiting** is on.
 
 ## Site limits
 

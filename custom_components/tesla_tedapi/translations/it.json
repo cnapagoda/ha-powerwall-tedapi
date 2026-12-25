@@ -543,6 +543,14 @@
           }
         }
       },
+      "calibration_waiting": {
+        "name": "Calibrazione batteria in attesa",
+        "state_attributes": {
+          "since": {
+            "name": "Segnalata dal"
+          }
+        }
+      },
       "backup_event": {
         "name": "Evento di backup"
       },
@@ -1922,6 +1930,8 @@
         "baggr_a005_numbatteriesexpectedmismatch": "Trovate meno batterie del previsto",
         "bms_a037_sw_nvram_config_error": "Impossibile leggere le impostazioni di gestione della batteria",
         "bms_a023_sw_assertion": "Il software di gestione della batteria ha segnalato un errore interno",
+        "safedischargeactive": "La batteria si sta scaricando lentamente da sola (visto su un Powerwall 2 per circa 16 ore quando la sua capacità è stata limitata)",
+        "fullpackenergycapped": "La capacità della batteria è limitata: immagazzina meno energia del normale (visto su un Powerwall 2 sceso a circa metà della sua capacità)",
         "batteryfault": "Guasto della batteria",
         "systemshutdown": "Sistema spento",
         "pws_a009_rsd": "Lo spegnimento rapido è attivo (interruttore On/Off o pulsante di spegnimento rapido)",
@@ -1981,6 +1991,8 @@
         "baggr_a005_numbatteriesexpectedmismatch": "Batterie mancanti",
         "bms_a037_sw_nvram_config_error": "Errore impostazioni batteria",
         "bms_a023_sw_assertion": "Errore software batteria",
+        "safedischargeactive": "Scarica lenta in corso",
+        "fullpackenergycapped": "Capacità batteria limitata",
         "pws_a009_rsd": "Spegnimento rapido attivo",
         "pws_a014_hvpfault": "Guasto controller batteria",
         "pws_a044_hvprsdfault": "Guasto spegnimento rapido",
