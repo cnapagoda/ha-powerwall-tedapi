@@ -65,7 +65,7 @@ More cards in [Dashboards](dashboards.md).
 Now and then the Powerwall calibrates its battery's charge level. It runs the battery almost empty, often **at full power and exporting whatever the operation mode and export setting**, then charges it to full. With a feed-in price below zero that can cost money.
 
 - **Battery calibration waiting** (binary sensor) is on while the gateway lists `CalibrationRequested` and no calibration runs yet, also after one was postponed. The calibration can follow at once or much later: on one Powerwall 3 it came after at least nine days.
-- **Battery calibrating** (binary sensor) is on while the calibration runs. Its attributes say when it started, and when and how the last one ended. The gateway usually doesn't say that a calibration runs, so with a request listed it's worked out from the battery, once this lasts 10 minutes: the battery sends energy to the grid in Self-Powered mode or with the export setting on solar only or never, or it discharges below the backup reserve while the grid is there. If the battery exports at high power right as the request appears, it turns on at once.
+- **Battery calibrating** (binary sensor) is on while the calibration runs. Its attributes say when it started, and when and how the last one ended. The gateway usually doesn't say that a calibration runs, so with a request listed it's worked out from the battery, once this lasts 10 minutes (dips of up to 2 minutes in total don't matter): the battery sends energy to the grid in Self-Powered mode or with the export setting on solar only or never, or it discharges below the backup reserve while the grid is there. If the battery exports at high power right as the request appears, it turns on at once.
 - **What it can't see:** a calibration that only runs the home, above the backup reserve, looks like normal use. The same goes for an old request while your settings let the battery export. **Battery calibrating** can then turn on later than the Tesla app says *Calibration in Progress*, or not at all. To be safe, let an automation look at both sensors.
 - The alert is `CalibrationRequested`, a status alert. On some Powerwall 3s it appeared as the calibration started, on another days ahead of it; some firmware also reports `BatteryCalibration`.
 - The **[Calibration alert](automations.md#blueprints)** blueprint sends a notification with a button to postpone it. The Tesla app can postpone it too.
@@ -87,7 +87,7 @@ Now and then the Powerwall calibrates its battery's charge level. It runs the ba
 | `PCH_a054_pwsDisabledMpptEnableLine` | status | Built-in solar inputs off | The Powerwall's built-in solar inputs (MPPT) are off, normal when solar uses a separate inverter |
 | `BMS_a045_SW_SOC_Change` | status | Charge level recalibrated | Battery recalibrated its state of charge (seen on a Powerwall 3 as a calibration ended; turns **Battery calibrating** off) |
 | `BatteryCalibration` | status | Battery calibrating | Battery is calibrating its charge level (also **Battery calibrating**) |
-| `CalibrationRequested` | status | Calibration requested | A battery calibration has started, or one postponed in the Tesla app is waiting: it may run the battery almost empty, exporting whatever the settings, then charge it to full (also **Battery calibrating**) |
+| `CalibrationRequested` | status | Calibration requested | The Powerwall has asked for a battery calibration, which can start at once or days later: it may run the battery almost empty, exporting whatever the settings, then charge it to full (also **Battery calibrating**) |
 | `RealPowerConfigLimited` | status | Power limited by settings | Power is held below a configured limit |
 | `GridCodesWrite` | status | Writing grid settings | The gateway is writing its grid-code settings |
 | `PodCommissionTime` | status | Battery commissioning | A battery is recording its commissioning time |
@@ -105,6 +105,8 @@ Now and then the Powerwall calibrates its battery's charge level. It runs the ba
 | `PWS_a091_NvmmMigrateStuck` | notice | Memory migration unfinished | A memory migration in the Powerwall hasn't finished (seen after a firmware update) |
 | `PWS_a007_MciPvIrrationalABC` | notice | Solar readings implausible | The Powerwall found its solar input readings (A–C) implausible (seen around sunrise) |
 | `PWS_a008_MciPvIrrationalDEF` | notice | Solar readings implausible (D–F) | The Powerwall found its solar input readings (D–F) implausible |
+| `PWS_a003_MciSelfTestCD` | notice | Solar input self-test (C, D) | The Powerwall reported a self-test of its solar inputs C and D (seen around sunrise) |
+| `PWS_a004_MciSelfTestEF` | notice | Solar input self-test (E, F) | The Powerwall reported a self-test of its solar inputs E and F (seen around sunrise) |
 | `PWS_a039_PvUnavailable` | notice | Solar inputs unavailable | The Powerwall reported its solar inputs as unavailable (seen for a few seconds) |
 | `PCH_a032_invLostCurrentControl` | notice | Inverter lost current control | The Powerwall's inverter reported that it lost control of its current |
 | `PWS_a088_AfciSvmBaselineArc` | notice | Arc-fault baseline arc | The Powerwall's arc-fault detector reported an arc in its baseline measurement |
