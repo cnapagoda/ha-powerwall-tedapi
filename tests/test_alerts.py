@@ -17,6 +17,7 @@ from custom_components.tesla_tedapi.alerts import (
     SEVERITY_WARNING,
     AlertTracker,
     CalibrationTracker,
+    below_reserve_for_sure,
     calibrating,
     describe,
     forced_discharge,
@@ -578,6 +579,37 @@ def test_short_dips_do_not_start_the_ten_minutes_again() -> None:
     assert not runs([True, False])
     assert not runs([True, False, False, False])
     assert not runs([True] * 8 + [False] * 6)
+
+
+def test_two_minutes_below_the_reserve_are_enough() -> None:
+    # #70: it discharged below the reserve in stages, with rests in between.
+    req = _row("CalibrationRequested", REQUESTED)
+    t = CalibrationTracker()
+    for seconds in (0, 30, 60, 90):
+        t.update([req], _hours(200) + timedelta(seconds=seconds), forced=True, below=True)
+    assert t.started is None
+    t.update([req], _hours(200.03))  # it stopped
+    for seconds in (120, 150, 180, 210):
+        t.update([req], _hours(200) + timedelta(seconds=seconds), forced=True, below=True)
+        assert t.started is None
+    t.update([req], _hours(200) + timedelta(seconds=240), forced=True, below=True)
+    assert t.started == _hours(200) + timedelta(seconds=120)
+    # Resting: still running.
+    t.update([req], _hours(205))
+    assert t.started is not None and t.waiting_since is None
+
+
+def test_below_the_reserve_for_sure_leaves_room_for_a_vpp_event() -> None:
+    data = {"battery_power": 2372, "grid_power": -108, "battery_level": 7.4, "reserve": 25.0, "grid_status": "UP"}
+    assert below_reserve_for_sure(data, False)
+    assert not below_reserve_for_sure(data, True)
+    assert not below_reserve_for_sure({**data, "battery_power": 0}, False)
+    program = {**data, "vpp": {"event_active": False}, "cloud_extras": {"vpp_backup_reserve": 20}}
+    assert below_reserve_for_sure(program, False)
+    assert not below_reserve_for_sure({**program, "battery_level": 21.0}, False)
+    assert not below_reserve_for_sure({**program, "cloud_extras": {}}, False)
+    assert not below_reserve_for_sure({**program, "vpp": {"event_active": True}}, False)
+    assert not below_reserve_for_sure({**data, "cloud_extras": {"grid_services_enabled": True}}, False)
 
 
 def test_new_request_with_a_strong_export_runs_at_once() -> None:

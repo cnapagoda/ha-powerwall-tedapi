@@ -47,6 +47,7 @@ from .alerts import (
     AlertChange,
     AlertTracker,
     CalibrationTracker,
+    below_reserve_for_sure,
     describe,
     forced_discharge,
     level,
@@ -4096,7 +4097,8 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             dispatching = bool(dispatch and dispatch.active)
             self.calibration.update(self.alerts.details(), now, first=first,
                                     forced=forced_discharge(data, dispatching),
-                                    strong=strong_export(data, dispatching))
+                                    strong=strong_export(data, dispatching),
+                                    below=below_reserve_for_sure(data, dispatching))
         # A reading without alert data (the gateway timing out) keeps the
         # last list for the Alerts sensor, which otherwise read unknown
         # until the next full read.

@@ -343,6 +343,10 @@ CALIBRATION_DIPS = timedelta(minutes=2)
 # otherwise held at 0 W.
 CALIBRATION_BELOW_RESERVE_W = 200
 CALIBRATION_BELOW_RESERVE_PCT = 1
+# Nothing else does that with the grid there, so it has to last less long: a
+# reserve just raised takes the battery a moment to follow. Not where a VPP
+# event Tesla hasn't told us of yet can be behind it (below_reserve_for_sure).
+CALIBRATION_BELOW_RESERVE_FOR = timedelta(minutes=2)
 # A second reading without them counts only this long after the first: a
 # refresh sooner (after a setting change, a dispatch call) can be the client's
 # cached copy of the same reading, kept up to 5 s.
@@ -424,6 +428,18 @@ def below_reserve(data: dict[str, Any]) -> bool:
     return bool(battery >= CALIBRATION_BELOW_RESERVE_W and charge <= reserve - CALIBRATION_BELOW_RESERVE_PCT)
 
 
+def below_reserve_for_sure(data: dict[str, Any], dispatching: bool) -> bool:
+    """below_reserve(), and no VPP event can be the reason: the site is in no
+    program, or the battery is below the reserve such an event keeps."""
+    if _battery_is_asked_for(data, dispatching) or not below_reserve(data):
+        return False
+    extras = data.get("cloud_extras") or {}
+    if data.get("vpp") is None and not extras.get("grid_services_enabled"):
+        return True
+    kept = extras.get("vpp_backup_reserve")
+    return kept is not None and bool(data["battery_level"] <= kept - CALIBRATION_BELOW_RESERVE_PCT)
+
+
 def forced_export(data: dict[str, Any]) -> bool:
     """The battery exports, and the settings don't allow it. Only the export
     beyond the solar power is the battery's: exporting solar is allowed."""
@@ -462,6 +478,8 @@ class CalibrationTracker:
         self._dips = timedelta()
         self._read: datetime | None = None
         self._read_forced = False
+        # Since when it discharges below the reserve for sure.
+        self._below: datetime | None = None
         # Postponed from here: the new request's first discharge is dealt with.
         self._postponed = False
 
@@ -480,7 +498,7 @@ class CalibrationTracker:
     def postponed(self) -> None:
         """The calibration was postponed from here: it waits again. If the
         battery goes on discharging, it counts as running again."""
-        self.started = self.until = self._forced = None
+        self.started = self.until = self._forced = self._below = None
         self._postponed = True
 
     def _track_forced(self, now: datetime, forced: bool) -> None:
@@ -495,27 +513,30 @@ class CalibrationTracker:
                 self._forced, self._dips = (now if forced else None), timedelta()
         self._read, self._read_forced = now, forced
 
-    def _running_since(self, times: dict[str, datetime | None], now: datetime, first: bool, forced: bool,
-                       strong: bool) -> datetime | None:
+    def _running_since(self, times: dict[str, datetime | None], now: datetime, forced: bool,
+                       strong: bool, below: bool) -> datetime | None:
         """When the calibration started, if this reading shows that it runs."""
         self._track_forced(now, forced)
+        self._below = (self._below or now) if below else None
         if "BatteryCalibration" in times:
             return times["BatteryCalibration"] or now
         if forced and self._forced is not None and now - self._forced >= CALIBRATION_FORCED_FOR:
             return self._forced
+        if self._below is not None and now - self._below >= CALIBRATION_BELOW_RESERVE_FOR:
+            return self._below
         requested = times.get("CalibrationRequested") or now
-        if strong and not first and not self._postponed and now - requested <= REQUEST_NEW_FOR:
+        if strong and not self._postponed and now - requested <= REQUEST_NEW_FOR:
             return requested
         return None
 
     def update(self, details: list[dict[str, Any]], now: datetime, *, first: bool = False,
-               forced: bool = False, strong: bool = False) -> None:
+               forced: bool = False, strong: bool = False, below: bool = False) -> None:
         """One reading's alerts. first: the first reading ever, so an alert's
-        start time isn't known. forced, strong: see forced_discharge() and
-        strong_export()."""
+        start time isn't known. forced, strong, below: see
+        forced_discharge(), strong_export() and below_reserve_for_sure()."""
         times = _since_times(details)
         if self.calibrating(details):
-            since = self._running_since(times, now, first, forced, strong)
+            since = self._running_since(times, now, forced, strong and not first, below)
             if since is not None:
                 self.started = self.started or since
                 self.until = now + CALIBRATION_RUNS
@@ -524,7 +545,7 @@ class CalibrationTracker:
                 self.started = self.until = None
             self.waiting_since = None if self.started else times.get("CalibrationRequested") or now
             return
-        self.waiting_since = self.until = self._forced = None
+        self.waiting_since = self.until = self._forced = self._below = None
         if "CalibrationRequested" not in times:
             self._postponed = False
         if self.started is None:
