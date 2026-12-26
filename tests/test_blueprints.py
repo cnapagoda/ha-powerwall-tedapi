@@ -1208,6 +1208,35 @@ async def test_calibration_alert_request_and_calibrating_together(hass: HomeAssi
     assert len(delays) == 1
 
 
+async def test_calibration_alert_follows_the_calibrating_sensor(hass: HomeAssistant, blueprint_dir) -> None:
+    """#70: requested days ahead, and BatteryCalibration never listed."""
+    sensor = "binary_sensor.battery_calibrating"
+    hass.states.async_set(sensor, "off")
+    phone, delays = await _calibration_alert(hass, {"calibrating_sensor": sensor})
+    await _raise(hass, "CalibrationRequested")
+    assert phone[0].data["title"] == "Powerwall calibration requested"
+    await _press(hass, phone, 1)
+    hass.states.async_set(sensor, "on")
+    await _yield()
+    assert len(phone) == 2 and phone[1].data["message"].startswith("The Powerwall is calibrating its battery.")
+    # The alert too: told once. Nor after a restart, while it still runs.
+    await _raise(hass, "CalibrationRequested", "BatteryCalibration")
+    hass.states.async_set(sensor, "unavailable")
+    await _yield()
+    hass.states.async_set(sensor, "on")
+    await _yield()
+    assert len(phone) == 2 and delays == []
+
+
+async def test_calibration_alert_sensor_with_the_message_off(hass: HomeAssistant, blueprint_dir) -> None:
+    sensor = "binary_sensor.battery_calibrating"
+    hass.states.async_set(sensor, "off")
+    phone, _ = await _calibration_alert(hass, {"calibrating_sensor": sensor, "notify_calibrating": False})
+    hass.states.async_set(sensor, "on")
+    await _yield()
+    assert phone == []
+
+
 async def test_calibration_alert_calibrating_off(hass: HomeAssistant, blueprint_dir) -> None:
     phone, _ = await _calibration_alert(hass, {"notify_calibrating": False})
     await _raise(hass, "BatteryCalibration")

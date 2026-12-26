@@ -5,6 +5,8 @@
 ### Fixed
 
 - **The calibration sensors follow the Powerwall more closely** (#70). **Battery calibration waiting** stays on until the calibration runs, and **Battery calibrating** stays on until it ends. Before, an unrelated battery alert could turn the first one off or keep the second one off, and a short dip in the battery's discharge could make **Battery calibrating** turn on late.
+- **The Calibration alert blueprint says what is happening.** It said the calibration had started when the Powerwall had only asked for one. It now says a calibration was requested, and tells you when it runs if you choose the **Battery calibrating** sensor. To get this, import the blueprint again and choose the sensor in your automation.
+- **Two more alerts have a description** (#70): `PWS_a003_MciSelfTestCD` and `PWS_a004_MciSelfTestEF`, self-tests of the Powerwall's solar inputs. They are notices, so they don't turn on **Problem**.
 
 ## 2.13.2
 

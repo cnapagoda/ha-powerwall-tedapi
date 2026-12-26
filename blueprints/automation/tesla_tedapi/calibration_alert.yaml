@@ -1,10 +1,10 @@
 blueprint:
   name: Powerwall - calibration alert
   description: >-
-    Send a notification when the Powerwall starts calibrating its battery
-    (`CalibrationRequested` in **Alerts**; on a Powerwall 3 it appears as the
-    calibration starts, not ahead of it), with a button to postpone it and
-    one to let it run. A calibration may run the battery almost empty,
+    Send a notification when the Powerwall asks for a battery calibration
+    (`CalibrationRequested` in **Alerts**; the calibration can start at once
+    or days later), with a button to postpone it and one to let it run.
+    Optionally also one when the calibration runs. A calibration may run the battery almost empty,
     exporting whatever the settings, then charge it to full. The buttons need
     the Home Assistant Companion app: choose its notify action. Postponing
     calls `tesla_tedapi.delay_battery_calibration` over the signed connection,
@@ -12,9 +12,7 @@ blueprint:
     may refuse; a Powerwall 3 on 26.34.3 accepts it, but doesn't say how many
     postponements are left. The request may stay
     listed while it's postponed, so you're not asked again before the
-    postponed calibration starts. Optionally also a notification when the
-    Powerwall reports it's calibrating (`BatteryCalibration`; not every
-    firmware does). Not after a restart, or after the gateway was unreachable,
+    postponed calibration starts. Not after a restart, or after the gateway was unreachable,
     for a request that was already there.
   domain: automation
   source_url: https://github.com/cnapagoda/ha-powerwall-tedapi/blob/main/blueprints/automation/tesla_tedapi/calibration_alert.yaml
@@ -55,6 +53,17 @@ blueprint:
         seconds: 0
       selector:
         duration:
+    calibrating_sensor:
+      name: Battery calibrating
+      description: >-
+        The **Battery calibrating** sensor, to be told when the calibration
+        runs. Without it, only firmware that lists `BatteryCalibration` is
+        covered, and a Powerwall 3 may not.
+      default: []
+      selector:
+        entity:
+          integration: tesla_tedapi
+          domain: binary_sensor
     notify_calibrating:
       name: Also when it's calibrating
       default: true
@@ -70,6 +79,7 @@ variables:
   notify_action: !input notify_action
   delay_hours: !input delay_hours
   notify_calibrating: !input notify_calibrating
+  calibrating_sensor: !input calibrating_sensor
   known: >-
     {{ trigger.from_state is not none
        and trigger.from_state.state not in ['unavailable', 'unknown'] }}
@@ -82,12 +92,20 @@ variables:
     {{ (trigger.to_state.attributes.get('details') or []) | map(attribute='alert') | list
        if trigger.to_state is not none else [] }}
   requested: "{{ 'CalibrationRequested' in after and 'CalibrationRequested' not in before }}"
-  calibrating: "{{ 'BatteryCalibration' in after and 'BatteryCalibration' not in before }}"
+  # The sensor when it's chosen, else the alert.
+  calibrating: >-
+    {{ trigger.id == 'calibrating' if calibrating_sensor
+       else 'BatteryCalibration' in after and 'BatteryCalibration' not in before }}
 
 triggers:
   # Also fires when only the attributes (the alert list) change.
   - trigger: state
     entity_id: !input alerts
+  - trigger: state
+    id: calibrating
+    entity_id: !input calibrating_sensor
+    from: "off"
+    to: "on"
 
 conditions:
   - condition: template
@@ -116,10 +134,10 @@ actions:
     default:
       - action: "{{ notify_action }}"
         data:
-          title: Powerwall calibration started
+          title: Powerwall calibration requested
           message: >-
-            The Powerwall has started, or is about to start, calibrating its
-            battery. It may run the battery almost empty, exporting whatever
+            The Powerwall has asked for a battery calibration. It can start
+            now or days later. It may run the battery almost empty, exporting whatever
             the settings, then charge it to full. Postpone it by
             {{ delay_hours | int }} h?
           data:

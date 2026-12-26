@@ -229,6 +229,9 @@ def test_charge_only_from_solar_override_means_grid_charging_is_allowed() -> Non
 def test_powerwall_3_solar_and_arc_fault_codes_are_described() -> None:
     """2.10.0 (#49): 12 codes seen on a Powerwall 3 on firmware 26.42.1 and
     26.42.2. Notices, except the arc-fault detector's fault."""
+    for code in ("PWS_a003_MciSelfTestCD", "PWS_a004_MciSelfTestEF"):  # 2.13.3 (#70)
+        assert describe(code)[0] == SEVERITY_NOTICE and "self-test" in describe(code)[1]
+        assert summary([code]).startswith("Solar input self-test")
     notices = ["PWS_a008_MciPvIrrationalDEF", "PWS_a039_PvUnavailable", "PCH_a032_invLostCurrentControl",
                "PWS_a088_AfciSvmBaselineArc", "PWS_a083_AfciSvmTriggered", "PWS_a067_AfciEarlyWarning",
                "PWS_a068_AfciLateWarning", "PWS_a011_AfciFaultData1", "PWS_a022_AfciFaultData2",

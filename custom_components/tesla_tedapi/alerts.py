@@ -131,6 +131,15 @@ CATALOGUE: dict[str, tuple[str, str]] = {
     # the codes. The arc-fault (AFCI) codes came as one cluster, for up to
     # 10 minutes; PWS_a088 also on its own.
     "PWS_a008_MciPvIrrationalDEF": (SEVERITY_NOTICE, "The Powerwall found its solar input readings (D–F) implausible"),
+    # Around sunrise on a Powerwall 3 on firmware 26.42.2 (#70). By their names.
+    "PWS_a003_MciSelfTestCD": (
+        SEVERITY_NOTICE,
+        "The Powerwall reported a self-test of its solar inputs C and D (seen around sunrise)",
+    ),
+    "PWS_a004_MciSelfTestEF": (
+        SEVERITY_NOTICE,
+        "The Powerwall reported a self-test of its solar inputs E and F (seen around sunrise)",
+    ),
     "PWS_a039_PvUnavailable": (
         SEVERITY_NOTICE,
         "The Powerwall reported its solar inputs as unavailable (seen for a few seconds)",
@@ -231,6 +240,8 @@ SHORT: dict[str, str] = {
     "PWS_a091_NvmmMigrateStuck": "Memory migration unfinished",
     "PWS_a007_MciPvIrrationalABC": "Solar readings implausible",
     "PWS_a008_MciPvIrrationalDEF": "Solar readings implausible (D–F)",
+    "PWS_a003_MciSelfTestCD": "Solar input self-test (C, D)",
+    "PWS_a004_MciSelfTestEF": "Solar input self-test (E, F)",
     "PWS_a039_PvUnavailable": "Solar inputs unavailable",
     "PCH_a032_invLostCurrentControl": "Inverter lost current control",
     "PWS_a088_AfciSvmBaselineArc": "Arc-fault baseline arc",

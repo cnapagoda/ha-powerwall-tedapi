@@ -105,6 +105,8 @@ Now and then the Powerwall calibrates its battery's charge level. It runs the ba
 | `PWS_a091_NvmmMigrateStuck` | notice | Memory migration unfinished | A memory migration in the Powerwall hasn't finished (seen after a firmware update) |
 | `PWS_a007_MciPvIrrationalABC` | notice | Solar readings implausible | The Powerwall found its solar input readings (A–C) implausible (seen around sunrise) |
 | `PWS_a008_MciPvIrrationalDEF` | notice | Solar readings implausible (D–F) | The Powerwall found its solar input readings (D–F) implausible |
+| `PWS_a003_MciSelfTestCD` | notice | Solar input self-test (C, D) | The Powerwall reported a self-test of its solar inputs C and D (seen around sunrise) |
+| `PWS_a004_MciSelfTestEF` | notice | Solar input self-test (E, F) | The Powerwall reported a self-test of its solar inputs E and F (seen around sunrise) |
 | `PWS_a039_PvUnavailable` | notice | Solar inputs unavailable | The Powerwall reported its solar inputs as unavailable (seen for a few seconds) |
 | `PCH_a032_invLostCurrentControl` | notice | Inverter lost current control | The Powerwall's inverter reported that it lost control of its current |
 | `PWS_a088_AfciSvmBaselineArc` | notice | Arc-fault baseline arc | The Powerwall's arc-fault detector reported an arc in its baseline measurement |
