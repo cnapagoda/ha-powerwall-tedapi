@@ -195,7 +195,7 @@ def test_calibration_comms_and_power_limit_alerts() -> None:
 def test_calibration_requested_is_a_status() -> None:
     severity, text = describe("CalibrationRequested")
     assert severity == SEVERITY_STATUS
-    assert "calibration has started" in text
+    assert "asked for a battery calibration" in text
     # Listed while a calibration runs or waits: it must not raise the level.
     assert level(["SystemConnectedToGrid", "CalibrationRequested"]) == "ok"
     assert summary(["CalibrationRequested"]) == "Calibration requested"
@@ -530,6 +530,7 @@ def test_discharge_against_the_settings_starts_a_waiting_calibration() -> None:
     assert t.started is None  # too short: a load switched off, a VPP event not read yet
     t.update([req], _hours(200.12))
     t.update([req], _hours(201), forced=True)
+    t.update([req], _hours(201.1), forced=True)
     t.update([req], _hours(201.2), forced=True)
     assert t.started == _hours(201) and t.waiting_since is None
     # It may pause; kept across a restart.
@@ -591,6 +592,7 @@ def test_calibration_postponed_from_here_waits_again() -> None:
     t.update([req], _hours(0.01), forced=True, strong=True)
     assert t.attributes() == NOTHING and t.waiting_since == _t(REQUESTED)
     # It didn't stop, or the postponed one starts.
+    t.update([req], _hours(0.1), forced=True, strong=True)
     t.update([req], _hours(0.2), forced=True, strong=True)
     assert t.started == _hours(0.01)
     # A new request starts afresh.
@@ -621,10 +623,52 @@ def test_end_alerts_say_nothing_about_a_waiting_calibration() -> None:
         assert t.attributes() == NOTHING and t.waiting_since == _t(REQUESTED)
     # One that runs with an older BMS_a023 still listed is seen, and ends with its own alert.
     t.update([req, error], _hours(200), forced=True)
+    t.update([req, error], _hours(200.1), forced=True)
     t.update([req, error], _hours(200.2), forced=True)
     assert t.started == _hours(200) and t.waiting_since is None
     t.update([req, error, _row("BMS_a045_SW_SOC_Change", _hours(202).isoformat())], _hours(202))
     assert t.started is None and t.last_end == "recalibrated" and t.waiting_since is None
+
+
+def test_end_alert_from_before_the_calibration_was_seen_is_not_its_end() -> None:
+    """BMS_a045 also comes on its own: in the 10 minutes it takes to see the
+    calibration, it turned the sensor off and on again."""
+    req = _row("CalibrationRequested", REQUESTED)
+    early = _row("BMS_a045_SW_SOC_Change", _hours(200.05).isoformat())
+    t = CalibrationTracker()
+    t.update([req], _hours(0))
+    t.update([req], _hours(200), forced=True)
+    for at in (200.05, 200.1, 200.2, 200.3):
+        t.update([req, early], _hours(at), forced=True)
+    assert t.started == _hours(200) and t.seen == _hours(200.2)
+    # Nor after a restart.
+    again = CalibrationTracker()
+    again.restore(t.as_dict())
+    again.update([req, early], _hours(200.4))
+    assert again.started == _hours(200)
+    # One that comes later is.
+    again.update([req, early, _row("BMS_a023_SW_Assertion", _hours(203).isoformat())], _hours(203))
+    assert again.started is None and again.last_end == "software_error"
+    # Saved by 2.13.2, without the reading: from the start.
+    old = CalibrationTracker()
+    old.restore({key: value for key, value in t.as_dict().items() if key != "seen"})
+    assert old.seen == _hours(200)
+
+
+def test_readings_far_apart_do_not_show_ten_minutes_of_discharge() -> None:
+    """The gateway was unreachable in between: two readings say nothing about
+    the time between them."""
+    req = _row("CalibrationRequested", REQUESTED)
+    t = CalibrationTracker()
+    t.update([req], _hours(0))
+    t.update([req], _hours(200), forced=True)
+    t.update([req], _hours(200.2), forced=True)
+    assert t.attributes() == NOTHING and t.waiting_since == _t(REQUESTED)
+    # From there it counts again, also with the slowest polling (5 minutes).
+    t.update([req], _hours(200.28), forced=True)
+    assert t.started is None
+    t.update([req], _hours(200.37), forced=True)
+    assert t.started == _hours(200.2)
 
 
 def test_battery_calibration_alert_always_runs() -> None:
@@ -701,8 +745,8 @@ async def test_request_there_at_setup_waits_then_runs(hass: HomeAssistant, fake_
     assert hass.states.get(waiting_id).state == "on"
     # A real calibration, against the settings.
     with patch("custom_components.tesla_tedapi.coordinator.forced_discharge", return_value=True):
-        for _ in range(2):
-            freezer.tick(timedelta(minutes=10))
+        for _ in range(4):
+            freezer.tick(timedelta(minutes=5))
             await coordinator.async_refresh()
             await hass.async_block_till_done()
     assert hass.states.get(calibrating_id).state == "on"

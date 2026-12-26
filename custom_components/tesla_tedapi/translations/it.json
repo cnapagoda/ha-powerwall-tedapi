@@ -1939,7 +1939,7 @@
         "pws_a044_hvprsdfault": "Guasto dello spegnimento rapido della batteria",
         "pws_a045_battvrationality": "La tensione della batteria letta è anomala",
         "batterycalibration": "La batteria sta calibrando il livello di carica",
-        "calibrationrequested": "È iniziata una calibrazione della batteria, o ne attende una rinviata nell'app Tesla: può scaricare quasi del tutto la batteria, immettendo in rete a prescindere dalle impostazioni, e poi ricaricarla completamente",
+        "calibrationrequested": "Il Powerwall ha richiesto una calibrazione della batteria, che può iniziare subito o giorni dopo: può scaricare quasi del tutto la batteria, immettendo in rete a prescindere dalle impostazioni, e poi ricaricarla completamente",
         "realpowerconfiglimited": "La potenza è mantenuta sotto un limite configurato",
         "batterycomms": "Il gateway non riesce a comunicare con una batteria",
         "gridcodeswrite": "Il gateway sta scrivendo le impostazioni del codice di rete",

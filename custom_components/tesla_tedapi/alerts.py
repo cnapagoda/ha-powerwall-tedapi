@@ -70,8 +70,8 @@ CATALOGUE: dict[str, tuple[str, str]] = {
     # operation mode and export settings (#42).
     "CalibrationRequested": (
         SEVERITY_STATUS,
-        "A battery calibration has started, or one postponed in the Tesla app is waiting: it may run the "
-        "battery almost empty, exporting whatever the settings, then charge it to full",
+        "The Powerwall has asked for a battery calibration, which can start at once or days later: it may run "
+        "the battery almost empty, exporting whatever the settings, then charge it to full",
     ),
     "RealPowerConfigLimited": (SEVERITY_STATUS, "Power is held below a configured limit"),
     "GridCodesWrite": (SEVERITY_STATUS, "The gateway is writing its grid-code settings"),
@@ -349,6 +349,9 @@ CALIBRATION_FORCED_FOR = timedelta(minutes=10)
 # Readings without it in between, together at most this long, don't start the
 # count again: the home's use can dip for a moment.
 CALIBRATION_DIPS = timedelta(minutes=2)
+# Two readings this far apart (the gateway was unreachable) don't show what
+# the battery did in between: the count starts again.
+CALIBRATION_GAP = CALIBRATION_FORCED_FOR
 # Another one only followed the home's use, about 1.5 kW, and went on below the
 # backup reserve (#70: 19.8 % with a 25 % reserve), where the battery is
 # otherwise held at 0 W.
@@ -440,6 +443,10 @@ class CalibrationTracker:
     def __init__(self) -> None:
         self.waiting_since: datetime | None = None
         self.started: datetime | None = None
+        # The reading that first showed it running. An end alert has to come
+        # after it: one from the minutes before, while the battery already
+        # discharged, isn't this calibration's end.
+        self.seen: datetime | None = None
         self.last_ended: datetime | None = None
         self.last_end: str | None = None
         # The request (its start time) of the calibration that ended last: it
@@ -459,7 +466,7 @@ class CalibrationTracker:
     def postponed(self) -> None:
         """The calibration was postponed from here: it waits again. If the
         battery goes on discharging, it counts as running again."""
-        self.started = self.until = self._forced = None
+        self.started = self.seen = self.until = self._forced = None
         self._postponed = True
 
     def update(self, details: list[dict[str, Any]], now: datetime, *, first: bool = False,
@@ -473,28 +480,30 @@ class CalibrationTracker:
         self._track_forced(now, forced and listed)
         if self.started is not None and (end := self._end(times, listed)):
             self.last_end, self.last_ended = end, now
-            self.started = self.until = self._forced = None
+            self.started = self.seen = self.until = self._forced = None
             self.ended_request = requested
         elif (since := self._runs_since(times, requested, now, strong and not first)) is not None:
-            self.started = self.started or since
+            if self.started is None:
+                self.started, self.seen = since, now
             self.until = now + CALIBRATION_RUNS
         elif self.until is not None and now >= self.until:
             # No sign of it any more, and no end either.
-            self.started = self.until = None
+            self.started = self.seen = self.until = None
         waits = self.started is None and requested != self.ended_request
         self.waiting_since = requested if waits else None
         if requested is None:
             self._postponed = False
 
     def _end(self, times: dict[str, datetime | None], listed: bool) -> str | None:
-        """How the running calibration ended, if it did. An end alert raised
-        before it started doesn't count: BMS_a023 can stay listed for days."""
+        """How the running calibration ended, if it did. An end alert counts
+        when it came after the reading that first showed the calibration
+        running (seen): BMS_a023 can stay listed for days."""
         if "BatteryCalibration" in times:
             return None
         for code, end in CALIBRATION_ENDED.items():
             if code in times:
                 raised = times[code]
-                if raised is None or self.started is None or raised >= self.started:
+                if raised is None or self.seen is None or raised > self.seen:
                     return end
         return None if listed else "cleared"
 
@@ -513,6 +522,8 @@ class CalibrationTracker:
     def _track_forced(self, now: datetime, forced: bool) -> None:
         """Since when the battery discharges against the settings, short dips
         (CALIBRATION_DIPS) aside."""
+        if self._read is not None and now - self._read >= CALIBRATION_GAP:
+            self._forced = None
         if self._forced is not None and not (forced and self._read_forced):
             # From the reading before a dip to the one after it.
             self._dips += now - (self._read or now)
@@ -531,6 +542,7 @@ class CalibrationTracker:
 
     def as_dict(self) -> dict[str, Any]:
         return {**self.attributes(),
+                "seen": self.seen.isoformat() if self.seen else None,
                 "ended_request": self.ended_request.isoformat() if self.ended_request else None,
                 "running_until": self.until.isoformat() if self.until else None}
 
@@ -546,6 +558,8 @@ class CalibrationTracker:
         # calibration: one that does run is seen again within minutes.
         self.until = when("running_until")
         self.started = when("started") if self.until is not None else None
+        # Not saved before 2.13.3: the start is the nearest.
+        self.seen = (when("seen") or self.started) if self.started is not None else None
         self.last_ended = when("last_ended")
         self.ended_request = when("ended_request")
         end = saved.get("last_end")
