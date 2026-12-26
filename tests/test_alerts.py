@@ -558,6 +558,28 @@ def test_discharge_against_the_settings_starts_a_waiting_calibration() -> None:
     assert t.attributes() == NOTHING and t.waiting_since == _t(REQUESTED)
 
 
+def test_short_dips_do_not_start_the_ten_minutes_again() -> None:
+    req = _row("CalibrationRequested", REQUESTED)
+
+    def runs(pattern: list[bool]) -> bool:
+        """A reading every 30 s for 20 minutes, the pattern repeated."""
+        t = CalibrationTracker()
+        for i in range(41):
+            t.update([req], _hours(200) + timedelta(seconds=30 * i), forced=pattern[i % len(pattern)])
+            if t.started is not None:
+                assert t.started == _hours(200) and i == 20
+                return True
+        return False
+
+    assert runs([True])
+    assert runs([True] * 9 + [False] + [True] * 11)  # one dip after 4.5 minutes
+    assert runs([True] * 7 + [False] + [True])
+    # A load that switches on and off, exporting for a moment each time: no.
+    assert not runs([True, False])
+    assert not runs([True, False, False, False])
+    assert not runs([True] * 8 + [False] * 6)
+
+
 def test_new_request_with_a_strong_export_runs_at_once() -> None:
     req = _row("CalibrationRequested", REQUESTED)
     t = CalibrationTracker()

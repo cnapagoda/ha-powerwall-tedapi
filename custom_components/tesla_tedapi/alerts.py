@@ -335,6 +335,9 @@ CALIBRATION_START_EXPORT_W = 1000
 # the longest such export of 200 W or more was under 5 minutes.
 CALIBRATION_EXPORT_W = 200
 CALIBRATION_FORCED_FOR = timedelta(minutes=10)
+# Readings without it in between, together at most this long, don't start the
+# count again: the home's use can dip for a moment.
+CALIBRATION_DIPS = timedelta(minutes=2)
 # Another one only followed the home's use, about 1.5 kW, and went on below the
 # backup reserve (#70: 19.8 % with a 25 % reserve), where the battery is
 # otherwise held at 0 W.
@@ -455,6 +458,10 @@ class CalibrationTracker:
         self.until: datetime | None = None
         # Since when the battery discharges against the settings.
         self._forced: datetime | None = None
+        # How long it didn't in between, and the last reading: when, and whether it did.
+        self._dips = timedelta()
+        self._read: datetime | None = None
+        self._read_forced = False
         # Postponed from here: the new request's first discharge is dealt with.
         self._postponed = False
 
@@ -476,13 +483,25 @@ class CalibrationTracker:
         self.started = self.until = self._forced = None
         self._postponed = True
 
+    def _track_forced(self, now: datetime, forced: bool) -> None:
+        """Since when the battery discharges against the settings, short dips
+        (CALIBRATION_DIPS) aside."""
+        if self._forced is None:
+            self._forced, self._dips = (now if forced else None), timedelta()
+        elif not (forced and self._read_forced):
+            # From the reading before a dip to the one after it.
+            self._dips += now - (self._read or now)
+            if self._dips > CALIBRATION_DIPS:
+                self._forced, self._dips = (now if forced else None), timedelta()
+        self._read, self._read_forced = now, forced
+
     def _running_since(self, times: dict[str, datetime | None], now: datetime, first: bool, forced: bool,
                        strong: bool) -> datetime | None:
         """When the calibration started, if this reading shows that it runs."""
-        self._forced = (self._forced or now) if forced else None
+        self._track_forced(now, forced)
         if "BatteryCalibration" in times:
             return times["BatteryCalibration"] or now
-        if self._forced is not None and now - self._forced >= CALIBRATION_FORCED_FOR:
+        if forced and self._forced is not None and now - self._forced >= CALIBRATION_FORCED_FOR:
             return self._forced
         requested = times.get("CalibrationRequested") or now
         if strong and not first and not self._postponed and now - requested <= REQUEST_NEW_FOR:

@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.13.3
+
+### Fixed
+
+- **Battery calibrating turns on more reliably** (#70). The battery has to discharge against your settings, or below the backup reserve, for 10 minutes before the sensor turns on. A single low reading in between, for example when your home used very little power for a moment, started the 10 minutes again, so the sensor could turn on late or not at all. Short dips of up to 2 minutes in total no longer matter.
+
 ## 2.13.2
 
 ### New
