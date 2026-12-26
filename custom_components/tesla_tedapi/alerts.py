@@ -343,10 +343,6 @@ CALIBRATION_DIPS = timedelta(minutes=2)
 # otherwise held at 0 W.
 CALIBRATION_BELOW_RESERVE_W = 200
 CALIBRATION_BELOW_RESERVE_PCT = 1
-# Nothing else does that with the grid there, so it has to last less long: a
-# reserve just raised takes the battery a moment to follow. Not where a VPP
-# event Tesla hasn't told us of yet can be behind it (below_reserve_for_sure).
-CALIBRATION_BELOW_RESERVE_FOR = timedelta(minutes=2)
 # A second reading without them counts only this long after the first: a
 # refresh sooner (after a setting change, a dispatch call) can be the client's
 # cached copy of the same reading, kept up to 5 s.
@@ -371,29 +367,6 @@ def _since_times(details: list[dict[str, Any]]) -> dict[str, datetime | None]:
         except ValueError:
             times[str(row.get("alert"))] = None
     return times
-
-
-def _ended_since(times: dict[str, datetime | None], start: datetime | None) -> str | None:
-    """How a calibration that began at `start` ended, by an end alert raised
-    with it or later (an older one doesn't count: BMS_a023 stayed listed for
-    days). A time that can't be read counts."""
-    for code, end in CALIBRATION_ENDED.items():
-        if code in times:
-            raised = times[code]
-            if start is None or raised is None or raised >= start:
-                return end
-    return None
-
-
-def calibrating(details: list[dict[str, Any]]) -> bool:
-    """BatteryCalibration listed, or CalibrationRequested listed with no end
-    alert raised since the request."""
-    times = _since_times(details)
-    if "BatteryCalibration" in times:
-        return True
-    if "CalibrationRequested" not in times:
-        return False
-    return _ended_since(times, times["CalibrationRequested"]) is None
 
 
 def _battery_is_asked_for(data: dict[str, Any], dispatching: bool) -> bool:
@@ -428,18 +401,6 @@ def below_reserve(data: dict[str, Any]) -> bool:
     return bool(battery >= CALIBRATION_BELOW_RESERVE_W and charge <= reserve - CALIBRATION_BELOW_RESERVE_PCT)
 
 
-def below_reserve_for_sure(data: dict[str, Any], dispatching: bool) -> bool:
-    """below_reserve(), and no VPP event can be the reason: the site is in no
-    program, or the battery is below the reserve such an event keeps."""
-    if _battery_is_asked_for(data, dispatching) or not below_reserve(data):
-        return False
-    extras = data.get("cloud_extras") or {}
-    if data.get("vpp") is None and not extras.get("grid_services_enabled"):
-        return True
-    kept = extras.get("vpp_backup_reserve")
-    return kept is not None and bool(data["battery_level"] <= kept - CALIBRATION_BELOW_RESERVE_PCT)
-
-
 def forced_export(data: dict[str, Any]) -> bool:
     """The battery exports, and the settings don't allow it. Only the export
     beyond the solar power is the battery's: exporting solar is allowed."""
@@ -453,107 +414,102 @@ def forced_export(data: dict[str, Any]) -> bool:
 
 
 class CalibrationTracker:
-    """Whether a calibration waits or runs, when the running one started, and
-    when and how the last one ended: `recalibrated` (BMS_a045),
-    `software_error` (BMS_a023) or `cleared` (the calibration alert went
-    without either).
+    """Whether a battery calibration waits or runs, and how the last one ended.
 
-    CalibrationRequested alone means that one waits. It runs while the gateway
-    lists BatteryCalibration, or once the battery discharges against the
-    settings with a request listed."""
+    Waiting: CalibrationRequested is listed, and its calibration hasn't run.
+    Running: BatteryCalibration is listed, or the battery discharges against
+    the settings while a request is listed.
+    Ended, while it ran: an end alert came (`recalibrated`: BMS_a045,
+    `software_error`: BMS_a023), or the calibration alert went (`cleared`).
+
+    The end alerts also come without a calibration (BMS_a045 six times in 20
+    days on a Powerwall 3, BMS_a023 after a firmware update), so they say
+    nothing about one that only waits."""
 
     def __init__(self) -> None:
         self.waiting_since: datetime | None = None
         self.started: datetime | None = None
         self.last_ended: datetime | None = None
         self.last_end: str | None = None
-        # The request (its start time) still listed when the last calibration
-        # ended: once its end alert clears, it doesn't stand for another.
+        # The request (its start time) of the calibration that ended last: it
+        # can stay listed, and doesn't wait for another.
         self.ended_request: datetime | None = None
         # Until when the calibration is taken to run without another sign.
         self.until: datetime | None = None
-        # Since when the battery discharges against the settings.
+        # Since when the battery discharges against the settings, how long it
+        # didn't in between, and the last reading: when, and whether it did.
         self._forced: datetime | None = None
-        # How long it didn't in between, and the last reading: when, and whether it did.
         self._dips = timedelta()
         self._read: datetime | None = None
         self._read_forced = False
-        # Since when it discharges below the reserve for sure.
-        self._below: datetime | None = None
         # Postponed from here: the new request's first discharge is dealt with.
         self._postponed = False
-
-    def calibrating(self, details: list[dict[str, Any]]) -> bool:
-        """calibrating(), except for a request whose calibration has ended:
-        one waits or runs."""
-        if not calibrating(details):
-            return False
-        times = _since_times(details)
-        return (
-            "BatteryCalibration" in times
-            or self.ended_request is None
-            or times["CalibrationRequested"] != self.ended_request
-        )
 
     def postponed(self) -> None:
         """The calibration was postponed from here: it waits again. If the
         battery goes on discharging, it counts as running again."""
-        self.started = self.until = self._forced = self._below = None
+        self.started = self.until = self._forced = None
         self._postponed = True
+
+    def update(self, details: list[dict[str, Any]], now: datetime, *, first: bool = False,
+               forced: bool = False, strong: bool = False) -> None:
+        """One reading's alerts. first: the first reading ever, so an alert's
+        start time isn't known. forced, strong: see forced_discharge() and
+        strong_export()."""
+        times = _since_times(details)
+        requested = times.get("CalibrationRequested") or now if "CalibrationRequested" in times else None
+        listed = requested is not None or "BatteryCalibration" in times
+        self._track_forced(now, forced and listed)
+        if self.started is not None and (end := self._end(times, listed)):
+            self.last_end, self.last_ended = end, now
+            self.started = self.until = self._forced = None
+            self.ended_request = requested
+        elif (since := self._runs_since(times, requested, now, strong and not first)) is not None:
+            self.started = self.started or since
+            self.until = now + CALIBRATION_RUNS
+        elif self.until is not None and now >= self.until:
+            # No sign of it any more, and no end either.
+            self.started = self.until = None
+        waits = self.started is None and requested != self.ended_request
+        self.waiting_since = requested if waits else None
+        if requested is None:
+            self._postponed = False
+
+    def _end(self, times: dict[str, datetime | None], listed: bool) -> str | None:
+        """How the running calibration ended, if it did. An end alert raised
+        before it started doesn't count: BMS_a023 can stay listed for days."""
+        if "BatteryCalibration" in times:
+            return None
+        for code, end in CALIBRATION_ENDED.items():
+            if code in times:
+                raised = times[code]
+                if raised is None or self.started is None or raised >= self.started:
+                    return end
+        return None if listed else "cleared"
+
+    def _runs_since(self, times: dict[str, datetime | None], requested: datetime | None, now: datetime,
+                    strong: bool) -> datetime | None:
+        """When the calibration started, if this reading shows that it runs."""
+        if "BatteryCalibration" in times:
+            return times["BatteryCalibration"] or now
+        if self._read_forced and self._forced is not None and now - self._forced >= CALIBRATION_FORCED_FOR:
+            return self._forced
+        if (strong and requested is not None and requested != self.ended_request and not self._postponed
+                and now - requested <= REQUEST_NEW_FOR):
+            return requested
+        return None
 
     def _track_forced(self, now: datetime, forced: bool) -> None:
         """Since when the battery discharges against the settings, short dips
         (CALIBRATION_DIPS) aside."""
-        if self._forced is None:
-            self._forced, self._dips = (now if forced else None), timedelta()
-        elif not (forced and self._read_forced):
+        if self._forced is not None and not (forced and self._read_forced):
             # From the reading before a dip to the one after it.
             self._dips += now - (self._read or now)
             if self._dips > CALIBRATION_DIPS:
-                self._forced, self._dips = (now if forced else None), timedelta()
+                self._forced = None
+        if self._forced is None:
+            self._forced, self._dips = (now if forced else None), timedelta()
         self._read, self._read_forced = now, forced
-
-    def _running_since(self, times: dict[str, datetime | None], now: datetime, forced: bool,
-                       strong: bool, below: bool) -> datetime | None:
-        """When the calibration started, if this reading shows that it runs."""
-        self._track_forced(now, forced)
-        self._below = (self._below or now) if below else None
-        if "BatteryCalibration" in times:
-            return times["BatteryCalibration"] or now
-        if forced and self._forced is not None and now - self._forced >= CALIBRATION_FORCED_FOR:
-            return self._forced
-        if self._below is not None and now - self._below >= CALIBRATION_BELOW_RESERVE_FOR:
-            return self._below
-        requested = times.get("CalibrationRequested") or now
-        if strong and not self._postponed and now - requested <= REQUEST_NEW_FOR:
-            return requested
-        return None
-
-    def update(self, details: list[dict[str, Any]], now: datetime, *, first: bool = False,
-               forced: bool = False, strong: bool = False, below: bool = False) -> None:
-        """One reading's alerts. first: the first reading ever, so an alert's
-        start time isn't known. forced, strong, below: see
-        forced_discharge(), strong_export() and below_reserve_for_sure()."""
-        times = _since_times(details)
-        if self.calibrating(details):
-            since = self._running_since(times, now, forced, strong and not first, below)
-            if since is not None:
-                self.started = self.started or since
-                self.until = now + CALIBRATION_RUNS
-            elif self.started is not None and (self.until is None or now >= self.until):
-                # No sign of it any more, and no end alert either.
-                self.started = self.until = None
-            self.waiting_since = None if self.started else times.get("CalibrationRequested") or now
-            return
-        self.waiting_since = self.until = self._forced = self._below = None
-        if "CalibrationRequested" not in times:
-            self._postponed = False
-        if self.started is None:
-            return
-        self.last_end = _ended_since(times, self.started) or "cleared"
-        self.last_ended = now
-        self.started = None
-        self.ended_request = times.get("CalibrationRequested")
 
     def attributes(self) -> dict[str, Any]:
         return {

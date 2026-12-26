@@ -17,8 +17,6 @@ from custom_components.tesla_tedapi.alerts import (
     SEVERITY_WARNING,
     AlertTracker,
     CalibrationTracker,
-    below_reserve_for_sure,
-    calibrating,
     describe,
     forced_discharge,
     level,
@@ -375,7 +373,6 @@ def test_calibration_alert_kept_through_one_reading_without_it() -> None:
     changes = t.update(["SystemConnectedToGrid"], {}, now + timedelta(minutes=2))
     assert [(c.kind, c.name) for c in changes] == [("cleared", "FWUpdateSucceeded")]
     assert t.since["CalibrationRequested"] == now + timedelta(minutes=1)
-    assert calibrating(t.details())
     # Back in the next reading: no change, same start time.
     assert t.update(["SystemConnectedToGrid", "CalibrationRequested"], {}, now + timedelta(minutes=3)) == []
     assert t.since["CalibrationRequested"] == now + timedelta(minutes=1)
@@ -386,29 +383,14 @@ def test_calibration_alert_kept_through_one_reading_without_it() -> None:
     assert t.update(["SystemConnectedToGrid"], {}, now + timedelta(minutes=4, seconds=2)) == []
     changes = t.update(["SystemConnectedToGrid"], {}, now + timedelta(minutes=5))
     assert [(c.kind, c.name) for c in changes] == [("cleared", "CalibrationRequested")]
-    assert not calibrating(t.details())
     # An end alert in the reading that misses the request still ends it at once.
     t.update(["CalibrationRequested"], {}, now + timedelta(minutes=6))
     t.update([], {"Powerwall 3": ["BMS_a045_SW_SOC_Change"]}, now + timedelta(minutes=7))
-    assert "CalibrationRequested" in t.since and not calibrating(t.details())
+    assert "CalibrationRequested" in t.since
 
 
 def _row(alert: str, since: str) -> dict:
     return {"alert": alert, "since": since}
-
-
-def test_calibrating_ends_at_an_end_alert_raised_after_the_request() -> None:
-    req = _row("CalibrationRequested", "2026-11-29T02:57:47+00:00")
-    assert calibrating([req])
-    assert calibrating([_row("BatteryCalibration", "2026-11-29T03:00:00+00:00")])
-    assert not calibrating([])
-    # Ended: an end alert raised with or after the request.
-    assert not calibrating([req, _row("BMS_a045_SW_SOC_Change", "2026-11-29T08:44:43+00:00")])
-    assert not calibrating([req, _row("BMS_a023_SW_Assertion", "2026-11-29T02:57:47+00:00")])
-    # An end alert left over from before the request doesn't end the new one.
-    assert calibrating([_row("BMS_a023_SW_Assertion", "2026-11-27T14:05:00+00:00"), req])
-    # A time that can't be read: assume the calibration ended.
-    assert not calibrating([req, _row("BMS_a023_SW_Assertion", "")])
 
 
 def _t(text: str):
@@ -454,12 +436,12 @@ def test_calibration_does_not_start_again_when_its_end_alert_clears() -> None:
     ended = {"started": None, "last_ended": "2026-12-01T08:00:00+00:00", "last_end": "recalibrated"}
     assert t.attributes() == ended
     t.update([req], _t("2026-12-01T08:05:00+00:00"))
-    assert not t.calibrating([req]) and t.attributes() == ended and t.waiting_since is None
+    assert t.attributes() == ended and t.waiting_since is None
     # Kept across a restart.
     again = CalibrationTracker()
     again.restore(t.as_dict())
-    assert not again.calibrating([req])
-    assert again.calibrating([req, _row("BatteryCalibration", "2026-12-02T00:00:00+00:00")])
+    again.update([req], _t("2026-12-01T08:10:00+00:00"))
+    assert again.attributes() == ended and again.waiting_since is None
     again.update([_row("CalibrationRequested", "2026-12-05T02:00:00+00:00")], _t("2026-12-05T02:00:00+00:00"),
                  strong=True)
     assert again.attributes()["started"] == "2026-12-05T02:00:00+00:00"
@@ -581,37 +563,6 @@ def test_short_dips_do_not_start_the_ten_minutes_again() -> None:
     assert not runs([True] * 8 + [False] * 6)
 
 
-def test_two_minutes_below_the_reserve_are_enough() -> None:
-    # #70: it discharged below the reserve in stages, with rests in between.
-    req = _row("CalibrationRequested", REQUESTED)
-    t = CalibrationTracker()
-    for seconds in (0, 30, 60, 90):
-        t.update([req], _hours(200) + timedelta(seconds=seconds), forced=True, below=True)
-    assert t.started is None
-    t.update([req], _hours(200.03))  # it stopped
-    for seconds in (120, 150, 180, 210):
-        t.update([req], _hours(200) + timedelta(seconds=seconds), forced=True, below=True)
-        assert t.started is None
-    t.update([req], _hours(200) + timedelta(seconds=240), forced=True, below=True)
-    assert t.started == _hours(200) + timedelta(seconds=120)
-    # Resting: still running.
-    t.update([req], _hours(205))
-    assert t.started is not None and t.waiting_since is None
-
-
-def test_below_the_reserve_for_sure_leaves_room_for_a_vpp_event() -> None:
-    data = {"battery_power": 2372, "grid_power": -108, "battery_level": 7.4, "reserve": 25.0, "grid_status": "UP"}
-    assert below_reserve_for_sure(data, False)
-    assert not below_reserve_for_sure(data, True)
-    assert not below_reserve_for_sure({**data, "battery_power": 0}, False)
-    program = {**data, "vpp": {"event_active": False}, "cloud_extras": {"vpp_backup_reserve": 20}}
-    assert below_reserve_for_sure(program, False)
-    assert not below_reserve_for_sure({**program, "battery_level": 21.0}, False)
-    assert not below_reserve_for_sure({**program, "cloud_extras": {}}, False)
-    assert not below_reserve_for_sure({**program, "vpp": {"event_active": True}}, False)
-    assert not below_reserve_for_sure({**data, "cloud_extras": {"grid_services_enabled": True}}, False)
-
-
 def test_new_request_with_a_strong_export_runs_at_once() -> None:
     req = _row("CalibrationRequested", REQUESTED)
     t = CalibrationTracker()
@@ -653,6 +604,24 @@ def test_running_calibration_saved_by_an_older_version_is_worked_out_again() -> 
                "request": REQUESTED, "until": _hours(96).isoformat()})
     t.update([_row("CalibrationRequested", REQUESTED)], _hours(2))
     assert t.attributes() == NOTHING and t.waiting_since == _t(REQUESTED)
+
+
+def test_end_alerts_say_nothing_about_a_waiting_calibration() -> None:
+    """Both also come without a calibration: BMS_a045 six times in 20 days,
+    BMS_a023 after a firmware update (#36)."""
+    req = _row("CalibrationRequested", REQUESTED)
+    error = _row("BMS_a023_SW_Assertion", _hours(60).isoformat())
+    t = CalibrationTracker()
+    t.update([req], _hours(0))
+    for rows in ([req, _row("BMS_a045_SW_SOC_Change", _hours(50).isoformat())], [req, error], [req]):
+        t.update(rows, _hours(61))
+        assert t.attributes() == NOTHING and t.waiting_since == _t(REQUESTED)
+    # One that runs with an older BMS_a023 still listed is seen, and ends with its own alert.
+    t.update([req, error], _hours(200), forced=True)
+    t.update([req, error], _hours(200.2), forced=True)
+    assert t.started == _hours(200) and t.waiting_since is None
+    t.update([req, error, _row("BMS_a045_SW_SOC_Change", _hours(202).isoformat())], _hours(202))
+    assert t.started is None and t.last_end == "recalibrated" and t.waiting_since is None
 
 
 def test_battery_calibration_alert_always_runs() -> None:

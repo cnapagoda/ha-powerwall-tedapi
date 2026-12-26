@@ -4,8 +4,7 @@
 
 ### Fixed
 
-- **Battery calibrating turns on more reliably** (#70). The battery has to discharge against your settings, or below the backup reserve, for 10 minutes before the sensor turns on. A single low reading in between, for example when your home used very little power for a moment, started the 10 minutes again, so the sensor could turn on late or not at all. Short dips of up to 2 minutes in total no longer matter.
-- **Battery calibrating turns on sooner below the backup reserve** (#70). When the battery discharges below the backup reserve while the grid is there, 2 minutes are now enough instead of 10. It stays 10 minutes if a Virtual Power Plant event could be the reason. A calibration can discharge in stages with rests in between, and a short stage was missed before.
+- **The calibration sensors follow the Powerwall more closely** (#70). **Battery calibration waiting** stays on until the calibration runs, and **Battery calibrating** stays on until it ends. Before, an unrelated battery alert could turn the first one off or keep the second one off, and a short dip in the battery's discharge could make **Battery calibrating** turn on late.
 
 ## 2.13.2
 
