@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.14.0
+
+### Documentation
+
+- **New page: [Which Powerwall integration?](docs/comparison.md)** It compares this integration with Teslemetry, Tesla Fleet, Home Assistant's own Powerwall integration and Tesla Custom, and says where the others are the better choice.
+- **What works on which firmware, in short.** The README and [Compatibility](docs/compatibility.md#firmware) now start with a short, dated summary.
+- **New FAQ answers:** several Powerwalls, the latest firmware, the Powerwall 3's local connection, which integration to use, and whether the integration is maintained.
+
 ## 2.13.3
 
 ### Fixed

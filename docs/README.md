@@ -7,6 +7,7 @@ Tesla Powerwall TEDAPI for Home Assistant: local monitoring and control of a Tes
 - **[Quick start](quick-start.md)**: from nothing to a working Powerwall in Home Assistant, the recommended way.
 - **[Setup in detail](setup.md)**: every way to connect, the Tesla sign-in, registering through the Fleet API, the Wi-Fi password connection, cloud only, and a gateway that refuses its login.
 - **[Configuration](configuration.md)**: options, reconfiguring, re-registering the key, and removing the integration.
+- **[Which Powerwall integration?](comparison.md)**: how this one compares with Teslemetry, Tesla Fleet and Home Assistant's own Powerwall integration, and when to use which.
 - **[Migrating from another integration](migration.md)**: coming from the core Tesla Powerwall, Tesla Fleet, Teslemetry or a pypowerwall proxy.
 
 ## Using it

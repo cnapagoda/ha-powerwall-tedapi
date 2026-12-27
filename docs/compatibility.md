@@ -95,6 +95,12 @@ Only Home Assistant releases from the last 12 months are supported. The minimum 
 
 Tesla updates firmware on its own schedule. When the gateway reports a new version, the integration fires [`tesla_tedapi_firmware_updated`](events.md#tesla_tedapi_firmware_updated) and, on a signed connection, checks that signed access still works. If it stops working, a repair says so.
 
+**In short, as of 2.14.0 (December 2026):**
+
+- **Powerwall 3, firmware 26.34 to 26.42.2:** readings, settings, battery dispatch, max backup and going off-grid all work on the local connection.
+- **Powerwall 3, firmware 27.2.0:** readings, settings and max backup work locally. The firmware refuses battery dispatch locally; with the option on, it goes through Tesla's cloud. One user's report so far.
+- **Powerwall 2, firmware 26.34.2:** works over the signed connection with a Backup Gateway 1. One user's report.
+
 | Firmware | Model | Status | Reported by |
 |---|---|---|---|
 | 27.2.0 | Powerwall 3 | ✅ Works with 2.11.0 and **Battery commands through Tesla's cloud when the firmware refuses them** on: the firmware refuses battery dispatch and resume locally (*operation not granted*), and they go through Tesla's cloud while Remote Service Access is on in the Tesla app. Max backup, operation mode, backup reserve, grid charging, grid export and Storm Watch work locally, and the key stays verified (#52). From 2.13.0 the grid connection is read in the form this firmware sends it; not yet seen in a real outage | [@stripybadger](https://github.com/stripybadger): refused locally on 2.9.1; works through Tesla's cloud with 2.11.0. The cloud path was found by [Teslemetry](https://github.com/Teslemetry) and brought to #52 by [edhull](https://github.com/edhull). |

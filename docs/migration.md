@@ -12,6 +12,8 @@ Most people arrive here from another way of connecting a Powerwall to Home Assis
 
 ## Which integrations can stay
 
+Not sure which one to use for what? See [Which Powerwall integration?](comparison.md)
+
 | Integration | Keep it? | Why |
 |---|---|---|
 | **Tesla Fleet** / **Teslemetry** | **Yes, keep it.** | Its battery history can be [imported](actions.md#tesla_tedapiimport_battery_history), and it covers your Tesla vehicles. The same developer app or Teslemetry plan can give this integration its own [cloud backup](cloud-backup.md) sign-in. |
