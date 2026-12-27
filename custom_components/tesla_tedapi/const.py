@@ -302,6 +302,9 @@ CLOUD_OUTAGES_SECONDS = 3600
 APP_FIGURES = {"self_powered": "self_powered", "self_powered_solar": "solar",
                "self_powered_powerwall": "battery", "energy_value": "value"}
 CLOUD_APP_FIGURES_SECONDS = 1800
+# Wall Connector charging today (Tesla's charge history): read at most this
+# often, only for a site with a Wall Connector and while its sensor is enabled.
+CLOUD_CHARGING_SECONDS = 900
 CLOUD_APP_YESTERDAY_SECONDS = 7200
 # The sensors that show the day before's figure, not today's: Tesla's Energy
 # Value for a day stays low until the day is over and is revised after it

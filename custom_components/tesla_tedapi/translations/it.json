@@ -1115,6 +1115,9 @@
       "wall_connector_vin": {
         "name": "Veicolo Wall Connector {connector}"
       },
+      "wall_connector_energy_today": {
+        "name": "Energia del Wall Connector oggi"
+      },
       "tariff_buy_price": {
         "name": "Prezzo di acquisto della tariffa"
       },

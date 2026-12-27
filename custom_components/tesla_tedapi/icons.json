@@ -129,6 +129,9 @@
       "vpp_event": {
         "default": "mdi:calendar-clock"
       },
+      "wall_connector_energy_today": {
+        "default": "mdi:ev-station"
+      },
       "self_powered": {
         "default": "mdi:home-lightning-bolt"
       },

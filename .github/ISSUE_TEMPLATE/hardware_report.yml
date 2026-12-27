@@ -100,6 +100,7 @@ body:
         - label: "Powerwall+: fan speed and solar input sensors"
         - label: "Powerwall 2 with a Backup Gateway 2: setup and the signed connection"
         - label: "Several Powerwall 3s: inverter temperatures of the followers (Inverter 2 …)"
+        - label: "Wall Connector: the Wall Connector energy today sensor against the Tesla app"
         - label: "Powerwall 3 three-phase: per-phase readings and battery dispatch"
         - label: "Firmware 27.x: battery dispatch, max backup and going off-grid over the local connection"
         - label: "Firmware 27.x: Grid status and Grid connected during a real outage"

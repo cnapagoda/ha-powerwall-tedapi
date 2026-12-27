@@ -122,6 +122,10 @@ class CloudBackend:
     figures: tuple[float, dict[str, Any] | None] | None = None
     figures_yesterday_at: float | None = None
     figures_unsupported: set[str] = field(default_factory=set)
+    # Wall Connector charging today (None when it gave none), with the
+    # monotonic time of the read; not asked again once it answered HTTP 404.
+    charging: tuple[float, dict[str, Any] | None] | None = None
+    charging_unsupported: bool = False
     # When that live status was read (UTC).
     live_at: datetime | None = None
     # That live status had no usable grid state (see CLOUD_GRID_RETRY_SECONDS).
@@ -272,6 +276,48 @@ def _dicts(value: Any) -> list[dict[str, Any]]:
 
 def _number(value: Any) -> TypeGuard[float]:
     return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def _seconds(value: Any) -> float | None:
+    """A time or a duration as Tesla sends it: {"seconds": n} or a number."""
+    if isinstance(value, dict):
+        value = value.get("seconds")
+    return float(value) if _number(value) else None
+
+
+def charging_day(answer: Any, day: date, zone: Any) -> dict[str, Any] | None:
+    """What the site's Wall Connectors charged on `day` (the site's time
+    zone), from Tesla's charge history (telemetry_history, kind charge): the
+    energy of the charge sessions that started that day, how many there were
+    and the last one. None when the answer has no session list. The fields
+    are those of Tesla's API description (charge_start_time, charge_duration,
+    energy_added_wh); not yet seen from a real Wall Connector."""
+    if isinstance(answer, dict):
+        inner = answer.get("response")
+        answer = (inner if isinstance(inner, dict) else answer).get("charge_history")
+    if not isinstance(answer, list):
+        return None
+    tz = _site_zone(zone)
+    sessions: list[tuple[float, float, float | None]] = []
+    for item in _dicts(answer):
+        started, energy = _seconds(item.get("charge_start_time")), item.get("energy_added_wh")
+        if started is None or not _number(energy) or energy < 0:
+            continue
+        try:
+            if datetime.fromtimestamp(started, tz).date() != day:
+                continue
+        except (OverflowError, OSError, ValueError):
+            continue
+        sessions.append((started, float(energy), _seconds(item.get("charge_duration"))))
+    last = max(sessions, default=None)
+    return {
+        "day": day,
+        "energy_kwh": round(sum(energy for _, energy, _ in sessions) / 1000, 3),
+        "sessions": len(sessions),
+        "last_start": datetime.fromtimestamp(last[0], tz).isoformat() if last else None,
+        "last_energy_kwh": round(last[1] / 1000, 3) if last else None,
+        "last_seconds": last[2] if last else None,
+    }
 
 
 def wall_connectors(live: dict[str, Any]) -> dict[str, dict[str, Any]]:
@@ -698,6 +744,15 @@ class OwnerBackup:
                   "start_date": start.isoformat(), "end_date": end.isoformat()}
         path = f"api/1/energy_sites/{self._site.site_id}/calendar_history"
         return energy_value(self._run(self._site.api.request("GET", path, params=params)))
+
+    def get_charging(self) -> dict[str, Any] | None:
+        """What the Wall Connectors charged today in the site's time zone
+        (charging_day), read fresh."""
+        zone = self._site_info().get("installation_time_zone")
+        day = site_today(zone)
+        start, end = day_bounds(day, zone)
+        history = self._run(self._site.get_charge_sessions(start, end, force=True))
+        return charging_day(history.series, day, zone)
 
     def get_backup_time(self) -> float | None:
         """Tesla's own backup time estimate, in hours (the library has no

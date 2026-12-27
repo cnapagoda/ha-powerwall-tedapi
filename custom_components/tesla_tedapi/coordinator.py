@@ -84,6 +84,7 @@ from .const import (
     CLOUD_AUTH_FAILURES,
     CLOUD_BACKUP_TIME_SECONDS,
     CLOUD_CACHE_SECONDS,
+    CLOUD_CHARGING_SECONDS,
     CLOUD_CHECK_SECONDS,
     CLOUD_CHOICES,
     CLOUD_GRID_RETRY_SECONDS,
@@ -1001,6 +1002,8 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._vpp_read_due = False
         # The Tesla app's own day figures last read (today's and yesterday's).
         self._app_figures: dict[str, Any] | None = None
+        # What the Wall Connectors charged today, as last read.
+        self._charging: dict[str, Any] | None = None
         self._store: Store[dict[str, Any]] = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}")
         # Network status, site limits, calibration delay and registered keys
         # (aiopytedapi, async).
@@ -3034,6 +3037,7 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         await self._async_cloud_outages(data)
         await self._async_cloud_vpp(data)
         await self._async_cloud_app_figures(data)
+        await self._async_cloud_charging(data)
         now = time.monotonic()
         check_due = self._tariff_check_at is not None and now >= self._tariff_check_at
         if self.tariff_enabled and (check_due or self._tariff_at is None or now - self._tariff_at >= TARIFF_SECONDS):
@@ -3426,6 +3430,42 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             if figures is not None:
                 self._app_figures = figures
         data["app_figures"] = self._app_figures
+
+    async def _async_cloud_charging(self, data: dict[str, Any]) -> None:
+        """What the site's Wall Connectors charged today, from the cloud
+        backup's charge history: only for a site with a Wall Connector, and
+        not while the sensor made from it is disabled. The last answer stays
+        while the cloud gives none."""
+        if self.backends and data.get("wall_connectors"):
+            registry = er.async_get(self.hass)
+            unique_id = f"{self.din or self.config_entry.entry_id}_wall_connector_energy_today"
+            made = registry.async_get(registry.async_get_entity_id("sensor", DOMAIN, unique_id) or "")
+            if made is None or not made.disabled:
+                read = await self.hass.async_add_executor_job(self._cloud_charging)
+                if read is not None:
+                    self._charging = read
+        data["wall_connector_charging"] = self._charging
+
+    def _cloud_charging(self) -> dict[str, Any] | None:
+        """Read at most every CLOUD_CHARGING_SECONDS, from the first backup
+        that has the charge history; one that answers HTTP 404 isn't asked
+        again."""
+        for backend in self.backends:
+            if backend.failing or backend.charging_unsupported:
+                continue
+            now = time.monotonic()
+            if backend.charging is None or now - backend.charging[0] >= CLOUD_CHARGING_SECONDS:
+                read = (backend.charging or (now, None))[1]
+                try:
+                    read = backend.get_client().get_charging() or read
+                except Exception as err:  # noqa: BLE001
+                    if getattr(err, "status", None) == 404:
+                        backend.charging_unsupported = True
+                    _LOGGER.debug("%s charge history read failed: %s", backend.label, scrub(err))
+                backend.charging = (now, read)
+            if backend.charging[1] is not None:
+                return backend.charging[1]
+        return None
 
     def _cloud_app_figures(self, awaited: frozenset[str] = frozenset()) -> dict[str, Any] | None:
         """Today's shares so far and yesterday's figures, read at most every

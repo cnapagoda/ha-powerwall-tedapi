@@ -6,6 +6,7 @@
 
 - **New button: Mark calibration as done** (#70). If a battery calibration ran before the integration could see it, for example because you installed it mid-calibration, **Battery calibration waiting** stayed on for as long as the Powerwall listed the old request. The button turns it off. Nothing is sent to the Powerwall, and a new request waits again.
 - **New event: `tesla_tedapi_calibration`.** It fires when a battery calibration starts and when it ends, with how it ended and how long it ran. An automation can react to one trigger instead of watching two sensors. It also appears in the Logbook and, with MQTT on, as `event/calibration`.
+- **New sensor: Wall Connector energy today.** For sites with a Tesla Wall Connector and a cloud backup: the energy your Wall Connectors charged today, in kWh, from Tesla's charge history. It can go into the Energy dashboard as an individual device. It is read every 15 minutes, and not at all for a site without a Wall Connector. **Not yet tested with a real Wall Connector:** it is built from Tesla's description of the charge history. If you have one, please compare it with the Tesla app and tell us.
 
 ### Fixed
 
