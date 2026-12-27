@@ -294,12 +294,16 @@ def charging_day(answer: Any, day: date, zone: Any) -> dict[str, Any] | None:
     energy_added_wh); not yet seen from a real Wall Connector."""
     if isinstance(answer, dict):
         inner = answer.get("response")
-        answer = (inner if isinstance(inner, dict) else answer).get("charge_history")
-    if not isinstance(answer, list):
+        answer = inner if isinstance(inner, dict) else answer
+        if "charge_history" not in answer:
+            return None
+        # Tesla answers null for a site without charge sessions.
+        answer = answer["charge_history"] or []
+    if not isinstance(answer, (list, tuple)):
         return None
     tz = _site_zone(zone)
     sessions: list[tuple[float, float, float | None]] = []
-    for item in _dicts(answer):
+    for item in (item for item in answer if isinstance(item, dict)):
         started, energy = _seconds(item.get("charge_start_time")), item.get("energy_added_wh")
         if started is None or not _number(energy) or energy < 0:
             continue

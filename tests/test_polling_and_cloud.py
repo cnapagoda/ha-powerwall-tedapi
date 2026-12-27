@@ -550,7 +550,8 @@ def test_charging_day_sums_the_sessions_that_started_that_day() -> None:
     assert read["last_energy_kwh"] == 3.1 and read["last_seconds"] == 3600 / 2
     assert read["last_start"].startswith("2026-12-27T18:00:00")
     # The list alone (the library's), a day without sessions, and no list at all.
-    assert charging_day(answer["response"]["charge_history"], day, zone)["energy_kwh"] == 10.351
+    assert charging_day(tuple(answer["response"]["charge_history"]), day, zone)["energy_kwh"] == 10.351
+    assert charging_day({"charge_history": None}, day, zone)["sessions"] == 0  # a site without sessions
     assert charging_day({"charge_history": []}, day, zone) == {
         "day": day, "energy_kwh": 0.0, "sessions": 0, "last_start": None, "last_energy_kwh": None,
         "last_seconds": None}
@@ -617,3 +618,27 @@ async def test_charge_history_a_backup_does_not_have_is_not_asked_again(hass: Ho
         coordinator.backends[0].charging = None
         await _refresh(hass, entry)
         assert len(reads) == 1 and _eid(hass, "sensor", "wall_connector_energy_today") is None
+
+
+async def test_wall_connector_energy_today_through_the_library(hass: HomeAssistant, fake_powerwall) -> None:
+    """The Owner API's client gives the sessions as a tuple (found in a demo run)."""
+    from aiopytedapi.cloud import SiteHistory
+    from homeassistant.util import dt as dt_util
+
+    from .conftest import FakeSite
+
+    asked = []
+
+    async def sessions(self, start, end, **kwargs):
+        asked.append((start, end, kwargs))
+        series = ({"charge_start_time": {"seconds": int(dt_util.utcnow().timestamp()) - 5},
+                   "charge_duration": {"seconds": 5}, "energy_added_wh": 4200},)
+        return SiteHistory("charge", "", "UTC", series, {"charge_history": list(series)})
+
+    with (patch.object(FakePowerwall, "_site_power", _live),
+          patch.object(FakeSite, "get_charge_sessions", sessions, create=True)):
+        await _setup(hass, {**V1R, **ACCOUNT})
+        state = hass.states.get(_eid(hass, "sensor", "wall_connector_energy_today"))
+        assert state.state == "4.2" and state.attributes["sessions"] == 1
+        start, end, kwargs = asked[0]
+        assert start.tzinfo is not None and (end - start) > timedelta(hours=23) and kwargs == {"force": True}
