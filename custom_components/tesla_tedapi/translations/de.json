@@ -592,6 +592,9 @@
       "delay_calibration": {
         "name": "Batteriekalibrierung aufschieben"
       },
+      "calibration_done": {
+        "name": "Kalibrierung als erledigt markieren"
+      },
       "start_max_backup": {
         "name": "Max-Backup starten"
       },
@@ -2037,7 +2040,9 @@
         "outage_ended": "Netz nach {minutes} Min. Ausfall zurück",
         "outage_ended_unknown": "Netz nach einem Ausfall zurück",
         "dispatch_ended": "Batteriesteuerung beendet ({reason})",
-        "off_grid_ended": "Inselbetrieb beendet ({reason})"
+        "off_grid_ended": "Inselbetrieb beendet ({reason})",
+        "calibration_started": "Batteriekalibrierung gestartet",
+        "calibration_ended": "Batteriekalibrierung beendet"
       }
     },
     "dispatch_end_reason": {

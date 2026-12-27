@@ -127,6 +127,7 @@ from .const import (
     DROPPABLE_SETTINGS,
     ENERGY_RESET_FRACTION,
     ENERGY_RESET_POLLS,
+    EVENT_CALIBRATION,
     EVENT_FIRMWARE_UPDATED,
     EVENT_GRID_OUTAGE,
     GATEWAY_NOT_GRANTED,
@@ -3142,9 +3143,39 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="gateway_command_failed",
                                      translation_placeholders={"error": str(err)}) from err
         self._note_command("delay_calibration")
+        started = self.calibration.started
         self.calibration.postponed()
+        self._fire_calibration(started, dt_util.utcnow(), "postponed")
         self._apply_extras(calibration_delay=status)
         return status
+
+    async def async_calibration_done(self) -> None:
+        """Mark calibration as done: the listed request's calibration ran
+        before the integration could see it, so it doesn't wait any more."""
+        if self.calibration.dismissed():
+            self._store.async_delay_save(self._state_to_save, 1)
+            self._apply_extras(calibration_waiting=None)
+
+    @callback
+    def _fire_calibration(self, started: datetime | None, now: datetime, end: str | None = None) -> None:
+        """The calibration event, when Battery calibrating changed: started
+        is when the calibration began, as it was before the change."""
+        after = self.calibration.started
+        if (started is None) == (after is None):
+            return
+        if after is not None:
+            _LOGGER.info("Battery calibration started")
+            data: dict[str, Any] = {"phase": "started", "start": after.isoformat(), "end": None,
+                                    "duration_seconds": None}
+        elif started is not None:
+            # Its own end (an end alert, or the alert went) is from this reading.
+            how = end or (self.calibration.last_end if self.calibration.last_ended == now else "no_sign")
+            _LOGGER.info("Battery calibration ended (%s)", how)
+            data = {"phase": "ended", "start": started.isoformat(), "end": how,
+                    "duration_seconds": round((now - started).total_seconds())}
+        else:
+            return
+        self.hass.bus.async_fire(EVENT_CALIBRATION, {"config_entry_id": self.config_entry.entry_id, **data})
 
     async def async_remove_key(self, fingerprint: str) -> dict[str, Any] | None:
         extras = self._extras_command()
@@ -4094,9 +4125,11 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 _LOGGER.info("Powerwall alert %s: %s (%s)", change.kind, change.name, change.description)
             dispatch = getattr(getattr(self.config_entry, "runtime_data", None), "dispatch", None)
             dispatching = bool(dispatch and dispatch.active)
+            calibrating = self.calibration.started
             self.calibration.update(self.alerts.details(), now, first=first,
                                     forced=forced_discharge(data, dispatching),
                                     strong=strong_export(data, dispatching))
+            self._fire_calibration(calibrating, now)
         # A reading without alert data (the gateway timing out) keeps the
         # last list for the Alerts sensor, which otherwise read unknown
         # until the next full read.

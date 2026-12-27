@@ -84,6 +84,9 @@
       "delay_calibration": {
         "default": "mdi:battery-clock-outline"
       },
+      "calibration_done": {
+        "default": "mdi:battery-check-outline"
+      },
       "start_max_backup": {
         "default": "mdi:shield-plus-outline"
       },

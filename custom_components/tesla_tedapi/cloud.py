@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, time as dt_time, timedelta, tzinfo
 import logging
 import os
+import threading
 import time
 from typing import Any, TypeGuard
 
@@ -130,6 +131,10 @@ class CloudBackend:
     # For the reachability check (Home Assistant's web session); without it
     # every failure counts.
     hass: HomeAssistant | None = None
+    # One sign-in at a time: readings and commands run in different threads,
+    # and two that start together would each sign in (a second refresh can
+    # make the first one's token invalid).
+    _signing_in: threading.Lock = field(default_factory=threading.Lock, repr=False)
 
     @property
     def label(self) -> str:
@@ -166,23 +171,26 @@ class CloudBackend:
         self.failures += 1
 
     def get_client(self) -> Any:
-        if self.client is None:
-            try:
-                self.client = self.factory()
-            except Exception:
-                self.note_failure()
-                raise
-            # A login alone doesn't reset failures: only a read that returns
-            # data does (the Owner API can log in, then reject reads).
-        renew = getattr(self.client, "renew_token", None)
-        if renew is not None:
-            renew()
-        return self.client
+        with self._signing_in:
+            if self.client is None:
+                try:
+                    self.client = self.factory()
+                except Exception:
+                    self.note_failure()
+                    raise
+                # A login alone doesn't reset failures: only a read that returns
+                # data does (the Owner API can log in, then reject reads).
+            client = self.client
+            renew = getattr(client, "renew_token", None)
+            if renew is not None:
+                renew()
+            return client
 
     def drop(self) -> None:
         """Make a new client next time (e.g. log in again)."""
-        close = getattr(self.client, "close", None)
-        self.client = None
+        with self._signing_in:
+            client, self.client = self.client, None
+        close = getattr(client, "close", None)
         if close is not None:
             close()
 

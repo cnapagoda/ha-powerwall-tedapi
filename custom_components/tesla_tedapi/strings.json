@@ -592,6 +592,9 @@
       "delay_calibration": {
         "name": "Delay battery calibration"
       },
+      "calibration_done": {
+        "name": "Mark calibration as done"
+      },
       "start_max_backup": {
         "name": "Start max backup"
       },
@@ -2037,7 +2040,9 @@
         "outage_ended": "grid back after an outage of {minutes} min",
         "outage_ended_unknown": "grid back after an outage",
         "dispatch_ended": "battery dispatch ended ({reason})",
-        "off_grid_ended": "off-grid run ended ({reason})"
+        "off_grid_ended": "off-grid run ended ({reason})",
+        "calibration_started": "battery calibration started",
+        "calibration_ended": "battery calibration ended"
       }
     },
     "dispatch_end_reason": {

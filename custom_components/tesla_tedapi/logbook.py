@@ -9,6 +9,7 @@ from homeassistant.core import Event, HomeAssistant, callback
 
 from .const import (
     DOMAIN,
+    EVENT_CALIBRATION,
     EVENT_DISPATCH_ENDED,
     EVENT_FIRMWARE_UPDATED,
     EVENT_GRID_OUTAGE,
@@ -19,6 +20,8 @@ from .texts import DISPATCH_END_REASON, LOGBOOK, OFF_GRID_END_REASON, Texts, tex
 # English texts; the translations are in strings.json under selector.logbook,
 # selector.dispatch_end_reason and selector.off_grid_end_reason.
 FIRMWARE_UPDATED = "firmware updated from {previous} to {version}"
+CALIBRATION_STARTED = "battery calibration started"
+CALIBRATION_ENDED = "battery calibration ended"
 OUTAGE_STARTED = "grid outage started"
 OUTAGE_ENDED = "grid back after an outage of {minutes} min"
 OUTAGE_ENDED_UNKNOWN = "grid back after an outage"
@@ -53,6 +56,12 @@ def _firmware(t: Texts, data: Mapping[str, Any]) -> str:
                  previous=data.get("previous_version"), version=data.get("version"))
 
 
+def _calibration(t: Texts, data: Mapping[str, Any]) -> str:
+    if data.get("phase") == "started":
+        return t.get(LOGBOOK, "calibration_started", CALIBRATION_STARTED)
+    return t.get(LOGBOOK, "calibration_ended", CALIBRATION_ENDED)
+
+
 def _outage(t: Texts, data: Mapping[str, Any]) -> str:
     if data.get("phase") == "started":
         return t.get(LOGBOOK, "outage_started", OUTAGE_STARTED)
@@ -77,6 +86,7 @@ MESSAGES: dict[str, Callable[[Texts, Mapping[str, Any]], str]] = {
     EVENT_GRID_OUTAGE: _outage,
     EVENT_DISPATCH_ENDED: _dispatch,
     EVENT_OFF_GRID_ENDED: _off_grid,
+    EVENT_CALIBRATION: _calibration,
 }
 
 

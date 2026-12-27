@@ -592,6 +592,9 @@
       "delay_calibration": {
         "name": "Batterijkalibratie uitstellen"
       },
+      "calibration_done": {
+        "name": "Kalibratie als voltooid markeren"
+      },
       "start_max_backup": {
         "name": "Max-back-up starten"
       },
@@ -2037,7 +2040,9 @@
         "outage_ended": "net terug na een storing van {minutes} min",
         "outage_ended_unknown": "net terug na een storing",
         "dispatch_ended": "batterijsturing beëindigd ({reason})",
-        "off_grid_ended": "off-grid-periode beëindigd ({reason})"
+        "off_grid_ended": "off-grid-periode beëindigd ({reason})",
+        "calibration_started": "batterijkalibratie gestart",
+        "calibration_ended": "batterijkalibratie beëindigd"
       }
     },
     "dispatch_end_reason": {

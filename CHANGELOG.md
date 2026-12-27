@@ -2,6 +2,20 @@
 
 ## 2.14.0
 
+### New
+
+- **New button: Mark calibration as done** (#70). If a battery calibration ran before the integration could see it, for example because you installed it mid-calibration, **Battery calibration waiting** stayed on for as long as the Powerwall listed the old request. The button turns it off. Nothing is sent to the Powerwall, and a new request waits again.
+- **New event: `tesla_tedapi_calibration`.** It fires when a battery calibration starts and when it ends, with how it ended and how long it ran. An automation can react to one trigger instead of watching two sensors. It also appears in the Logbook and, with MQTT on, as `event/calibration`.
+
+### Fixed
+
+- **Two requests at the same moment no longer both sign in to Tesla.** A reading and a command that needed the cloud backup at the same time could each sign in. With a Tesla account sign-in, the second one could make the first one's token invalid.
+- **No Home Assistant warning about how Powerwall devices are linked.** With one device per Powerwall on, Home Assistant 2026.12 logged that the link between each Powerwall and the gateway would stop working in 2027.8. The link is now made the new way; on older Home Assistant it is made as before.
+
+### Changed
+
+- **The hardware report form** asks about the features added since 2.11 and about firmware 27.x.
+
 ### Documentation
 
 - **New page: [Which Powerwall integration?](docs/comparison.md)** It compares this integration with Teslemetry, Tesla Fleet, Home Assistant's own Powerwall integration and Tesla Custom, and says where the others are the better choice.

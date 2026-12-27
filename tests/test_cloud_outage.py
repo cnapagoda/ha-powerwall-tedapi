@@ -154,3 +154,28 @@ def test_backend_without_a_server_counts_every_failure() -> None:
     backend = cloud_mod.CloudBackend("owner_api", lambda: None)
     backend.note_failure()
     assert backend.failures == 1 and not backend.offline
+
+
+def test_two_threads_sign_in_once() -> None:
+    """Readings and commands run in different threads: two that need the
+    cloud at the same moment must not both sign in (2.14.0)."""
+    import threading
+    import time
+
+    made = []
+
+    def factory():
+        time.sleep(0.05)
+        made.append(object())
+        return made[-1]
+
+    backend = cloud_mod.CloudBackend("owner_api", factory)
+    got: list[object] = []
+    threads = [threading.Thread(target=lambda: got.append(backend.get_client())) for _ in range(6)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert len(made) == 1 and all(client is made[0] for client in got)
+    backend.drop()
+    assert backend.get_client() is made[1]

@@ -26,7 +26,7 @@ Turning it off, or changing the base topic, removes the retained messages under 
 | `<base>/energy` | yes | every full reading |
 | `<base>/settings` | yes | every reading that has them, also after a change |
 | `<base>/status` | yes | every reading |
-| `<base>/event/<name>` | no | when it happens: `alert`, `dispatch_ended`, `off_grid_ended`, `grid_outage`, `firmware_updated` |
+| `<base>/event/<name>` | no | when it happens: `alert`, `dispatch_ended`, `off_grid_ended`, `grid_outage`, `firmware_updated`, `calibration` |
 
 **Cloud only:** `availability` stays `offline` (it follows the gateway), `battery` isn't published, `power` and `energy` carry `source: cloud` (the energy from [Tesla's history](entities.md#energy-from-the-cloud); `battery_net` stays empty), and no events are sent. When the entry reads the gateway through Tesla's cloud, `availability` is `online`, `battery` and the events are published (the dispatch and off-grid ones with the cloud command options on), and `source` is `relay`. On a signed connection without the customer login, the lifetime counters in `energy` are Tesla's when the entry has a cloud backup, else empty.
 

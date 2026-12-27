@@ -592,6 +592,9 @@
       "delay_calibration": {
         "name": "Odrocz kalibrację baterii"
       },
+      "calibration_done": {
+        "name": "Oznacz kalibrację jako zakończoną"
+      },
       "start_max_backup": {
         "name": "Uruchom maksymalne zasilanie awaryjne"
       },
@@ -2037,7 +2040,9 @@
         "outage_ended": "sieć wróciła po awarii trwającej {minutes} min",
         "outage_ended_unknown": "sieć wróciła po awarii",
         "dispatch_ended": "sterowanie baterią zakończone ({reason})",
-        "off_grid_ended": "praca wyspowa zakończona ({reason})"
+        "off_grid_ended": "praca wyspowa zakończona ({reason})",
+        "calibration_started": "rozpoczęła się kalibracja baterii",
+        "calibration_ended": "zakończyła się kalibracja baterii"
       }
     },
     "dispatch_end_reason": {

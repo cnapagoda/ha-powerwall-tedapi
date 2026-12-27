@@ -592,6 +592,9 @@
       "delay_calibration": {
         "name": "Rinvia la calibrazione della batteria"
       },
+      "calibration_done": {
+        "name": "Segna la calibrazione come conclusa"
+      },
       "start_max_backup": {
         "name": "Avvia backup massimo"
       },
@@ -2037,7 +2040,9 @@
         "outage_ended": "rete tornata dopo un'interruzione di {minutes} min",
         "outage_ended_unknown": "rete tornata dopo un'interruzione",
         "dispatch_ended": "dispatch della batteria terminato ({reason})",
-        "off_grid_ended": "funzionamento fuori rete terminato ({reason})"
+        "off_grid_ended": "funzionamento fuori rete terminato ({reason})",
+        "calibration_started": "calibrazione della batteria iniziata",
+        "calibration_ended": "calibrazione della batteria terminata"
       }
     },
     "dispatch_end_reason": {

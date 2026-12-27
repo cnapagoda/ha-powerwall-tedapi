@@ -452,6 +452,8 @@ class CalibrationTracker:
         # The request (its start time) of the calibration that ended last: it
         # can stay listed, and doesn't wait for another.
         self.ended_request: datetime | None = None
+        # The request listed in the last reading (its start time).
+        self.requested: datetime | None = None
         # Until when the calibration is taken to run without another sign.
         self.until: datetime | None = None
         # Since when the battery discharges against the settings, how long it
@@ -469,6 +471,16 @@ class CalibrationTracker:
         self.started = self.seen = self.until = self._forced = None
         self._postponed = True
 
+    def dismissed(self) -> bool:
+        """The user says the listed request's calibration is over (it ran
+        before it could be seen here): it doesn't wait any more. Not while
+        one runs. If the battery then discharges against the settings, it
+        still counts as running."""
+        if self.started is not None or self.requested is None:
+            return False
+        self.ended_request, self.waiting_since = self.requested, None
+        return True
+
     def update(self, details: list[dict[str, Any]], now: datetime, *, first: bool = False,
                forced: bool = False, strong: bool = False) -> None:
         """One reading's alerts. first: the first reading ever, so an alert's
@@ -476,6 +488,7 @@ class CalibrationTracker:
         strong_export()."""
         times = _since_times(details)
         requested = times.get("CalibrationRequested") or now if "CalibrationRequested" in times else None
+        self.requested = requested
         listed = requested is not None or "BatteryCalibration" in times
         self._track_forced(now, forced and listed)
         if self.started is not None and (end := self._end(times, listed)):

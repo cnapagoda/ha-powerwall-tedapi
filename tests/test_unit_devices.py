@@ -218,3 +218,42 @@ async def test_new_install_with_the_option_on(hass: HomeAssistant, fake_powerwal
     assert _entity(hass, "fan_A_speed").entity_id == "sensor.powerwall_3_fan_a_speed"
     assert _entity(hass, "fan_A_speed").device_id == leader.id
     assert _entity(hass, "battery_level").entity_id == "sensor.powerwall_tedapi_battery_level"
+
+
+def test_unit_devices_link_to_the_gateway_by_id_on_newer_home_assistant(monkeypatch) -> None:
+    """Home Assistant 2026.12 warns about the link by identifier (it stops in
+    2027.8) and takes the gateway device's id instead."""
+    from types import SimpleNamespace
+
+    from custom_components.tesla_tedapi import entity
+    from custom_components.tesla_tedapi.const import DOMAIN as domain
+
+    coordinator = SimpleNamespace(hass=object(), config_entry=SimpleNamespace(entry_id="entry"))
+    created: list[dict] = []
+
+    class Registry:
+        def __init__(self, known: bool) -> None:
+            self.known = known
+
+        def async_get_device_by_identifier(self, identifier, entry_id):
+            assert (identifier, entry_id) == ((domain, DIN), "entry")
+            return SimpleNamespace(id="gateway-id") if self.known else None
+
+        def async_get_or_create(self, **kwargs):
+            created.append(kwargs)
+            return SimpleNamespace(id="new-gateway-id")
+
+    class NewDeviceInfo:
+        __dataclass_fields__ = {"identifiers": None, "via_device_id": None}
+
+    monkeypatch.setattr(entity, "DeviceInfo", NewDeviceInfo)
+    monkeypatch.setattr(entity.dr, "async_get", lambda hass: Registry(True))
+    assert entity.gateway_link(coordinator, DIN) == {"via_device_id": "gateway-id"}
+    # The gateway's device isn't registered yet: made first.
+    monkeypatch.setattr(entity.dr, "async_get", lambda hass: Registry(False))
+    assert entity.gateway_link(coordinator, DIN) == {"via_device_id": "new-gateway-id"}
+    assert created == [{"config_entry_id": "entry", "identifiers": {(domain, DIN)}}]
+    # Older Home Assistant: by identifier, as before.
+    monkeypatch.undo()
+    monkeypatch.setattr(entity.dr, "async_get", lambda hass: object())
+    assert entity.gateway_link(coordinator, DIN) == {"via_device": (domain, DIN)}

@@ -671,6 +671,76 @@ def test_readings_far_apart_do_not_show_ten_minutes_of_discharge() -> None:
     assert t.started == _hours(200.2)
 
 
+def test_request_marked_as_done_does_not_wait() -> None:
+    """Mark calibration as done: for a request whose calibration ran unseen."""
+    req = _row("CalibrationRequested", REQUESTED)
+    t = CalibrationTracker()
+    assert not t.dismissed()  # nothing listed
+    t.update([req], _hours(0))
+    assert t.dismissed() and t.waiting_since is None
+    t.update([req], _hours(1))
+    assert t.attributes() == NOTHING and t.waiting_since is None
+    # Kept across a restart.
+    again = CalibrationTracker()
+    again.restore(t.as_dict())
+    again.update([req], _hours(2))
+    assert again.waiting_since is None
+    # A discharge against the settings still counts as running, and can't be marked.
+    for at in (3, 3.1, 3.2):
+        again.update([req], _hours(at), forced=True)
+    assert again.started == _hours(3) and not again.dismissed()
+    # A new request waits.
+    t.update([], _hours(5))
+    new = _hours(40).isoformat()
+    t.update([_row("CalibrationRequested", new)], _hours(40))
+    assert t.waiting_since == _t(new)
+
+
+async def test_calibration_event(hass: HomeAssistant, fake_powerwall, freezer) -> None:
+    """2.14.0: tesla_tedapi_calibration when Battery calibrating turns on and off."""
+    from pytest_homeassistant_custom_component.common import async_capture_events
+
+    from custom_components.tesla_tedapi.const import EVENT_CALIBRATION
+
+    fake_powerwall.alert_list = ["SystemConnectedToGrid", "CalibrationRequested"]
+    entry = MockConfigEntry(domain=DOMAIN, unique_id=DIN, data=V1R, title="Powerwall")
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    events = async_capture_events(hass, EVENT_CALIBRATION)
+    coordinator = entry.runtime_data.coordinator
+
+    async def read(minutes: float) -> None:
+        freezer.tick(timedelta(minutes=minutes))
+        await coordinator.async_refresh()
+        await hass.async_block_till_done()
+
+    await read(1)
+    assert events == []  # it only waits
+    with patch("custom_components.tesla_tedapi.coordinator.forced_discharge", return_value=True):
+        for _ in range(4):
+            await read(5)
+    assert [event.data["phase"] for event in events] == ["started"]
+    started = events[0].data
+    assert started["config_entry_id"] == entry.entry_id and started["end"] is None
+    assert started["start"] == coordinator.calibration.started.isoformat()
+    # Postponed from here.
+    await coordinator.async_delay_calibration(24)
+    await hass.async_block_till_done()
+    assert events[1].data["phase"] == "ended" and events[1].data["end"] == "postponed"
+    assert events[1].data["start"] == started["start"] and events[1].data["duration_seconds"] >= 0
+    # It runs again, and ends with the Powerwall's own alert.
+    with patch("custom_components.tesla_tedapi.coordinator.forced_discharge", return_value=True):
+        for _ in range(4):
+            await read(5)
+    fake_powerwall.alert_list = ["SystemConnectedToGrid", "CalibrationRequested", "BMS_a045_SW_SOC_Change"]
+    await read(5)
+    assert [event.data["phase"] for event in events] == ["started", "ended", "started", "ended"]
+    assert events[3].data["end"] == "recalibrated" and events[3].data["duration_seconds"] >= 600
+    await read(5)
+    assert len(events) == 4
+
+
 def test_battery_calibration_alert_always_runs() -> None:
     t = CalibrationTracker()
     rows = [_row("CalibrationRequested", REQUESTED), _row("BatteryCalibration", REQUESTED)]

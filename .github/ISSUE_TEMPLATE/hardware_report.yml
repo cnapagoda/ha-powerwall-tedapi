@@ -87,6 +87,10 @@ body:
         - label: Go off-grid and reconnect
         - label: Dropped settings restored (restored_count goes up)
         - label: Network connection, site limits and registered keys sensors
+        - label: Time-Based Control strategy (the choice is taken and kept)
+        - label: Diagnostic entities (health checks, Grid code, Home frequency, component firmware)
+        - label: The Tesla app's Self-powered and Energy value sensors (cloud backup)
+        - label: Battery commands through Tesla's cloud (cloud only, or firmware that refuses them locally)
   - type: checkboxes
     id: unconfirmed
     attributes:
@@ -97,6 +101,13 @@ body:
         - label: "Powerwall 2 with a Backup Gateway 2: setup and the signed connection"
         - label: "Several Powerwall 3s: inverter temperatures of the followers (Inverter 2 …)"
         - label: "Powerwall 3 three-phase: per-phase readings and battery dispatch"
+        - label: "Firmware 27.x: battery dispatch, max backup and going off-grid over the local connection"
+        - label: "Firmware 27.x: Grid status and Grid connected during a real outage"
+        - label: "Powerwall 2 / Powerwall+: Time-Based Control strategy, health checks, registered keys, site limits"
+        - label: "Backup Switch or smart breakers: the Load programs sensor"
+        - label: "Go off-grid with black_start on a Powerwall that accepts the command and stays on the grid"
+        - label: "A real VPP event: VPP event active at the event's start and end"
+        - label: "Teslemetry sign-in: the Self-powered and Energy value sensors"
   - type: textarea
     id: notes
     attributes:
