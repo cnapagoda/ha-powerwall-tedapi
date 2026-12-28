@@ -50,7 +50,7 @@ Reports from hardware other than a single Powerwall 3 are especially useful: Pow
 
 ## Documentation
 
-The docs are plain Markdown in [`docs/`](docs/README.md), one page per topic, rendered by GitHub. The README is shown in HACS, so it uses absolute links; pages under `docs/` use relative links and images from `docs/images/`.
+The docs are plain Markdown in [`docs/`](docs/README.md), one page per topic, rendered by GitHub. The README is shown in the Marketplace (HACS), so it uses absolute links; pages under `docs/` use relative links and images from `docs/images/`.
 
 - Write for someone who has never used the integration: say what something does, then how.
 - Use the UI's exact words for menus, fields and messages (copy them from `strings.json`).

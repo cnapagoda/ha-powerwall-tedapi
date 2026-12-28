@@ -1,6 +1,6 @@
 # Tesla Powerwall TEDAPI for Home Assistant
 
-[![hacs](https://img.shields.io/badge/HACS-Default-41BDF5.svg)](https://hacs.xyz)
+[![Marketplace (HACS)](https://img.shields.io/badge/Marketplace%20%28HACS%29-Default-41BDF5.svg)](https://hacs.xyz)
 [![Release](https://img.shields.io/github/v/release/cnapagoda/ha-powerwall-tedapi)](https://github.com/cnapagoda/ha-powerwall-tedapi/releases)
 [![Validate](https://github.com/cnapagoda/ha-powerwall-tedapi/actions/workflows/validate.yml/badge.svg)](https://github.com/cnapagoda/ha-powerwall-tedapi/actions/workflows/validate.yml)
 [![Tests](https://github.com/cnapagoda/ha-powerwall-tedapi/actions/workflows/tests.yml/badge.svg)](https://github.com/cnapagoda/ha-powerwall-tedapi/actions/workflows/tests.yml)
@@ -13,7 +13,7 @@
 
 ## Why this integration
 
-- **Free and open source.** MIT license, no subscription, in the HACS default store.
+- **Free and open source.** MIT license, no subscription, in the Marketplace (HACS) default store.
 - **Local first.** Readings every 30 seconds and control on your own network. Tesla's cloud is needed once, to register the key, and after that only if you want it as a backup.
 - **Cloud only when you need it.** No path from Home Assistant to the Powerwall? Set it up with a Tesla sign-in alone, and add the local connection later without losing entities.
 - **Made for the Powerwall 3.** Expansion Packs and several Powerwalls included, and it works with Powerwall 2 and Powerwall+ too ([Compatibility](https://github.com/cnapagoda/ha-powerwall-tedapi/blob/main/docs/compatibility.md)).
@@ -73,9 +73,9 @@
 
 ## Quick start
 
-1. **Install** through HACS: search for **Tesla Powerwall TEDAPI**, download it, and restart Home Assistant. It's in the HACS default store, so you don't need to add a custom repository.
+1. **Install** through the Marketplace (HACS): search for **Tesla Powerwall TEDAPI**, download it, and restart Home Assistant. It's in the Marketplace (HACS) default store, so you don't need to add a custom repository.
 
-   [![Open in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=cnapagoda&repository=ha-powerwall-tedapi&category=integration)
+   [![Open in Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=cnapagoda&repository=ha-powerwall-tedapi&category=integration)
 
 2. **Find the gateway password.** It's on the QR sticker inside the Powerwall's cover (Powerwall 3: behind the front glass, lower left).
 3. **Add the integration:** **Settings → Devices & services → Add integration → Tesla Powerwall TEDAPI** (or **Add** under *Discovered*).

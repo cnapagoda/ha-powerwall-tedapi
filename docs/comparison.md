@@ -11,7 +11,7 @@ Several Home Assistant integrations work with a Tesla Powerwall. They do differe
 | Local readings and control of a Powerwall, alerts in plain language, outage history and price automations, with no subscription | **This integration** |
 | Tesla vehicles and the Powerwall in one integration, with updates pushed from the cloud, and a subscription is fine | **Teslemetry** |
 | Free cloud control of vehicles and the Powerwall with your own Tesla developer app, built into Home Assistant | **Tesla Fleet** |
-| Local readings from a Powerwall 2 or Powerwall+ with nothing to install from HACS | **Tesla Powerwall** (Home Assistant's own) |
+| Local readings from a Powerwall 2 or Powerwall+ with nothing to install from the Marketplace (HACS) | **Tesla Powerwall** (Home Assistant's own) |
 | A planner that decides when to charge and discharge for you | **Predbat**, **EMHASS** or **HAEO** on top of this integration ([guides](README.md#using-it)), or a product with its own optimiser such as **PowerSync** |
 
 ## Side by side
@@ -19,7 +19,7 @@ Several Home Assistant integrations work with a Tesla Powerwall. They do differe
 | | This integration | Teslemetry | Tesla Fleet | Tesla Powerwall (core) | Tesla Custom |
 |---|---|---|---|---|---|
 | Cost | Free | Subscription | Free for typical use, with your own Tesla developer app (Tesla's API allowance applies) | Free | Free |
-| Where you get it | HACS default store | Home Assistant core | Home Assistant core | Home Assistant core | HACS, as a custom repository |
+| Where you get it | Marketplace (HACS) default store | Home Assistant core | Home Assistant core | Home Assistant core | Marketplace (HACS), as a custom repository |
 | How it reaches the Powerwall | Your own network first; Tesla's cloud as a backup, or as the only connection | Its cloud; a local connection can be added | Tesla's cloud | Your own network | Tesla's cloud |
 | Works while the internet is down | ✅ | Partly, with its local connection | ❌ | ✅ | ❌ |
 | Change settings (mode, reserve, export, grid charging) | ✅ | ✅ | ✅ | Mostly readings | ✅ |
@@ -43,7 +43,7 @@ Several Home Assistant integrations work with a Tesla Powerwall. They do differe
 ## Where the others are stronger
 
 - **Tesla vehicles.** This integration is for the Powerwall. For a car, use Teslemetry, Tesla Fleet or Tesla Custom, and keep it next to this one.
-- **Built into Home Assistant.** Teslemetry, Tesla Fleet and Tesla Powerwall need no HACS.
+- **Built into Home Assistant.** Teslemetry, Tesla Fleet and Tesla Powerwall need nothing from the Marketplace (HACS).
 - **Track record.** They have been in use for years. This integration had its first release in October 2026 and is maintained by one person.
 - **A company behind it.** Teslemetry is a paid service with its own support.
 - **Updates pushed from the cloud.** Teslemetry gets new values sent to it. This integration reads the Powerwall every 30 seconds (5 seconds with fast polling) on the local connection, and every 1 to 5 minutes on cloud only.

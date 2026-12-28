@@ -125,5 +125,5 @@ If the **Tesla sign-in** for the cloud backup stops working, **Settings → Repa
 1. **Settings → Devices & services → Tesla Powerwall TEDAPI → ⋮ → Delete.** This removes the entities and the integration's saved state (alert start times, the settings it restores, outage counts).
 2. The key and the Tesla sign-in stay in `config/tesla_tedapi/`, because another entry may use them. If you don't set the Powerwall up again, delete that folder.
 3. The key stays registered on the Powerwall. Remove it in the Tesla app if you don't want it any more.
-4. If you installed through HACS: **HACS → Tesla Powerwall TEDAPI → ⋮ → Remove**, then restart Home Assistant. For a manual install, delete `config/custom_components/tesla_tedapi/` and restart.
+4. If you installed through the Marketplace (HACS): **Marketplace (HACS) → Tesla Powerwall TEDAPI → ⋮ → Remove**, then restart Home Assistant. For a manual install, delete `config/custom_components/tesla_tedapi/` and restart.
 5. Check your automations, scripts and dashboards for entities that no longer exist.
