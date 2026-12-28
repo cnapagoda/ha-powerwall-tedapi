@@ -4143,6 +4143,7 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     def _process_alerts(self, data: dict[str, Any]) -> None:
         now = dt_util.utcnow()
         self.alert_changes = []
+        self.alerts.note_grid(data.get("grid_status"), now)
         # Full reads only: a fast poll carries the last full read's alerts, and
         # counted as a reading it would end the hold of a missing calibration
         # alert (HELD_ALERTS) at the next fast poll.
@@ -4177,8 +4178,8 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._alerts_listed = list(data["alerts"])
         data["alerts_listed"] = self._alerts_listed
         active = list(self.alerts.since)
-        data["alert_level"] = level(active)
-        data["alert_summary"] = summary(active, self.texts)
+        data["alert_level"] = level(active, self.alerts.expected)
+        data["alert_summary"] = summary(active, self.texts, self.alerts.expected)
         data["alert_details"] = self.alerts.details()
         data["calibration"] = self.calibration.attributes()
         waiting = self.calibration.waiting_since

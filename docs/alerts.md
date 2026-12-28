@@ -17,7 +17,7 @@ Alerts come from the gateway itself, so a [cloud-only](setup.md#d-cloud-only-no-
 
 | Where | What it shows |
 |---|---|
-| **Problem** (binary sensor) | On when a warning or fault has lasted the **Problem delay** (10 minutes by default; at least 30 minutes for *Backup check failed*, which is often brief). Its `problems` attribute lists them. **This is the one to notify on.** |
+| **Problem** (binary sensor) | On when a warning or fault has lasted the **Problem delay** (10 minutes by default; at least 30 minutes for *Backup check failed*, which is often brief; *Gateway not ready* counts only while the Powerwall is on the grid). Its `problems` attribute lists them. **This is the one to notify on.** |
 | **Settings → Repairs** | One entry per lasting warning or fault, with an explanation. It disappears when the alert clears. |
 | **Alert level** (sensor) | The most serious active alert: *OK* (only status alerts), *Notice*, *Warning* or *Fault*. |
 | **Active alerts** (sensor) | A short readable list, most serious first, for example "Built-in solar inputs off · Connected to the grid · Firmware update succeeded". |
@@ -119,12 +119,17 @@ Now and then the Powerwall calibrates its battery's charge level. It runs the ba
 | `PWS_a022_AfciFaultData2` | notice | Arc-fault data 2 | Detail data from the Powerwall's arc-fault detector (seen together with other arc-fault alerts) |
 | `PWS_a023_AfciFaultData3` | notice | Arc-fault data 3 | Detail data from the Powerwall's arc-fault detector (seen together with other arc-fault alerts) |
 | `PWS_a026_AfciFaultData6` | notice | Arc-fault data 6 | Detail data from the Powerwall's arc-fault detector (seen together with other arc-fault alerts) |
+| `SystemIslandedActive` | notice | Off-grid | Off-grid: the Powerwall powers the house |
+| `ScheduledIslandContactorOpen` | notice | Off-grid on request | The Powerwall disconnected the house from the grid because it was asked to (Go off-grid) |
+| `UnscheduledIslandContactorOpen` | notice | Disconnected from the grid | The Powerwall disconnected the house from the grid without being asked to, as in a power cut |
+| `GridFaultContactorTrip` | notice | Grid fault disconnect | The grid contactor opened because of a grid fault (seen in a power cut) |
+| `SiteMeterOpenCurrentSensor` | notice | Grid current sensor open | The grid meter reported an open (not connected) current sensor (seen in a power cut) |
 | `IslandChecksFailed` | warning | Backup check failed | Backup readiness check failed (normal for a few minutes when the battery fills or after a restart) |
 | `BatteryComms` | warning | Battery comms lost | The gateway can't communicate with a battery |
 | `PVInverterComms` | warning | Solar inverter comms lost | Lost communication with the solar inverter |
 | `SolarMeterComms` | warning | Solar meter comms lost | Lost communication with the solar meter (brief dropouts are common) |
 | `IEEE1547Trip` | warning | Grid protection trip | Grid-connection protection tripped (grid voltage or frequency out of range) |
-| `DisallowService` | warning | Gateway not ready | Gateway is not ready for service |
+| `DisallowService` | warning | Gateway not ready | Gateway is not ready for service (always listed while the Powerwall is off-grid: then a notice, and no problem) |
 | `PCH_a053_pwsDisabledInvEnableLine` | warning | Inverter disabled | Inverter is disabled |
 | `PCH_a055_pwsDisabledDcdcEnableLine` | warning | DC-DC converter disabled | Battery DC-DC converter is disabled |
 | `PWS_a014_HvpNotActive` | warning | Battery controller inactive | Battery high-voltage controller is not active |

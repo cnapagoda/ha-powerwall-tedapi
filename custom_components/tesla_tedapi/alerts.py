@@ -8,6 +8,7 @@ strings.json (selector.alert_description and selector.alert_short, keyed by
 the lower-case code)."""
 from __future__ import annotations
 
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
@@ -159,6 +160,27 @@ CATALOGUE: dict[str, tuple[str, str]] = {
     "PWS_a022_AfciFaultData2": (SEVERITY_NOTICE, _ARC_FAULT_DATA),
     "PWS_a023_AfciFaultData3": (SEVERITY_NOTICE, _ARC_FAULT_DATA),
     "PWS_a026_AfciFaultData6": (SEVERITY_NOTICE, _ARC_FAULT_DATA),
+    # Off-grid. The first two on a Powerwall 3 (26.42.2) in every off-grid run
+    # that was asked for; the others in a power cut (a user's report, December
+    # 2026). By their names. Notices, as they were before they had a text, so
+    # the Alert event still reports them.
+    "SystemIslandedActive": (SEVERITY_NOTICE, "Off-grid: the Powerwall powers the house"),
+    "ScheduledIslandContactorOpen": (
+        SEVERITY_NOTICE,
+        "The Powerwall disconnected the house from the grid because it was asked to (Go off-grid)",
+    ),
+    "UnscheduledIslandContactorOpen": (
+        SEVERITY_NOTICE,
+        "The Powerwall disconnected the house from the grid without being asked to, as in a power cut",
+    ),
+    "GridFaultContactorTrip": (
+        SEVERITY_NOTICE,
+        "The grid contactor opened because of a grid fault (seen in a power cut)",
+    ),
+    "SiteMeterOpenCurrentSensor": (
+        SEVERITY_NOTICE,
+        "The grid meter reported an open (not connected) current sensor (seen in a power cut)",
+    ),
     # Warnings: expected during restarts or switch toggles, a problem if they last
     "IslandChecksFailed": (
         SEVERITY_WARNING,
@@ -225,6 +247,11 @@ SHORT: dict[str, str] = {
     "SolarMeterComms": "Solar meter comms lost",
     "IEEE1547Trip": "Grid protection trip",
     "DisallowService": "Gateway not ready",
+    "SystemIslandedActive": "Off-grid",
+    "ScheduledIslandContactorOpen": "Off-grid on request",
+    "UnscheduledIslandContactorOpen": "Disconnected from the grid",
+    "GridFaultContactorTrip": "Grid fault disconnect",
+    "SiteMeterOpenCurrentSensor": "Grid current sensor open",
     "PCH_a053_pwsDisabledInvEnableLine": "Inverter disabled",
     "PCH_a055_pwsDisabledDcdcEnableLine": "DC-DC converter disabled",
     "PWS_a014_HvpNotActive": "Battery controller inactive",
@@ -271,9 +298,17 @@ MIN_PROBLEM_AFTER: dict[str, timedelta] = {
 }
 
 
+# Listed for as long as the Powerwall is off-grid, in a power cut as in a run
+# that was asked for (Powerwall 3, 26.42.2: raised and cleared with the off-grid
+# alerts every time), so only the time on the grid counts towards a Problem.
+OFF_GRID_ALERTS = frozenset({"DisallowService"})
+
+
 def problem_after(name: str, after: timedelta) -> timedelta:
     """How long an alert must last before it counts as a Problem."""
     return max(after, MIN_PROBLEM_AFTER.get(name, timedelta(0)))
+
+
 MAX_STATE_LENGTH = 255
 
 
@@ -287,19 +322,25 @@ def short(name: str, texts: Texts = ENGLISH) -> str:
     return describe(name, texts)[1]
 
 
-def level(names: list[str]) -> str:
+def _severity(name: str, expected: Collection[str]) -> str:
+    """An alert's severity: a notice for those expected right now."""
+    return SEVERITY_NOTICE if name in expected else describe(name)[0]
+
+
+def level(names: list[str], expected: Collection[str] = ()) -> str:
     worst = "ok"
     for name in names:
-        severity = describe(name)[0]
+        severity = _severity(name, expected)
         if severity != SEVERITY_STATUS and LEVELS.index(severity) > LEVELS.index(worst):
             worst = severity
     return worst
 
 
-def summary(names: list[str], texts: Texts = ENGLISH) -> str:
+def summary(names: list[str], texts: Texts = ENGLISH, expected: Collection[str] = ()) -> str:
     """Short labels, most serious first, within a state's 255 characters."""
     order = {s: i for i, s in enumerate(reversed(SEVERITIES))}
-    labels = [short(n, texts) for n in sorted(names, key=lambda n: (order[describe(n)[0]], short(n, texts)))]
+    labels = [short(n, texts) for n in sorted(
+        names, key=lambda n: (order[_severity(n, expected)], short(n, texts)))]
     text = " · ".join(labels) if labels else texts.get(ALERT_SHORT, NO_ALERTS_KEY, "None")
     if len(text) > MAX_STATE_LENGTH:
         text = text[: MAX_STATE_LENGTH - 1].rstrip(" ·") + "…"
@@ -599,6 +640,9 @@ class AlertTracker:
         # Held alerts missing from the last reading, and since when (see
         # HELD_ALERTS).
         self._held: dict[str, datetime] = {}
+        # The last reading while the Powerwall was off-grid (OFF_GRID_ALERTS).
+        self._off_grid_at: datetime | None = None
+        self._off_grid = self._was_off_grid = False
         # Language of the descriptions in changes and details.
         self.texts = texts
 
@@ -626,10 +670,9 @@ class AlertTracker:
         changes: list[AlertChange] = []
         if self._initialised:
             for name in sorted(current.keys() - self.since.keys()):
-                changes.append(AlertChange("raised", name, *describe(name, self.texts), current[name]))
+                changes.append(self._change("raised", name, current[name]))
             for name in sorted(self.since.keys() - current.keys()):
-                changes.append(AlertChange("cleared", name, *describe(name, self.texts),
-                                           self.sources.get(name, [])))
+                changes.append(self._change("cleared", name, self.sources.get(name, [])))
         self._initialised = True
 
         self.since = {name: self.since.get(name, now) for name in current}
@@ -659,20 +702,46 @@ class AlertTracker:
         order = {s: i for i, s in enumerate(reversed(SEVERITIES))}
         rows = []
         for name, since in self.since.items():
-            severity, description = describe(name, self.texts)
+            description = describe(name, self.texts)[1]
             rows.append({
                 "alert": name,
-                "severity": severity,
+                "severity": _severity(name, self.expected),
                 "description": description,
                 "since": since.isoformat(),
                 "sources": self.sources.get(name, []),
             })
         return sorted(rows, key=lambda r: (order[r["severity"]], r["alert"]))
 
+    @property
+    def expected(self) -> frozenset[str]:
+        """Alerts that are normal right now, so only a notice."""
+        return OFF_GRID_ALERTS if self._off_grid else frozenset()
+
+    def _change(self, kind: str, name: str, sources: list[str]) -> AlertChange:
+        # One that clears as the grid comes back was a notice while it was on.
+        expected = OFF_GRID_ALERTS if kind == "cleared" and self._was_off_grid else self.expected
+        return AlertChange(kind, name, _severity(name, expected), describe(name, self.texts)[1], sources)
+
+    def note_grid(self, status: str | None, now: datetime) -> None:
+        """The grid status of a reading. An unknown one says nothing: it is
+        taken to be as it was. Before update(), for the same reading."""
+        self._was_off_grid = self._off_grid
+        if status is not None:
+            self._off_grid = status != "UP"
+        if self._off_grid:
+            self._off_grid_at = now
+
     def problems(self, now: datetime, after: timedelta = PROBLEM_AFTER) -> list[str]:
         """Warnings and faults that have lasted at least `after` (longer for
-        alerts in MIN_PROBLEM_AFTER)."""
+        alerts in MIN_PROBLEM_AFTER; since the Powerwall was last off-grid for
+        those in OFF_GRID_ALERTS)."""
         return sorted(
             name for name, since in self.since.items()
-            if describe(name)[0] in PROBLEM_SEVERITIES and now - since >= problem_after(name, after)
+            if describe(name)[0] in PROBLEM_SEVERITIES
+            and now - self._counts_from(name, since) >= problem_after(name, after)
         )
+
+    def _counts_from(self, name: str, since: datetime) -> datetime:
+        if name in OFF_GRID_ALERTS and self._off_grid_at is not None:
+            return max(since, self._off_grid_at)
+        return since

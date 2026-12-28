@@ -12,6 +12,8 @@
 
 - **Two requests at the same moment no longer both sign in to Tesla.** A reading and a command that needed the cloud backup at the same time could each sign in. With a Tesla account sign-in, the second one could make the first one's token invalid.
 - **No Home Assistant warning about how Powerwall devices are linked.** With one device per Powerwall on, Home Assistant 2026.12 logged that the link between each Powerwall and the gateway would stop working in 2027.8. The link is now made the new way; on older Home Assistant it is made as before.
+- **No more false "Gateway not ready" problem during a power cut.** The Powerwall lists the alert `DisallowService` for as long as it is off-grid, so a cut of more than 10 minutes turned on **Problem** and added an entry under **Settings → Repairs**, although nothing was wrong. It now counts only while the Powerwall is on the grid, and off-grid it is a notice, so **Alert level** no longer reads *Warning* for the whole cut. A power cut itself still shows in **Grid connected** and the grid outage sensors.
+- **Five alerts seen off-grid have a description:** `SystemIslandedActive`, `ScheduledIslandContactorOpen`, `UnscheduledIslandContactorOpen`, `GridFaultContactorTrip` and `SiteMeterOpenCurrentSensor` appeared under their raw names. They are notices, so they don't turn on **Problem**.
 
 ### Changed
 
