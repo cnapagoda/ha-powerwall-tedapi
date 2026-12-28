@@ -118,7 +118,7 @@ Fired when **[Battery calibrating](alerts.md#battery-calibration)** turns on or 
 | `end` | How it ended (`ended`; `null` when `started`): `recalibrated` or `software_error` (the Powerwall's own end alerts), `cleared` (the calibration alert went), `postponed` (from Home Assistant) or `no_sign` (nothing seen of it for 6 hours, for example after it was postponed in the Tesla app). |
 | `duration_seconds` | How long it ran (`ended`; `null` when `started`). |
 
-After `postponed` and `no_sign`, **Battery calibration waiting** is on again.
+After `postponed` and `no_sign`, **Battery calibration waiting** is on again. The Logbook says *postponed* for the first, and *ended* for the others.
 
 ```yaml
 triggers:

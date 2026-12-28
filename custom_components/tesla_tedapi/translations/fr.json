@@ -1554,7 +1554,7 @@
     },
     "start_max_backup": {
       "name": "Lancer le secours maximal",
-      "description": "Lance un événement de secours via la connexion locale signée : la Powerwall se charge complètement (aussi depuis le réseau) et garde la batterie pleine pendant la durée, comme la Surveillance tempête. Un nouvel appel remplace un secours maximal en cours.",
+      "description": "Lance un événement de secours via la connexion locale signée : la Powerwall se charge complètement (depuis le réseau seulement si « Charge depuis le réseau » est activé) et garde la batterie pleine pendant la durée, comme la Surveillance tempête. Un nouvel appel remplace un secours maximal en cours.",
       "fields": {
         "config_entry_id": {
           "name": "Powerwall",
@@ -2055,7 +2055,8 @@
         "dispatch_ended": "pilotage de la batterie terminé ({reason})",
         "off_grid_ended": "fonctionnement hors réseau terminé ({reason})",
         "calibration_started": "calibrage de la batterie commencé",
-        "calibration_ended": "calibrage de la batterie terminé"
+        "calibration_ended": "calibrage de la batterie terminé",
+        "calibration_postponed": "calibrage de la batterie reporté"
       }
     },
     "dispatch_end_reason": {

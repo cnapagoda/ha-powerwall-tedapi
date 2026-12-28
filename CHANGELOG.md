@@ -14,6 +14,7 @@
 - **No Home Assistant warning about how Powerwall devices are linked.** With one device per Powerwall on, Home Assistant 2026.12 logged that the link between each Powerwall and the gateway would stop working in 2027.8. The link is now made the new way; on older Home Assistant it is made as before.
 - **No more false "Gateway not ready" problem during a power cut.** The Powerwall lists the alert `DisallowService` for as long as it is off-grid, so a cut of more than 10 minutes turned on **Problem** and added an entry under **Settings → Repairs**, although nothing was wrong. It now counts only while the Powerwall is on the grid, and off-grid it is a notice, so **Alert level** no longer reads *Warning* for the whole cut. A power cut itself still shows in **Grid connected** and the grid outage sensors.
 - **Five alerts seen off-grid have a description:** `SystemIslandedActive`, `ScheduledIslandContactorOpen`, `UnscheduledIslandContactorOpen`, `GridFaultContactorTrip` and `SiteMeterOpenCurrentSensor` appeared under their raw names. They are notices, so they don't turn on **Problem**.
+- **Postponing a running calibration shows right away.** **Battery calibrating** turns off and **Battery calibration waiting** turns on at once, instead of up to 40 seconds later with a moment where neither was on. **Battery calibrating** also remembers that the calibration was postponed (`last_end`), and the Logbook says *postponed* instead of *ended*.
 
 ### Changed
 
@@ -21,6 +22,9 @@
 
 ### Documentation
 
+- **Max backup charges from the grid only with Grid charging on.** The docs, the action's description and the storm blueprint said it uses the grid if needed. With **Grid charging** off, a Powerwall 3 waited for solar.
+- **Postponing works on a calibration that already runs.** On a Powerwall 3 on 26.42.2 the discharge stopped within seconds and the calibration started again after the delay. The docs said this wasn't confirmed.
+- **A battery calibration doesn't always end with a full battery.** On a Powerwall 3 one ended with the battery almost empty.
 - **New page: [Which Powerwall integration?](docs/comparison.md)** It compares this integration with Teslemetry, Tesla Fleet, Home Assistant's own Powerwall integration and Tesla Custom, and says where the others are the better choice.
 - **What works on which firmware, in short.** The README and [Compatibility](docs/compatibility.md#firmware) now start with a short, dated summary.
 - **New FAQ answers:** several Powerwalls, the latest firmware, the Powerwall 3's local connection, which integration to use, and whether the integration is maintained.

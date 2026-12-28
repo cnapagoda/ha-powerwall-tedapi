@@ -1554,7 +1554,7 @@
     },
     "start_max_backup": {
       "name": "Max-back-up starten",
-      "description": "Start een back-upgebeurtenis via de ondertekende lokale verbinding: de Powerwall laadt volledig op (ook van het net) en houdt de batterij vol gedurende de opgegeven tijd, zoals Storm Watch doet. Een nieuwe aanroep vervangt een lopende max-back-up.",
+      "description": "Start een back-upgebeurtenis via de ondertekende lokale verbinding: de Powerwall laadt volledig op (van het net alleen als ‘Laden van het net’ aan staat) en houdt de batterij vol gedurende de opgegeven tijd, zoals Storm Watch doet. Een nieuwe aanroep vervangt een lopende max-back-up.",
       "fields": {
         "config_entry_id": {
           "name": "Powerwall",
@@ -2055,7 +2055,8 @@
         "dispatch_ended": "batterijsturing beëindigd ({reason})",
         "off_grid_ended": "off-grid-periode beëindigd ({reason})",
         "calibration_started": "batterijkalibratie gestart",
-        "calibration_ended": "batterijkalibratie beëindigd"
+        "calibration_ended": "batterijkalibratie beëindigd",
+        "calibration_postponed": "batterijkalibratie uitgesteld"
       }
     },
     "dispatch_end_reason": {

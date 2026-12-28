@@ -1554,7 +1554,7 @@
     },
     "start_max_backup": {
       "name": "Max-Backup starten",
-      "description": "Startet ein Backup-Ereignis über die signierte lokale Verbindung: Die Powerwall lädt voll (auch aus dem Netz) und hält die Batterie für die Dauer voll, wie bei der Sturmwarnung. Ein neuer Aufruf ersetzt ein laufendes Max-Backup.",
+      "description": "Startet ein Backup-Ereignis über die signierte lokale Verbindung: Die Powerwall lädt voll (aus dem Netz nur, wenn „Laden aus dem Netz“ an ist) und hält die Batterie für die Dauer voll, wie bei der Sturmwarnung. Ein neuer Aufruf ersetzt ein laufendes Max-Backup.",
       "fields": {
         "config_entry_id": {
           "name": "Powerwall",
@@ -2055,7 +2055,8 @@
         "dispatch_ended": "Batteriesteuerung beendet ({reason})",
         "off_grid_ended": "Inselbetrieb beendet ({reason})",
         "calibration_started": "Batteriekalibrierung gestartet",
-        "calibration_ended": "Batteriekalibrierung beendet"
+        "calibration_ended": "Batteriekalibrierung beendet",
+        "calibration_postponed": "Batteriekalibrierung verschoben"
       }
     },
     "dispatch_end_reason": {

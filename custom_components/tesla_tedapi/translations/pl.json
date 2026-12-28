@@ -1554,7 +1554,7 @@
     },
     "start_max_backup": {
       "name": "Uruchom maksymalne zasilanie awaryjne",
-      "description": "Uruchamia zdarzenie awaryjne przez podpisane połączenie lokalne: Powerwall ładuje się do pełna (także z sieci) i utrzymuje pełną baterię przez podany czas, tak jak Storm Watch. Nowe wywołanie zastępuje trwające maksymalne zasilanie awaryjne.",
+      "description": "Uruchamia zdarzenie awaryjne przez podpisane połączenie lokalne: Powerwall ładuje się do pełna (z sieci tylko przy włączonym „Ładowanie z sieci”) i utrzymuje pełną baterię przez podany czas, tak jak Storm Watch. Nowe wywołanie zastępuje trwające maksymalne zasilanie awaryjne.",
       "fields": {
         "config_entry_id": {
           "name": "Powerwall",
@@ -2055,7 +2055,8 @@
         "dispatch_ended": "sterowanie baterią zakończone ({reason})",
         "off_grid_ended": "praca wyspowa zakończona ({reason})",
         "calibration_started": "rozpoczęła się kalibracja baterii",
-        "calibration_ended": "zakończyła się kalibracja baterii"
+        "calibration_ended": "zakończyła się kalibracja baterii",
+        "calibration_postponed": "kalibracja baterii odłożona"
       }
     },
     "dispatch_end_reason": {

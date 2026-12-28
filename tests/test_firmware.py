@@ -143,6 +143,7 @@ async def test_baseline_survives_a_restart(hass: HomeAssistant, fake_powerwall) 
     (EVENT_OFF_GRID_ENDED, {"reason": "reconnected_elsewhere"}, "off-grid run ended (reconnected elsewhere)"),
     (EVENT_CALIBRATION, {"phase": "started"}, "battery calibration started"),
     (EVENT_CALIBRATION, {"phase": "ended", "end": "recalibrated"}, "battery calibration ended"),
+    (EVENT_CALIBRATION, {"phase": "ended", "end": "postponed"}, "battery calibration postponed"),
 ])
 async def test_logbook_messages(hass: HomeAssistant, fake_powerwall, event_type, data, message) -> None:
     entry = await _setup(hass, V1R)

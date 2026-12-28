@@ -1554,7 +1554,7 @@
     },
     "start_max_backup": {
       "name": "Avvia backup massimo",
-      "description": "Avvia un evento di backup tramite la connessione locale firmata: la Powerwall si carica completamente (anche dalla rete) e mantiene la batteria piena per la durata indicata, come fa Allerta tempesta. Una nuova chiamata sostituisce un backup massimo in corso.",
+      "description": "Avvia un evento di backup tramite la connessione locale firmata: la Powerwall si carica completamente (dalla rete solo con «Carica dalla rete» attivo) e mantiene la batteria piena per la durata indicata, come fa Allerta tempesta. Una nuova chiamata sostituisce un backup massimo in corso.",
       "fields": {
         "config_entry_id": {
           "name": "Powerwall",
@@ -2055,7 +2055,8 @@
         "dispatch_ended": "dispatch della batteria terminato ({reason})",
         "off_grid_ended": "funzionamento fuori rete terminato ({reason})",
         "calibration_started": "calibrazione della batteria iniziata",
-        "calibration_ended": "calibrazione della batteria terminata"
+        "calibration_ended": "calibrazione della batteria terminata",
+        "calibration_postponed": "calibrazione della batteria rimandata"
       }
     },
     "dispatch_end_reason": {

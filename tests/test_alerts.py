@@ -584,19 +584,26 @@ def test_new_request_with_a_strong_export_runs_at_once() -> None:
 def test_calibration_postponed_from_here_waits_again() -> None:
     req = _row("CalibrationRequested", REQUESTED)
     t = CalibrationTracker()
-    t.postponed()
+    t.postponed(_hours(0))
+    assert t.attributes() == NOTHING and t.waiting_since is None  # none ran
     t = CalibrationTracker()
     t.update([req], _hours(0), strong=True)
-    t.postponed()
+    t.postponed(_hours(0))
+    # At once, without another reading.
+    postponed = {"started": None, "last_ended": _hours(0).isoformat(), "last_end": "postponed"}
+    assert t.attributes() == postponed and t.waiting_since == _t(REQUESTED)
+    again = CalibrationTracker()
+    again.restore(t.as_dict())
+    assert again.attributes() == postponed
     # The battery may take a moment to stop.
     t.update([req], _hours(0.01), forced=True, strong=True)
-    assert t.attributes() == NOTHING and t.waiting_since == _t(REQUESTED)
+    assert t.attributes() == postponed and t.waiting_since == _t(REQUESTED)
     # It didn't stop, or the postponed one starts.
     t.update([req], _hours(0.1), forced=True, strong=True)
     t.update([req], _hours(0.2), forced=True, strong=True)
     assert t.started == _hours(0.01)
     # A new request starts afresh.
-    t.postponed()
+    t.postponed(_hours(0.3))
     t.update([], _hours(1))
     t.update([_row("CalibrationRequested", _hours(30).isoformat())], _hours(30), strong=True)
     assert t.started == _hours(30)
@@ -729,6 +736,10 @@ async def test_calibration_event(hass: HomeAssistant, fake_powerwall, freezer) -
     await hass.async_block_till_done()
     assert events[1].data["phase"] == "ended" and events[1].data["end"] == "postponed"
     assert events[1].data["start"] == started["start"] and events[1].data["duration_seconds"] >= 0
+    # The sensors follow at once, not at the next full reading.
+    calibrating = hass.states.get(_eid(hass, "binary_sensor", "battery_calibrating"))
+    assert calibrating.state == "off" and calibrating.attributes["last_end"] == "postponed"
+    assert hass.states.get(_eid(hass, "binary_sensor", "calibration_waiting")).state == "on"
     # It runs again, and ends with the Powerwall's own alert.
     with patch("custom_components.tesla_tedapi.coordinator.forced_discharge", return_value=True):
         for _ in range(4):

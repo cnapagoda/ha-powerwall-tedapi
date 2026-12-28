@@ -59,7 +59,7 @@ The flows are the energy delivered at the gateway. The gateway's **Home energy c
 With solar on a separate inverter, measured by one of the gateway's current transformers, the gateway's own solar counter can step up by a few Wh during the night (steps of 0.004 kWh, a few kWh a year at most) while **Solar power** reads 0 or a few watts below. Most likely the gateway adds up measurement noise. The sensor passes the gateway's counter on unchanged, so its total matches the gateway's.
 
 **What happens during a power cut?**
-**Grid connected** turns off within one poll, the outage is counted, and `tesla_tedapi_grid_outage` fires, as long as Home Assistant and your network have power (a UPS helps).
+**Grid connected** turns off within one poll, the outage is counted, and `tesla_tedapi_grid_outage` fires, as long as Home Assistant and your network have power (a UPS helps). The cut itself doesn't turn on **Problem**; the alerts the Powerwall lists during it, such as *Off-grid* and *Grid fault disconnect*, are notices.
 
 ## Control
 
@@ -76,7 +76,7 @@ The Powerwall sometimes drops the setting from its own configuration. The integr
 When the change goes through Tesla's cloud, Tesla caps it at 80 %. Over the signed local connection any value up to 100 % works. To charge to full, use [max backup](actions.md#tesla_tedapistart_max_backup).
 
 **Why did my Powerwall empty itself into the grid, although export is off?**
-Most likely a battery calibration: the Powerwall runs the battery almost empty at full power, whatever the operation mode and export setting, then charges it to full. **Battery calibrating** is on while it runs. See [Battery calibration](alerts.md#battery-calibration).
+Most likely a battery calibration: the Powerwall runs the battery almost empty at full power, whatever the operation mode and export setting, and may then charge it to full. **Battery calibrating** is on while it runs. See [Battery calibration](alerts.md#battery-calibration).
 
 **What's the difference between dispatch and changing the operation mode?**
 Changing the mode or reserve is what the Tesla app does: the Powerwall still decides how to run. A dispatch tells it exactly what power to charge or discharge at, overriding the export setting. Dispatching may affect your warranty; see [Safety](safety.md).

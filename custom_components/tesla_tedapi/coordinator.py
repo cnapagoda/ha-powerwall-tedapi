@@ -3148,9 +3148,13 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                                      translation_placeholders={"error": str(err)}) from err
         self._note_command("delay_calibration")
         started = self.calibration.started
-        self.calibration.postponed()
-        self._fire_calibration(started, dt_util.utcnow(), "postponed")
-        self._apply_extras(calibration_delay=status)
+        now = dt_util.utcnow()
+        self.calibration.postponed(now)
+        self._fire_calibration(started, now, "postponed")
+        self._store.async_delay_save(self._state_to_save, 1)
+        waiting = self.calibration.waiting_since
+        self._apply_extras(calibration_delay=status, calibration=self.calibration.attributes(),
+                           calibration_waiting=waiting.isoformat() if waiting else None)
         return status
 
     async def async_calibration_done(self) -> None:

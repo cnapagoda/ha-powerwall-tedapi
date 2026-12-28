@@ -94,7 +94,7 @@ A correct password returns a `token`. Several wrong ones lock the login for a fe
 | *Remote Service Access is off* (repair), or *Tesla's cloud can't pass them on* | The firmware refuses battery commands locally, and Tesla's cloud only passes them to the gateway while **Remote Service Access** is on. The integration opens it itself when it's off; this appears when that didn't work. Turn it on by hand: Tesla app → **Settings → Manage Access → Remote Service Access** (it stays on for 30 days; the **Remote service access** sensor shows the expiry). The repair clears when a command goes through or the gateway reports it on. |
 | A dispatch ended early | Check `last_end_reason` on **Dispatch active**. `min_soc` without your own `min_soc` means the backup reserve was reached (option **Discharges stop at the backup reserve**). `unloaded` means the integration reloaded ([which changes reload it](configuration.md#settings)). |
 | A discharge exports although export is *Disabled* | Expected: a dispatch overrides the export setting. See [Safety](safety.md). |
-| The Powerwall empties the battery at full power by itself, exporting whatever the settings | Most likely a battery calibration: **Battery calibrating** is on, and **Active alerts** shows *Calibration requested*. It ends by itself, with the battery charged to full again. See [Battery calibration](alerts.md#battery-calibration). |
+| The Powerwall empties the battery at full power by itself, exporting whatever the settings | Most likely a battery calibration: **Battery calibrating** is on, and **Active alerts** shows *Calibration requested*. It ends by itself, sometimes only after charging the battery to full again. See [Battery calibration](alerts.md#battery-calibration). |
 | `go_off_grid` is refused | The Powerwall must be on the grid and the battery above the reconnect level (default: the backup reserve; for the **Go off-grid** button 30 %, or the reserve if higher). A curtailment run (`curtailment: true`) also needs a signed connection and is refused once the day's off-grid time for curtailment is used up. |
 | `reconnect_grid` fails | During a real outage there's no grid to sync to. Otherwise check the gateway connection. |
 
@@ -116,7 +116,7 @@ A correct password returns a `token`. Several wrong ones lock the login for a fe
 
 | Repair | Meaning |
 |---|---|
-| *Powerwall alert: …* | A warning or fault has lasted the Problem delay. It disappears when the alert clears. See [Alerts](alerts.md). |
+| *Powerwall alert: …* | A warning or fault has lasted the Problem delay. It disappears when the alert clears. Before 2.14.0, *Gateway is not ready for service* (`DisallowService`) also appeared in a power cut of more than 10 minutes, although nothing was wrong. See [Alerts](alerts.md). |
 | *Sign in to Tesla again* | The Owner API backup failed 3 checks in a row. Fixable: select it to sign in. |
 | *Fleet API cloud backup is not working* / *can't change settings* | See above. |
 | *Signed local access stopped after a firmware update* | The first reading on new firmware couldn't use the signed connection. Wait for a few polls; if it stays, register a new key (**Configure → Register a new signed key**) and open an issue with the firmware version. |

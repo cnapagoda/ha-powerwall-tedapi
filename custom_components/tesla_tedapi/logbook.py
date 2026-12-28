@@ -22,6 +22,7 @@ from .texts import DISPATCH_END_REASON, LOGBOOK, OFF_GRID_END_REASON, Texts, tex
 FIRMWARE_UPDATED = "firmware updated from {previous} to {version}"
 CALIBRATION_STARTED = "battery calibration started"
 CALIBRATION_ENDED = "battery calibration ended"
+CALIBRATION_POSTPONED = "battery calibration postponed"
 OUTAGE_STARTED = "grid outage started"
 OUTAGE_ENDED = "grid back after an outage of {minutes} min"
 OUTAGE_ENDED_UNKNOWN = "grid back after an outage"
@@ -59,6 +60,8 @@ def _firmware(t: Texts, data: Mapping[str, Any]) -> str:
 def _calibration(t: Texts, data: Mapping[str, Any]) -> str:
     if data.get("phase") == "started":
         return t.get(LOGBOOK, "calibration_started", CALIBRATION_STARTED)
+    if data.get("end") == "postponed":
+        return t.get(LOGBOOK, "calibration_postponed", CALIBRATION_POSTPONED)
     return t.get(LOGBOOK, "calibration_ended", CALIBRATION_ENDED)
 
 

@@ -56,8 +56,8 @@ What works depends on the Powerwall model and firmware. This page lists what is 
 | Network status and internet sensors | ✅ signed and Wi-Fi password connections | 🟡 over the Powerwall's Wi-Fi only (set a Wi-Fi fallback address on a signed connection) |
 | Site import and export limits | ✅ read on 26.34.3; setting a limit not yet tested | ❓ reports welcome |
 | Registered keys (list, remove) | ✅ on 26.34.3 | ❓ reports welcome |
-| Battery calibration delay | 🟡 the delay is accepted on 26.34.3 (tried with no calibration waiting, so whether a calibration then moves isn't confirmed); the delays left aren't reported | ❓ reports welcome |
-| Battery calibrating | ✅ on 26.34.3, from `CalibrationRequested` | ❓ reports welcome |
+| Battery calibration delay | ✅ on 26.42.2: a running calibration stopped and started again after the delay; also accepted on 26.34.3. The delays left aren't reported | ❓ reports welcome |
+| Battery calibrating | ✅ on 26.34.3 and 26.42.2, from `CalibrationRequested`: start and end | ❓ reports welcome |
 | Dropped-settings restore | ✅ seen and restored on firmware 26.x | ❓ |
 | On-grid solar curtailment (experimental) | ❓ not tested on a real Powerwall | ❓ |
 

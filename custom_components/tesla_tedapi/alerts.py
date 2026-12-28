@@ -363,7 +363,7 @@ def describe(name: str, texts: Texts = ENGLISH) -> tuple[str, str]:
 # calibration ended (#42): BMS_a045 on one site, BMS_a023 on another, there
 # in the same reading the request cleared.
 CALIBRATION_ENDED = {"BMS_a045_SW_SOC_Change": "recalibrated", "BMS_a023_SW_Assertion": "software_error"}
-CALIBRATION_ENDS = ("recalibrated", "software_error", "cleared")
+CALIBRATION_ENDS = ("recalibrated", "software_error", "cleared", "postponed")
 # Kept through one full reading that doesn't list them: on 11-27 a single reading
 # mid-calibration came back without CalibrationRequested (and other gateway
 # alerts), which ended the calibration and announced it again a minute later.
@@ -475,7 +475,8 @@ class CalibrationTracker:
     Running: BatteryCalibration is listed, or the battery discharges against
     the settings while a request is listed.
     Ended, while it ran: an end alert came (`recalibrated`: BMS_a045,
-    `software_error`: BMS_a023), or the calibration alert went (`cleared`).
+    `software_error`: BMS_a023), the calibration alert went (`cleared`), or it
+    was postponed from here (`postponed`).
 
     The end alerts also come without a calibration (BMS_a045 six times in 20
     days on a Powerwall 3, BMS_a023 after a firmware update), so they say
@@ -506,9 +507,14 @@ class CalibrationTracker:
         # Postponed from here: the new request's first discharge is dealt with.
         self._postponed = False
 
-    def postponed(self) -> None:
+    def postponed(self, now: datetime) -> None:
         """The calibration was postponed from here: it waits again. If the
         battery goes on discharging, it counts as running again."""
+        if self.started is not None:
+            self.last_end, self.last_ended = "postponed", now
+            # At once, not at the next full reading: the fast polls in between
+            # showed it neither running nor waiting.
+            self.waiting_since, self.ended_request = self.requested, None
         self.started = self.seen = self.until = self._forced = None
         self._postponed = True
 

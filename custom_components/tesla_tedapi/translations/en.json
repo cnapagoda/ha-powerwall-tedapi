@@ -1554,7 +1554,7 @@
     },
     "start_max_backup": {
       "name": "Start max backup",
-      "description": "Start a backup event over the signed local connection: the Powerwall charges to full (from the grid too) and keeps the battery full for the duration, as Storm Watch does. A new call replaces a running max backup.",
+      "description": "Start a backup event over the signed local connection: the Powerwall charges to full (from the grid only with Grid charging on) and keeps the battery full for the duration, as Storm Watch does. A new call replaces a running max backup.",
       "fields": {
         "config_entry_id": {
           "name": "Powerwall",
@@ -2055,7 +2055,8 @@
         "dispatch_ended": "battery dispatch ended ({reason})",
         "off_grid_ended": "off-grid run ended ({reason})",
         "calibration_started": "battery calibration started",
-        "calibration_ended": "battery calibration ended"
+        "calibration_ended": "battery calibration ended",
+        "calibration_postponed": "battery calibration postponed"
       }
     },
     "dispatch_end_reason": {

@@ -55,7 +55,7 @@ The integration helps:
 
 ## Max backup
 
-`start_max_backup` charges the battery to full, from the grid if needed, and holds it. It's the same command Storm Watch uses. Grid charging during a max backup may cost money on your tariff. The **Start max backup** button starts one of 24 hours with one press; **Cancel max backup** ends it.
+`start_max_backup` charges the battery to full, from the grid only with **Grid charging** on, and holds it. It's the same command Storm Watch uses. Grid charging during a max backup may cost money on your tariff. The **Start max backup** button starts one of 24 hours with one press; **Cancel max backup** ends it.
 
 ## Postponing a calibration
 
