@@ -33,8 +33,43 @@ V2 = {
                                        "Year": {"rates": {"OFF_PEAK": 0.0, "ON_PEAK": 0.02, "PARTIAL_PEAK": 0.0}}}},
 }
 
+# What is sent for V2: the buy side's seasons go with a sell tariff that has none (#75).
+V2_SENT = {**V2, "sell_tariff": {**V2["sell_tariff"], "seasons": V2["seasons"]}}
+
 
 # -- pure functions -----------------------------------------------------------
+
+def test_sell_tariff_without_seasons_gets_the_buy_seasons() -> None:
+    """#75: Tesla stores a sell tariff without seasons, but the Tesla app
+    then shows no sell price."""
+    before = copy.deepcopy(V2)
+    sent = tariff.with_sell_seasons({"tariff_content_v2": V2})
+    assert sent == {"tariff_content_v2": V2_SENT}
+    assert before == V2  # the caller's payload isn't changed
+    assert sent["tariff_content_v2"]["sell_tariff"]["seasons"] is not V2["seasons"]
+    # Seasons of its own, no sell tariff, or one without prices: sent as written.
+    own = {**V2, "sell_tariff": {**V2["sell_tariff"], "seasons": {"Flat": {"fromMonth": 1, "toMonth": 12}}}}
+    no_sell = {k: v for k, v in V2.items() if k != "sell_tariff"}
+    no_prices = {**V2, "sell_tariff": {"energy_charges": {"ALL": {}}}}
+    for content in (own, no_sell, no_prices, V2_SENT):
+        payload = {"tariff_content_v2": content}
+        assert tariff.with_sell_seasons(payload) is payload
+    # An empty seasons object counts as none.
+    empty = {**V2, "sell_tariff": {**V2["sell_tariff"], "seasons": {}}}
+    assert tariff.with_sell_seasons({"tariff_content_v2": empty}) == {"tariff_content_v2": V2_SENT}
+
+
+def test_sell_seasons_missing() -> None:
+    wanted, shown = tariff.normalize(V2_SENT), tariff.normalize(V2)
+    assert tariff.sell_seasons_missing(wanted, shown)
+    assert not tariff.sell_seasons_missing(wanted, tariff.normalize(V2_SENT))
+    assert not tariff.sell_seasons_missing(wanted, None)
+    assert not tariff.sell_seasons_missing(shown, shown)  # nothing to add
+    # Only zero sell prices: Tesla drops them, so there is nothing to show.
+    free = copy.deepcopy(V2_SENT)
+    free["sell_tariff"]["energy_charges"]["Year"]["rates"] = {"OFF_PEAK": 0.0, "ON_PEAK": 0.0, "PARTIAL_PEAK": 0.0}
+    assert not tariff.sell_seasons_missing(tariff.normalize(free), shown)
+
 
 @pytest.mark.parametrize(("hour", "period", "buy", "sell"), [
     (12, "OFF_PEAK", 0.0, 0.0),
@@ -282,7 +317,7 @@ async def test_sensor_and_get_tariff(hass: HomeAssistant, fake_powerwall) -> Non
 async def test_set_tariff_dry_run_and_validation(hass: HomeAssistant, fake_powerwall) -> None:
     await _setup(hass, {**V1R, **ACCOUNT}, {"tesla_tariff": True})
     resp = await _call(hass, "set_tariff", tou_settings={"tariff_content_v2": V2})
-    assert resp == {"dry_run": True, "would_send": {"tariff_content_v2": V2}, "backend": "Owner API",
+    assert resp == {"dry_run": True, "would_send": {"tariff_content_v2": V2_SENT}, "backend": "Owner API",
                     "warnings": [], "unchanged": False}
     assert not [w for w in cloud(fake_powerwall).writes if w[0] == "tariff"]
     with pytest.raises(ServiceValidationError):
@@ -294,7 +329,7 @@ async def test_set_tariff_writes_and_confirms(hass: HomeAssistant, fake_powerwal
     resp = await _call(hass, "set_tariff", tou_settings={"tariff_content_v2": V2}, dry_run=False)
     assert resp == {"dry_run": False, "backend": "Owner API", "confirmed": True, "status": "confirmed",
                     "warnings": []}
-    assert ("tariff", {"tariff_content_v2": V2}) in cloud(fake_powerwall).writes
+    assert ("tariff", {"tariff_content_v2": V2_SENT}) in cloud(fake_powerwall).writes  # with sell seasons (#75)
     await hass.async_block_till_done()
     assert hass.states.get(_eid(hass)).attributes["tariff"]["energy_charges"]["Year"]["rates"]["ON_PEAK"] == 0.60
     assert ir.async_get(hass).async_get_issue(DOMAIN, f"tariff_write_{entry.entry_id}") is None
@@ -566,9 +601,17 @@ async def test_only_if_changed(hass: HomeAssistant, fake_powerwall) -> None:
     entry = await _setup(hass, {**V1R, **ACCOUNT}, {"tesla_tariff": True})
     pw = cloud(fake_powerwall)
     tariff_writes = lambda: [w for w in pw.writes if w[0] == "tariff"]  # noqa: E731
-    # Tesla already shows these rates (the TARIFF it starts with, in write form).
+    # Tesla shows these rates (the TARIFF it starts with, in write form), but
+    # its sell tariff has no seasons, so the Tesla app shows no sell price:
+    # sent once more, with them (#75).
     same = {**V2, "energy_charges": {"ALL": {"rates": {"ALL": 0}},
                                      "Year": {"rates": {"OFF_PEAK": 0.0, "ON_PEAK": 0.583, "PARTIAL_PEAK": 0.44}}}}
+    dry = await _call(hass, "set_tariff", tou_settings={"tariff_content_v2": same})
+    assert dry["unchanged"] is False
+    assert dry["would_send"]["tariff_content_v2"]["sell_tariff"]["seasons"] == V2["seasons"]
+    # Tesla shows them with seasons on the sell side: nothing to send.
+    fake_powerwall.tariff = {**TARIFF, "sell_tariff": {**TARIFF["sell_tariff"], "seasons": TARIFF["seasons"]}}
+    await entry.runtime_data.coordinator.async_read_tariff()
     dry = await _call(hass, "set_tariff", tou_settings={"tariff_content_v2": same})
     assert dry["unchanged"] is True
     resp = await _call(hass, "set_tariff", tou_settings={"tariff_content_v2": same}, dry_run=False,
@@ -613,7 +656,8 @@ async def test_new_writes_dont_postpone_the_pending_check(hass: HomeAssistant, f
     _overdue(coordinator, minutes=6)
     await coordinator.async_refresh()
     assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is None
-    assert [normalize(V2_LOW)] == [r for _, r in coordinator._tariff_pending]
+    low_sent = {**V2_LOW, "sell_tariff": {**V2_LOW["sell_tariff"], "seasons": V2_LOW["seasons"]}}
+    assert [normalize(low_sent)] == [r for _, r in coordinator._tariff_pending]
     assert coordinator._tariff_check_at > time.monotonic()
     assert coordinator._tariff_at != six_hourly  # the read counts as the periodic one
     # Overdue and still not shown: the repair.
