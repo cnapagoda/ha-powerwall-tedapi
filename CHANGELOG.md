@@ -22,7 +22,7 @@
 
 ### Documentation
 
-- **Max backup charges from the grid only with Grid charging on.** The docs, the action's description and the storm blueprint said it uses the grid if needed. With **Grid charging** off, a Powerwall 3 waited for solar.
+- **Max backup charges from the grid only with Grid charging on.** The docs, the action's description and the storm blueprint said it uses the grid if needed. With **Grid charging** off, a Powerwall 3 waited for solar; with it on, it charged from the grid as well.
 - **Postponing works on a calibration that already runs.** On a Powerwall 3 on 26.42.2 the discharge stopped within seconds and the calibration started again after the delay. The docs said this wasn't confirmed.
 - **A battery calibration doesn't always end with a full battery.** On a Powerwall 3 one ended with the battery almost empty.
 - **New page: [Which Powerwall integration?](docs/comparison.md)** It compares this integration with Teslemetry, Tesla Fleet, Home Assistant's own Powerwall integration and Tesla Custom, and says where the others are the better choice.

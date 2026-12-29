@@ -177,7 +177,7 @@ action: tesla_tedapi.resume_battery_operation
 
 ## `tesla_tedapi.start_max_backup`
 
-Start a backup event, the same command Storm Watch uses: the Powerwall charges to full (from the grid too only with **Grid charging** on; with it off, a Powerwall 3 waited for solar) and keeps the battery full for the duration, then returns to normal. It works without Storm Watch, for example from a weather warning or before a planned outage. A new call replaces a running max backup. **Backup event** shows it.
+Start a backup event, the same command Storm Watch uses: the Powerwall charges to full (from the grid too only with **Grid charging** on; tested both ways on a Powerwall 3) and keeps the battery full for the duration, then returns to normal. It works without Storm Watch, for example from a weather warning or before a planned outage. A new call replaces a running max backup. **Backup event** shows it.
 
 | Field | Required | |
 |---|---|---|

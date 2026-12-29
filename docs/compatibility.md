@@ -25,7 +25,7 @@ What works depends on the Powerwall model and firmware. This page lists what is 
 | Settings over a signed connection | ✅ | 🟡 firmware dependent; operation mode, backup reserve, grid charging, export and Storm Watch tested on 26.34.2 |
 | Signed connection without the customer login | 🟡 readings tested on 26.34.3, switched on and back off under **Reconfigure**; changing settings tested there with the library alone | ❓ not yet tried |
 | Battery dispatch, `charge_to` / `discharge_to` | ✅ | 🟡 firmware dependent; every dispatch mode tested on 26.34.2 |
-| Max backup | ✅ | 🟡 tested on 26.34.2 |
+| Max backup | ✅ tested on 26.42.2: with **Grid charging** on it also charged from the grid, with it off it took nothing from the grid | 🟡 tested on 26.34.2 |
 | Storm Watch events (**Backup event**) | ✅ a real Storm Watch event seen on 26.42.1 (thanks [@shaggyblue](https://github.com/shaggyblue)) | 🟡 the Storm Watch setting tested on 26.34.2; events ❓ |
 | Go off-grid / reconnect | ✅ | 🟡 tested on 26.34.2 (timed and manual reconnect) |
 | Off-grid to limit solar (`curtailment`) | 🟡 off-grid and the `curtailment_only` reconnect tested on 26.34.3; the solar limit itself not yet seen (the battery took all the solar) | ❓ |
@@ -40,6 +40,7 @@ What works depends on the Powerwall model and firmware. This page lists what is 
 | Energy flows, round-trip efficiency, capacity trend | ✅ | ✅ |
 | Per-phase voltage and meter sensors | ✅ where the gateway reports them | ✅ where the gateway reports them |
 | Wall Connector and tariff sensors (cloud backup) | ✅ | ✅ |
+| Writing the Tesla tariff (`set_tariff`) | ✅ written, read back and the original put back, through Tesla Fleet | ❓ reports welcome |
 | VPP event sensors (cloud backup) | 🟡 seen through real VPP events on 26.42.2-s (thanks [@shaggyblue](https://github.com/shaggyblue)); the extra read at a listed event's start and end is new in 2.13.0 and not yet seen in an event | ❓ |
 | The Tesla app's Self-powered and Energy value figures (cloud backup) | ✅ match the Tesla app with a Tesla account sign-in; with only Tesla Fleet, Energy value lags behind the app; Teslemetry not yet tried | ❓ reports welcome |
 | Time-Based Control strategy | ✅ both choices taken and kept on 26.42.2; how much it changes charging isn't measured | ❓ reports welcome |
@@ -107,7 +108,7 @@ Tesla updates firmware on its own schedule. When the gateway reports a new versi
 | 26.42.2-s | Powerwall 3 + Expansion Pack, Backup Gateway 3, DC-coupled solar (US) | ✅ Works with 2.10.0 (the signed connection came back on its own after the update, with the same key; all six solar inputs, both fans, every pack's sensors, a backup reserve change made locally and one made from the Tesla app seen; network status, site export limit and registered keys read; `PWS_a091_NvmmMigrateStuck` cleared by the update) (#56) | [@shaggyblue](https://github.com/shaggyblue) |
 | 26.42.2 | Powerwall 3 + Expansion Pack, Backup Gateway 3, DC-coupled solar (US) | ✅ Works (the signed connection came back on its own after the update, with the same key; readings, solar inputs, Storm Watch setting through the Owner API; changing settings and battery dispatch not yet reported) | [@shaggyblue](https://github.com/shaggyblue) |
 | 26.42.1 | Powerwall 3 + Expansion Pack, Backup Gateway 3, DC-coupled solar (US) | ✅ Works (signed connection, readings, solar inputs, operation mode, reserve, export and grid charging; Storm Watch through the Owner API, with a real Storm Watch event and a max backup from the Tesla app shown by **Backup event**; site export limit and network status read) | [@shaggyblue](https://github.com/shaggyblue) |
-| 26.42.2 | Powerwall 3 + Expansion Pack | ✅ Works with 2.10.0 (signed connection with and without the customer login, settings, every battery dispatch mode, max backup, going off-grid and reconnecting, the control entities); with 2.13.0 also the Time-Based Control strategy, component firmware, health checks and grid code | Maintainer |
+| 26.42.2 | Powerwall 3 + Expansion Pack | ✅ Works with 2.10.0 (signed connection with and without the customer login, settings, every battery dispatch mode, max backup, going off-grid and reconnecting, the control entities); with 2.13.0 also the Time-Based Control strategy, component firmware, health checks and grid code; with 2.14.0 the settings, discharging on command, `freeze_battery`, max backup and going off-grid again, and a whole battery calibration followed from request to end | Maintainer |
 | 26.34.3 | Powerwall 3 | ✅ Works (signed connection, settings, battery dispatch) | Maintainer |
 | 26.34.3 | 4 × Powerwall 3, Backup Gateway 2 (26.34.1) | ✅ Works (signed connection, readings, battery dispatch within the site limits) | [@acbcarneiro](https://github.com/acbcarneiro) |
 | 26.34.3 | Powerwall 3 + Expansion Pack, Backup Gateway 3, DC-coupled solar (US) | ✅ Works (key registration, readings, solar inputs, operation mode, reserve and export; site export limit and network status read) | [@shaggyblue](https://github.com/shaggyblue) |
