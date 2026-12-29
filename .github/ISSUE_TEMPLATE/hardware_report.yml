@@ -98,7 +98,7 @@ body:
       description: Nobody has reported these yet. Tick any you saw working, and describe it below.
       options:
         - label: "Powerwall+: fan speed and solar input sensors"
-        - label: "Powerwall 2 with a Backup Gateway 2: setup and the signed connection"
+        - label: "Powerwall 2 with a Backup Gateway 2: the signed connection, changing settings and battery dispatch"
         - label: "Several Powerwall 3s: inverter temperatures of the followers (Inverter 2 …)"
         - label: "Wall Connector: the Wall Connector energy today sensor against the Tesla app"
         - label: "Powerwall 3 three-phase: per-phase readings and battery dispatch"

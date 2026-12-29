@@ -24,6 +24,7 @@ Several Home Assistant integrations work with a Tesla Powerwall. They do differe
 | Works while the internet is down | ✅ | Partly, with its local connection | ❌ | ✅ | ❌ |
 | Change settings (mode, reserve, export, grid charging) | ✅ | ✅ | ✅ | Mostly readings | ✅ |
 | Powerwall 3 | ✅ local | ✅ | ✅ through the cloud | Usually not: see [Migrating](migration.md#which-integrations-can-stay) | ✅ through the cloud |
+| Powerwall 2 | ✅ local, tested by users | ✅ | ✅ through the cloud | ✅ local | ✅ through the cloud |
 | Tesla vehicles | ❌ | ✅ | ✅ | ❌ | ✅ |
 | What setup needs | The gateway password, one Tesla sign-in and the Powerwall's switch off and on once. Or a Tesla sign-in alone for cloud only | A sign-in at Teslemetry | A Tesla developer app | The gateway password | A Tesla refresh token |
 

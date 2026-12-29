@@ -95,7 +95,7 @@ If the gateway can't be reached, readings show *unavailable* until it answers ag
 - **Through the cloud, backup reserve stops at 80 %.** Tesla's cloud caps it. Locally any value up to 100 % works, and max backup charges to full; neither is available through the cloud backup (a cloud-only entry that reads the gateway through Tesla's cloud can start a max backup, with its option).
 - **Battery dispatch, max backup, going off-grid and reconnecting are local only**, with no cloud fallback, except the opt-in cloud path for a dispatch the firmware refuses ([Actions](actions.md)) and the options of a cloud-only entry that reads the gateway through Tesla's cloud.
 - **The key this integration uses can't be removed from here.** Remove it in the Tesla app. Other registered keys can be removed with [`remove_registered_key`](actions.md#tesla_tedapiremove_registered_key).
-- **Tested on Powerwall 3, with and without Expansion Packs.** Powerwall 2 / Powerwall+ are less tested; some readings depend on the model and firmware. See [Compatibility](compatibility.md).
+- **Tested on Powerwall 3, with and without Expansion Packs, and by users on Powerwall 2.** Nobody has reported on a Powerwall+ yet. Some readings depend on the model and firmware. See [Compatibility](compatibility.md).
 - **No history backfill** for readings missed while the gateway was unreachable (battery history from Tesla Fleet / Teslemetry can be [imported](actions.md#tesla_tedapiimport_battery_history)).
 - **Some changes reload the integration**, which ends a running battery dispatch: [which ones](configuration.md#settings). Other settings apply without a reload.
 - **Outages are only seen while Home Assistant and your network have power.**
