@@ -8,7 +8,7 @@ This is the recommended path: a **signed (v1r) connection** over your home netwo
 
 You need:
 
-- **Home Assistant 2026.1 or newer**, with [HACS](https://hacs.xyz) installed.
+- **Home Assistant 2026.1 or newer.** The Marketplace is built in from 2026.11; on older versions, install [HACS](https://hacs.xyz) first.
 - **The gateway password.** It's printed on the QR sticker inside the Powerwall's cover. On a Powerwall 3 it's behind the front glass, lower left. Take a photo of it.
 - **One Tesla sign-in**, needed once to register the key: your **Tesla account** (most people), a **Teslemetry** token, or your own **Tesla Fleet** developer app. See [which sign-in](setup.md#which-connection-and-which-sign-in).
 - **Physical access to the Powerwall** for a few minutes: you'll switch it off and on once.
@@ -16,14 +16,14 @@ You need:
 
 ## 1. Install
 
-1. In Home Assistant open **HACS**, search for **Tesla Powerwall TEDAPI**, open it and select **Download**.
+1. In Home Assistant open **Marketplace (HACS)**, search for **Tesla Powerwall TEDAPI**, open it and select **Download**.
 2. **Restart Home Assistant.**
 
-[![Open in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=cnapagoda&repository=ha-powerwall-tedapi&category=integration)
+[![Open in Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=cnapagoda&repository=ha-powerwall-tedapi&category=integration)
 
-It's in the HACS default store, so you don't need to add a custom repository.
+It's in the Marketplace (HACS) default store, so you don't need to add a custom repository.
 
-Without HACS: download the latest release, copy `custom_components/tesla_tedapi` into your `config/custom_components/` folder, and restart.
+Without the Marketplace (HACS): download the latest release, copy `custom_components/tesla_tedapi` into your `config/custom_components/` folder, and restart.
 
 ## 2. Add the integration
 

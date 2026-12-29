@@ -592,6 +592,9 @@
       "delay_calibration": {
         "name": "Reporter la calibration de la batterie"
       },
+      "calibration_done": {
+        "name": "Marquer le calibrage comme terminé"
+      },
       "start_max_backup": {
         "name": "Lancer le secours maximal"
       },
@@ -1112,6 +1115,9 @@
       "wall_connector_vin": {
         "name": "Véhicule du Wall Connector {connector}"
       },
+      "wall_connector_energy_today": {
+        "name": "Énergie du Wall Connector aujourd'hui"
+      },
       "tariff_buy_price": {
         "name": "Prix d'achat du tarif"
       },
@@ -1548,7 +1554,7 @@
     },
     "start_max_backup": {
       "name": "Lancer le secours maximal",
-      "description": "Lance un événement de secours via la connexion locale signée : la Powerwall se charge complètement (aussi depuis le réseau) et garde la batterie pleine pendant la durée, comme la Surveillance tempête. Un nouvel appel remplace un secours maximal en cours.",
+      "description": "Lance un événement de secours via la connexion locale signée : la Powerwall se charge complètement (depuis le réseau seulement si « Charge depuis le réseau » est activé) et garde la batterie pleine pendant la durée, comme la Surveillance tempête. Un nouvel appel remplace un secours maximal en cours.",
       "fields": {
         "config_entry_id": {
           "name": "Powerwall",
@@ -1923,6 +1929,11 @@
         "pvinvertercomms": "Communication perdue avec l'onduleur solaire",
         "ieee1547trip": "La protection de raccordement au réseau s'est déclenchée (tension ou fréquence hors plage)",
         "disallowservice": "La passerelle n'est pas prête",
+        "systemislandedactive": "Hors réseau : le Powerwall alimente la maison",
+        "scheduledislandcontactoropen": "Le Powerwall a déconnecté la maison du réseau parce qu'on le lui a demandé (mode hors réseau)",
+        "unscheduledislandcontactoropen": "Le Powerwall a déconnecté la maison du réseau sans qu'on le lui demande, comme lors d'une coupure",
+        "gridfaultcontactortrip": "Le contacteur réseau s'est ouvert à cause d'un défaut du réseau (observé lors d'une coupure)",
+        "sitemeteropencurrentsensor": "Le compteur réseau a signalé un capteur de courant ouvert (non connecté) (observé lors d'une coupure)",
         "pch_a053_pwsdisabledinvenableline": "L'onduleur est désactivé",
         "pch_a055_pwsdisableddcdcenableline": "Le convertisseur DC-DC de la batterie est désactivé",
         "pws_a014_hvpnotactive": "Le contrôleur haute tension de la batterie n'est pas actif",
@@ -1986,6 +1997,11 @@
         "pvinvertercomms": "Onduleur solaire injoignable",
         "ieee1547trip": "Protection réseau déclenchée",
         "disallowservice": "Passerelle pas prête",
+        "systemislandedactive": "Hors réseau",
+        "scheduledislandcontactoropen": "Hors réseau sur demande",
+        "unscheduledislandcontactoropen": "Déconnecté du réseau",
+        "gridfaultcontactortrip": "Déconnexion sur défaut réseau",
+        "sitemeteropencurrentsensor": "Capteur de courant réseau ouvert",
         "pch_a053_pwsdisabledinvenableline": "Onduleur désactivé",
         "pch_a055_pwsdisableddcdcenableline": "Convertisseur DC-DC désactivé",
         "pws_a014_hvpnotactive": "Contrôleur batterie inactif",
@@ -2037,7 +2053,10 @@
         "outage_ended": "réseau rétabli après une coupure de {minutes} min",
         "outage_ended_unknown": "réseau rétabli après une coupure",
         "dispatch_ended": "pilotage de la batterie terminé ({reason})",
-        "off_grid_ended": "fonctionnement hors réseau terminé ({reason})"
+        "off_grid_ended": "fonctionnement hors réseau terminé ({reason})",
+        "calibration_started": "calibrage de la batterie commencé",
+        "calibration_ended": "calibrage de la batterie terminé",
+        "calibration_postponed": "calibrage de la batterie reporté"
       }
     },
     "dispatch_end_reason": {

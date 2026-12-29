@@ -1,6 +1,6 @@
 # Events
 
-The integration fires these events on Home Assistant's event bus. Use them as automation triggers (**Trigger → Event**). Each one carries `config_entry_id`, so with several Powerwalls you can tell them apart. The four bus events also appear in the **Logbook** with a description; the alert event entity appears there as any entity does.
+The integration fires these events on Home Assistant's event bus. Use them as automation triggers (**Trigger → Event**). Each one carries `config_entry_id`, so with several Powerwalls you can tell them apart. The five bus events also appear in the **Logbook** with a description; the alert event entity appears there as any entity does.
 
 | Event | When |
 |---|---|
@@ -8,9 +8,10 @@ The integration fires these events on Home Assistant's event bus. Use them as au
 | [`tesla_tedapi_dispatch_ended`](#tesla_tedapi_dispatch_ended) | A battery dispatch ends. |
 | [`tesla_tedapi_off_grid_ended`](#tesla_tedapi_off_grid_ended) | An off-grid run ends. |
 | [`tesla_tedapi_firmware_updated`](#tesla_tedapi_firmware_updated) | The gateway reports a new firmware version. |
+| [`tesla_tedapi_calibration`](#tesla_tedapi_calibration) | A battery calibration starts or ends. |
 | [Alert event entity](#alert-event-entity) | The Powerwall raises or clears an alert. |
 
-They all come from the gateway's own readings: a [cloud-only](setup.md#d-cloud-only-no-local-connection) entry fires none of them and has no alert event entity, unless it reads the gateway through Tesla's cloud (then it has the alert, outage and firmware events, and the dispatch and off-grid events with its cloud command options on).
+They all come from the gateway's own readings: a [cloud-only](setup.md#d-cloud-only-no-local-connection) entry fires none of them and has no alert event entity, unless it reads the gateway through Tesla's cloud (then it has the alert, outage, firmware and calibration events, and the dispatch and off-grid events with its cloud command options on).
 
 To see events as they happen: **Developer tools → Events → Listen to events**, and enter the event type.
 
@@ -101,6 +102,34 @@ actions:
       title: Powerwall firmware updated
       message: >-
         {{ trigger.event.data.previous_version }} → {{ trigger.event.data.version }}
+```
+
+---
+
+## `tesla_tedapi_calibration`
+
+Fired when **[Battery calibrating](alerts.md#battery-calibration)** turns on or off, so it knows what that sensor knows: a calibration that looks like normal use isn't seen.
+
+| Field | |
+|---|---|
+| `config_entry_id` | The Powerwall. |
+| `phase` | `started` or `ended`. |
+| `start` | When the calibration started (ISO 8601). |
+| `end` | How it ended (`ended`; `null` when `started`): `recalibrated` or `software_error` (the Powerwall's own end alerts), `cleared` (the calibration alert went), `postponed` (from Home Assistant) or `no_sign` (nothing seen of it for 6 hours, for example after it was postponed in the Tesla app). |
+| `duration_seconds` | How long it ran (`ended`; `null` when `started`). |
+
+After `postponed` and `no_sign`, **Battery calibration waiting** is on again. The Logbook says *postponed* for the first, and *ended* for the others.
+
+```yaml
+triggers:
+  - trigger: event
+    event_type: tesla_tedapi_calibration
+actions:
+  - action: notify.notify
+    data:
+      message: >-
+        Powerwall calibration {{ trigger.event.data.phase }}
+        {{ trigger.event.data.end or '' }}
 ```
 
 ---

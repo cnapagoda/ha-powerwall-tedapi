@@ -592,6 +592,9 @@
       "delay_calibration": {
         "name": "Rinvia la calibrazione della batteria"
       },
+      "calibration_done": {
+        "name": "Segna la calibrazione come conclusa"
+      },
       "start_max_backup": {
         "name": "Avvia backup massimo"
       },
@@ -1112,6 +1115,9 @@
       "wall_connector_vin": {
         "name": "Veicolo Wall Connector {connector}"
       },
+      "wall_connector_energy_today": {
+        "name": "Energia del Wall Connector oggi"
+      },
       "tariff_buy_price": {
         "name": "Prezzo di acquisto della tariffa"
       },
@@ -1548,7 +1554,7 @@
     },
     "start_max_backup": {
       "name": "Avvia backup massimo",
-      "description": "Avvia un evento di backup tramite la connessione locale firmata: la Powerwall si carica completamente (anche dalla rete) e mantiene la batteria piena per la durata indicata, come fa Allerta tempesta. Una nuova chiamata sostituisce un backup massimo in corso.",
+      "description": "Avvia un evento di backup tramite la connessione locale firmata: la Powerwall si carica completamente (dalla rete solo con «Carica dalla rete» attivo) e mantiene la batteria piena per la durata indicata, come fa Allerta tempesta. Una nuova chiamata sostituisce un backup massimo in corso.",
       "fields": {
         "config_entry_id": {
           "name": "Powerwall",
@@ -1923,6 +1929,11 @@
         "pvinvertercomms": "Comunicazione persa con l'inverter fotovoltaico",
         "ieee1547trip": "È intervenuta la protezione di interfaccia (tensione o frequenza di rete fuori range)",
         "disallowservice": "Il gateway non è pronto",
+        "systemislandedactive": "Fuori rete: il Powerwall alimenta la casa",
+        "scheduledislandcontactoropen": "Il Powerwall ha scollegato la casa dalla rete perché gli è stato chiesto (funzionamento fuori rete)",
+        "unscheduledislandcontactoropen": "Il Powerwall ha scollegato la casa dalla rete senza che gli fosse chiesto, come in un blackout",
+        "gridfaultcontactortrip": "Il contattore di rete si è aperto per un guasto della rete (visto in un blackout)",
+        "sitemeteropencurrentsensor": "Il contatore di rete ha segnalato un sensore di corrente aperto (non collegato) (visto in un blackout)",
         "pch_a053_pwsdisabledinvenableline": "L'inverter è disattivato",
         "pch_a055_pwsdisableddcdcenableline": "Il convertitore DC-DC della batteria è disattivato",
         "pws_a014_hvpnotactive": "Il controller ad alta tensione della batteria non è attivo",
@@ -1986,6 +1997,11 @@
         "pvinvertercomms": "Inverter FV non raggiungibile",
         "ieee1547trip": "Intervento protezione di rete",
         "disallowservice": "Gateway non pronto",
+        "systemislandedactive": "Fuori rete",
+        "scheduledislandcontactoropen": "Fuori rete su richiesta",
+        "unscheduledislandcontactoropen": "Scollegato dalla rete",
+        "gridfaultcontactortrip": "Distacco per guasto di rete",
+        "sitemeteropencurrentsensor": "Sensore di corrente di rete aperto",
         "pch_a053_pwsdisabledinvenableline": "Inverter disattivato",
         "pch_a055_pwsdisableddcdcenableline": "Convertitore DC-DC disattivato",
         "pws_a014_hvpnotactive": "Controller batteria inattivo",
@@ -2037,7 +2053,10 @@
         "outage_ended": "rete tornata dopo un'interruzione di {minutes} min",
         "outage_ended_unknown": "rete tornata dopo un'interruzione",
         "dispatch_ended": "dispatch della batteria terminato ({reason})",
-        "off_grid_ended": "funzionamento fuori rete terminato ({reason})"
+        "off_grid_ended": "funzionamento fuori rete terminato ({reason})",
+        "calibration_started": "calibrazione della batteria iniziata",
+        "calibration_ended": "calibrazione della batteria terminata",
+        "calibration_postponed": "calibrazione della batteria rimandata"
       }
     },
     "dispatch_end_reason": {

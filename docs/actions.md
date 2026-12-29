@@ -177,7 +177,7 @@ action: tesla_tedapi.resume_battery_operation
 
 ## `tesla_tedapi.start_max_backup`
 
-Start a backup event, the same command Storm Watch uses: the Powerwall charges to full (from the grid if solar isn't enough) and keeps the battery full for the duration, then returns to normal. It works without Storm Watch, for example from a weather warning or before a planned outage. A new call replaces a running max backup. **Backup event** shows it.
+Start a backup event, the same command Storm Watch uses: the Powerwall charges to full (from the grid too only with **Grid charging** on; tested both ways on a Powerwall 3) and keeps the battery full for the duration, then returns to normal. It works without Storm Watch, for example from a weather warning or before a planned outage. A new call replaces a running max backup. **Backup event** shows it.
 
 | Field | Required | |
 |---|---|---|
@@ -366,7 +366,7 @@ Postpones the Powerwall's next battery calibration by `delay_hours` (1–168; th
 - Returns the calibration delay status where the firmware reports it (also the **Calibration delays left** sensor).
 - The **Delay battery calibration** [button](entities.md#buttons) does the same for 24 hours.
 - Firmware that doesn't support the delay makes the action say so.
-- A Powerwall 3 on 26.34.3 accepts the delay but reports no status. That was tried with no calibration waiting, so whether a calibration then moves isn't confirmed.
+- It also works on a calibration that already runs: on a Powerwall 3 on 26.42.2 a 2-hour delay stopped the discharge within seconds, and the calibration started again 2 hours later. The gateway didn't report how many delays were left; nor did one on 26.34.3.
 
 | Field | Required | |
 |---|---|---|

@@ -1371,6 +1371,17 @@ async def async_setup_entry(
 
         add_wall_connectors()
         entry.async_on_unload(coordinator.async_add_listener(add_wall_connectors))
+        # What they charged today: added once Tesla's charge history answers.
+        charging: list[WallConnectorEnergySensor] = []
+
+        @callback
+        def add_charging() -> None:
+            if not charging and (coordinator.data or {}).get("wall_connector_charging"):
+                charging.append(WallConnectorEnergySensor(coordinator))
+                async_add_entities(charging)
+
+        add_charging()
+        entry.async_on_unload(coordinator.async_add_listener(add_charging))
 
     # The components of a Powerwall 3 that is the gateway: each added once
     # the gateway reports it.
@@ -1741,6 +1752,44 @@ WALL_CONNECTOR_SENSORS = (
         entity_category=EntityCategory.DIAGNOSTIC,
     ),
 )
+
+
+class WallConnectorEnergySensor(TedapiEntity, SensorEntity):
+    """What the site's Wall Connectors charged today, from the charge
+    sessions in Tesla's charge history (the cloud backup): the sessions that
+    started today in the site's time zone, all Wall Connectors together. It
+    starts again from 0 each day."""
+
+    _attr_translation_key = "wall_connector_energy_today"
+    _attr_device_class = SensorDeviceClass.ENERGY
+    _attr_native_unit_of_measurement = UnitOfEnergy.KILO_WATT_HOUR
+    _attr_state_class = SensorStateClass.TOTAL_INCREASING
+    _attr_suggested_display_precision = 2
+
+    def __init__(self, coordinator: TedapiCoordinator) -> None:
+        super().__init__(coordinator, "wall_connector_energy_today")
+
+    @property
+    def _charging(self) -> dict[str, Any]:
+        return self.data.get("wall_connector_charging") or {}
+
+    @property
+    def available(self) -> bool:
+        return super().available and bool(self._charging)
+
+    @property
+    def native_value(self) -> float | None:
+        value: float | None = self._charging.get("energy_kwh")
+        return value
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        charging = self._charging
+        day = charging.get("day")
+        return {"day": day.isoformat() if day else None, "sessions": charging.get("sessions"),
+                "last_session_start": charging.get("last_start"),
+                "last_session_energy": charging.get("last_energy_kwh"),
+                "last_session_seconds": charging.get("last_seconds")}
 
 
 class WallConnectorSensor(TedapiEntity, SensorEntity):

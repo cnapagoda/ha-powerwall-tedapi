@@ -23,6 +23,15 @@ Yes, with a **signed connection without the customer login**: tick the box on th
 **Home Assistant can't reach my Powerwall on the network. Can I still use it?**
 Yes, with [cloud only](setup.md#d-cloud-only-no-local-connection): power, battery level, grid status, energy (kWh) from Tesla's history and the settings through a Tesla sign-in; with a registered key, the gateway's own readings through Tesla's cloud too, and optionally battery dispatch, max backup and going off-grid through it. A local connection can be added later.
 
+**Does it work with more than one Powerwall?**
+Yes. Several Powerwalls and Expansion Packs behind one gateway are read together, and each can have its own device. A user runs it with four Powerwall 3s behind a Backup Gateway 2. See [Compatibility](compatibility.md#models).
+
+**Does it still work on the latest Powerwall firmware?**
+Yes, as of December 2026. On a Powerwall 3 with firmware 26.34 to 26.42.2 everything runs locally. Firmware 27.2.0 refuses force charge and discharge on the local connection; readings, settings and max backup stay local, and force charge and discharge can go through Tesla's cloud (an option). [Compatibility](compatibility.md#firmware) lists each firmware that was reported.
+
+**I read that the Powerwall 3 has no local API. How does this work?**
+A Powerwall 3 doesn't offer the older local interface that Home Assistant's own Powerwall integration uses on the home network. This integration uses the gateway's TEDAPI interface instead, with an access key that the setup wizard registers once. That works on a Powerwall 3 over your home network.
+
 **Where's the gateway password?**
 On the QR sticker inside the Powerwall's cover. On a Powerwall 3 it's behind the front glass, lower left; that is the one to use also with a Backup Gateway 2, whose own password is refused. A Backup Gateway 1, or a gateway that no longer takes its default password, needs another one: see [Which password?](setup.md#which-password)
 
@@ -50,7 +59,7 @@ The flows are the energy delivered at the gateway. The gateway's **Home energy c
 With solar on a separate inverter, measured by one of the gateway's current transformers, the gateway's own solar counter can step up by a few Wh during the night (steps of 0.004 kWh, a few kWh a year at most) while **Solar power** reads 0 or a few watts below. Most likely the gateway adds up measurement noise. The sensor passes the gateway's counter on unchanged, so its total matches the gateway's.
 
 **What happens during a power cut?**
-**Grid connected** turns off within one poll, the outage is counted, and `tesla_tedapi_grid_outage` fires, as long as Home Assistant and your network have power (a UPS helps).
+**Grid connected** turns off within one poll, the outage is counted, and `tesla_tedapi_grid_outage` fires, as long as Home Assistant and your network have power (a UPS helps). The cut itself doesn't turn on **Problem**; the alerts the Powerwall lists during it, such as *Off-grid* and *Grid fault disconnect*, are notices.
 
 ## Control
 
@@ -67,7 +76,7 @@ The Powerwall sometimes drops the setting from its own configuration. The integr
 When the change goes through Tesla's cloud, Tesla caps it at 80 %. Over the signed local connection any value up to 100 % works. To charge to full, use [max backup](actions.md#tesla_tedapistart_max_backup).
 
 **Why did my Powerwall empty itself into the grid, although export is off?**
-Most likely a battery calibration: the Powerwall runs the battery almost empty at full power, whatever the operation mode and export setting, then charges it to full. **Battery calibrating** is on while it runs. See [Battery calibration](alerts.md#battery-calibration).
+Most likely a battery calibration: the Powerwall runs the battery almost empty at full power, whatever the operation mode and export setting, and may then charge it to full. **Battery calibrating** is on while it runs. See [Battery calibration](alerts.md#battery-calibration).
 
 **What's the difference between dispatch and changing the operation mode?**
 Changing the mode or reserve is what the Tesla app does: the Powerwall still decides how to run. A dispatch tells it exactly what power to charge or discharge at, overriding the export setting. Dispatching may affect your warranty; see [Safety](safety.md).
@@ -85,6 +94,12 @@ Yes, with two [blueprints](automations.md#blueprints). *Charge a car on surplus 
 The [blueprints](automations.md#blueprints) can discharge during price spikes. Whether that's worth it depends on your tariff and your warranty. Tesla's own Time-Based Control with a [tariff](tesla-tariff.md) is a dispatch-free alternative.
 
 ## Other integrations
+
+**Which integration should I use for my Powerwall?**
+This one if you want local readings and control, alerts, outage history and price automations with no subscription. Teslemetry or Tesla Fleet if you also want your Tesla vehicles in the same integration; they can run next to this one. [Which Powerwall integration?](comparison.md) has the full comparison, including where the others are stronger.
+
+**Is it still maintained?**
+Yes. Releases are listed on the [releases page](https://github.com/cnapagoda/ha-powerwall-tedapi/releases), each with what was tested on a real Powerwall and what was not. It is maintained by one person, with hardware and firmware reports from users.
 
 **Can I keep Tesla Fleet or Teslemetry?**
 Yes. This integration signs in to Tesla Fleet or Teslemetry on its own for the cloud backup and key registration, so the two don't affect each other. See [Migrating](migration.md).

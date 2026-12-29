@@ -1,25 +1,34 @@
 # Tesla Powerwall TEDAPI for Home Assistant
 
-[![hacs](https://img.shields.io/badge/HACS-Default-41BDF5.svg)](https://hacs.xyz)
+[![Marketplace (HACS)](https://img.shields.io/badge/Marketplace%20%28HACS%29-Default-41BDF5.svg)](https://hacs.xyz)
 [![Release](https://img.shields.io/github/v/release/cnapagoda/ha-powerwall-tedapi)](https://github.com/cnapagoda/ha-powerwall-tedapi/releases)
 [![Validate](https://github.com/cnapagoda/ha-powerwall-tedapi/actions/workflows/validate.yml/badge.svg)](https://github.com/cnapagoda/ha-powerwall-tedapi/actions/workflows/validate.yml)
 [![Tests](https://github.com/cnapagoda/ha-powerwall-tedapi/actions/workflows/tests.yml/badge.svg)](https://github.com/cnapagoda/ha-powerwall-tedapi/actions/workflows/tests.yml)
 ![GitHub all releases][download-all]
 ![GitHub latest release][download-latest]
 
-**Free, local monitoring and control of a Tesla Powerwall in Home Assistant.** No subscription. On the local connection, readings and control keep working when the internet is down. If Home Assistant can't reach the Powerwall on your network, it also works through Tesla's cloud alone. Force charge or discharge the battery on price signals, have the settings your Powerwall drops put back, and see outages and alerts as they happen. Tested on the **Powerwall 3**, with or without Expansion Packs; Powerwall 2 and Powerwall+ work where the firmware supports it.
+**A free Home Assistant integration for the Tesla Powerwall 3, Powerwall 2 and Powerwall+: local monitoring and control, alerts and price automations, with no subscription.** On the local connection, readings and control keep working when the internet is down. If Home Assistant can't reach the Powerwall on your network, it also works through Tesla's cloud alone. Force charge or discharge the battery on price signals, have the settings your Powerwall drops put back, and see outages and alerts as they happen. Tested on the **Powerwall 3**, with or without Expansion Packs; Powerwall 2 and Powerwall+ work where the firmware supports it.
 
 <img src="https://raw.githubusercontent.com/cnapagoda/ha-powerwall-tedapi/main/docs/images/setup-10-device.png" alt="Tesla Powerwall 3 in Home Assistant: device page with local controls and sensors" width="640">
 
 ## Why this integration
 
-- **Free and open source.** MIT license, no subscription, in the HACS default store.
+- **Free and open source.** MIT license, no subscription, in the Marketplace (HACS) default store.
 - **Local first.** Readings every 30 seconds and control on your own network. Tesla's cloud is needed once, to register the key, and after that only if you want it as a backup.
 - **Cloud only when you need it.** No path from Home Assistant to the Powerwall? Set it up with a Tesla sign-in alone, and add the local connection later without losing entities.
 - **Made for the Powerwall 3.** Expansion Packs and several Powerwalls included, and it works with Powerwall 2 and Powerwall+ too ([Compatibility](https://github.com/cnapagoda/ha-powerwall-tedapi/blob/main/docs/compatibility.md)).
 - **Built for automations.** Force charge and force discharge, ready-made blueprints for any price sensor, and support for the common energy planners.
 - **Runs alongside what you have.** Home Assistant's own Powerwall integration, Tesla Fleet and Teslemetry can stay ([Migrating](https://github.com/cnapagoda/ha-powerwall-tedapi/blob/main/docs/migration.md)).
 - **A setup wizard, no command line.** It finds the Powerwall on your network and registers the access key for you.
+- **Not sure which integration fits you?** [Which Powerwall integration?](https://github.com/cnapagoda/ha-powerwall-tedapi/blob/main/docs/comparison.md) compares it with Teslemetry, Tesla Fleet and Home Assistant's own Powerwall integration, including where they are the better choice.
+
+## Where it stands
+
+*As of 2.14.0, December 2026.*
+
+- **Current firmware works.** On a Powerwall 3 with firmware 26.34 to 26.42.2, everything runs on your own network. On 27.2.0, readings, settings and max backup stay local; the firmware refuses force charge and discharge locally, so they go through Tesla's cloud (an option). Details per firmware: [Compatibility](https://github.com/cnapagoda/ha-powerwall-tedapi/blob/main/docs/compatibility.md#firmware).
+- **Confirmed by users, not only by the maintainer:** a Powerwall 3 with an Expansion Pack, four Powerwall 3s behind a Backup Gateway 2, and a Powerwall 2 with a Backup Gateway 1 ([Compatibility](https://github.com/cnapagoda/ha-powerwall-tedapi/blob/main/docs/compatibility.md#models)).
+- **Maintained.** Every change runs through more than 1,300 automated tests, and each release says what was tested on a real Powerwall and what was not.
 
 ## What you get
 
@@ -57,16 +66,16 @@
 - **Local, with an optional cloud backup:** a Tesla cloud backup (your Tesla account, Tesla Fleet or Teslemetry) keeps the settings usable when the gateway can't be reached, and can also show power, battery level, energy remaining and the grid status.
 - **Local only:** nothing the integration does reaches Tesla's servers.
 - **Cloud only, when there's no way to the gateway:** readings, energy (kWh) and settings through a Tesla sign-in alone. A local connection can be added later without losing entities. With a registered key, alerts, battery packs and firmware can be read, and battery dispatch, max backup and going off-grid can be sent, through Tesla's cloud (options).
-- **More from the cloud backup:** Wall Connector power and state, Tesla's tariff as buy and sell price sensors and calendars, VPP events, and the Tesla app's own **Self-Powered** and **Energy Value** figures.
+- **More from the cloud backup:** Wall Connector power, state and energy charged today, Tesla's tariff as buy and sell price sensors and calendars, VPP events, and the Tesla app's own **Self-Powered** and **Energy Value** figures.
 - **Easy setup:** if Home Assistant's own Powerwall integration is set up, the wizard takes the address and password from there. It also handles a gateway that refuses its customer login.
 
 > ⚠️ **Not affiliated with Tesla.** A Powerwall firmware update can change how the local connection behaves; with a cloud backup, the settings and the main readings carry on through Tesla's cloud. Battery dispatch overrides your export setting (not the site limits your installer set) and may affect your warranty; going off-grid disconnects your house from the grid. Read [Safety](https://github.com/cnapagoda/ha-powerwall-tedapi/blob/main/docs/safety.md) and the [disclaimer](#disclaimer) before you use them.
 
 ## Quick start
 
-1. **Install** through HACS: search for **Tesla Powerwall TEDAPI**, download it, and restart Home Assistant. It's in the HACS default store, so you don't need to add a custom repository.
+1. **Install** through the Marketplace (HACS): search for **Tesla Powerwall TEDAPI**, download it, and restart Home Assistant. It's in the Marketplace (HACS) default store, so you don't need to add a custom repository.
 
-   [![Open in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=cnapagoda&repository=ha-powerwall-tedapi&category=integration)
+   [![Open in Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=cnapagoda&repository=ha-powerwall-tedapi&category=integration)
 
 2. **Find the gateway password.** It's on the QR sticker inside the Powerwall's cover (Powerwall 3: behind the front glass, lower left).
 3. **Add the integration:** **Settings → Devices & services → Add integration → Tesla Powerwall TEDAPI** (or **Add** under *Discovered*).
@@ -96,7 +105,7 @@ The full walkthrough, with screenshots and the other ways to connect, is in **[Q
 | [Setup in detail](https://github.com/cnapagoda/ha-powerwall-tedapi/blob/main/docs/setup.md) | [Dashboards](https://github.com/cnapagoda/ha-powerwall-tedapi/blob/main/docs/dashboards.md) | [Actions](https://github.com/cnapagoda/ha-powerwall-tedapi/blob/main/docs/actions.md) | [FAQ](https://github.com/cnapagoda/ha-powerwall-tedapi/blob/main/docs/faq.md) |
 | [Configuration](https://github.com/cnapagoda/ha-powerwall-tedapi/blob/main/docs/configuration.md) | [Automations & blueprints](https://github.com/cnapagoda/ha-powerwall-tedapi/blob/main/docs/automations.md) | [Events](https://github.com/cnapagoda/ha-powerwall-tedapi/blob/main/docs/events.md) | [Compatibility](https://github.com/cnapagoda/ha-powerwall-tedapi/blob/main/docs/compatibility.md) |
 | [Migrating from another integration](https://github.com/cnapagoda/ha-powerwall-tedapi/blob/main/docs/migration.md) | [Alerts](https://github.com/cnapagoda/ha-powerwall-tedapi/blob/main/docs/alerts.md) | [Cloud backup](https://github.com/cnapagoda/ha-powerwall-tedapi/blob/main/docs/cloud-backup.md) | [Safety](https://github.com/cnapagoda/ha-powerwall-tedapi/blob/main/docs/safety.md) |
-| | [Tesla tariff](https://github.com/cnapagoda/ha-powerwall-tedapi/blob/main/docs/tesla-tariff.md) | [Dropped settings](https://github.com/cnapagoda/ha-powerwall-tedapi/blob/main/docs/dropped-settings.md) | [How it works & limitations](https://github.com/cnapagoda/ha-powerwall-tedapi/blob/main/docs/how-it-works.md) |
+| [Which Powerwall integration?](https://github.com/cnapagoda/ha-powerwall-tedapi/blob/main/docs/comparison.md) | [Tesla tariff](https://github.com/cnapagoda/ha-powerwall-tedapi/blob/main/docs/tesla-tariff.md) | [Dropped settings](https://github.com/cnapagoda/ha-powerwall-tedapi/blob/main/docs/dropped-settings.md) | [How it works & limitations](https://github.com/cnapagoda/ha-powerwall-tedapi/blob/main/docs/how-it-works.md) |
 | | Energy planners: [Predbat](https://github.com/cnapagoda/ha-powerwall-tedapi/blob/main/docs/predbat.md), [EMHASS](https://github.com/cnapagoda/ha-powerwall-tedapi/blob/main/docs/emhass.md), [HAEO](https://github.com/cnapagoda/ha-powerwall-tedapi/blob/main/docs/haeo.md), [evcc](https://github.com/cnapagoda/ha-powerwall-tedapi/blob/main/docs/evcc.md) | [MQTT](https://github.com/cnapagoda/ha-powerwall-tedapi/blob/main/docs/mqtt.md) | |
 
 ## Which connection?

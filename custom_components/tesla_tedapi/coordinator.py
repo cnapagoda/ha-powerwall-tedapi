@@ -84,6 +84,7 @@ from .const import (
     CLOUD_AUTH_FAILURES,
     CLOUD_BACKUP_TIME_SECONDS,
     CLOUD_CACHE_SECONDS,
+    CLOUD_CHARGING_SECONDS,
     CLOUD_CHECK_SECONDS,
     CLOUD_CHOICES,
     CLOUD_GRID_RETRY_SECONDS,
@@ -127,6 +128,7 @@ from .const import (
     DROPPABLE_SETTINGS,
     ENERGY_RESET_FRACTION,
     ENERGY_RESET_POLLS,
+    EVENT_CALIBRATION,
     EVENT_FIRMWARE_UPDATED,
     EVENT_GRID_OUTAGE,
     GATEWAY_NOT_GRANTED,
@@ -1000,6 +1002,8 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._vpp_read_due = False
         # The Tesla app's own day figures last read (today's and yesterday's).
         self._app_figures: dict[str, Any] | None = None
+        # What the Wall Connectors charged today, as last read.
+        self._charging: dict[str, Any] | None = None
         self._store: Store[dict[str, Any]] = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}")
         # Network status, site limits, calibration delay and registered keys
         # (aiopytedapi, async).
@@ -3033,6 +3037,7 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         await self._async_cloud_outages(data)
         await self._async_cloud_vpp(data)
         await self._async_cloud_app_figures(data)
+        await self._async_cloud_charging(data)
         now = time.monotonic()
         check_due = self._tariff_check_at is not None and now >= self._tariff_check_at
         if self.tariff_enabled and (check_due or self._tariff_at is None or now - self._tariff_at >= TARIFF_SECONDS):
@@ -3142,9 +3147,43 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="gateway_command_failed",
                                      translation_placeholders={"error": str(err)}) from err
         self._note_command("delay_calibration")
-        self.calibration.postponed()
-        self._apply_extras(calibration_delay=status)
+        started = self.calibration.started
+        now = dt_util.utcnow()
+        self.calibration.postponed(now)
+        self._fire_calibration(started, now, "postponed")
+        self._store.async_delay_save(self._state_to_save, 1)
+        waiting = self.calibration.waiting_since
+        self._apply_extras(calibration_delay=status, calibration=self.calibration.attributes(),
+                           calibration_waiting=waiting.isoformat() if waiting else None)
         return status
+
+    async def async_calibration_done(self) -> None:
+        """Mark calibration as done: the listed request's calibration ran
+        before the integration could see it, so it doesn't wait any more."""
+        if self.calibration.dismissed():
+            self._store.async_delay_save(self._state_to_save, 1)
+            self._apply_extras(calibration_waiting=None)
+
+    @callback
+    def _fire_calibration(self, started: datetime | None, now: datetime, end: str | None = None) -> None:
+        """The calibration event, when Battery calibrating changed: started
+        is when the calibration began, as it was before the change."""
+        after = self.calibration.started
+        if (started is None) == (after is None):
+            return
+        if after is not None:
+            _LOGGER.info("Battery calibration started")
+            data: dict[str, Any] = {"phase": "started", "start": after.isoformat(), "end": None,
+                                    "duration_seconds": None}
+        elif started is not None:
+            # Its own end (an end alert, or the alert went) is from this reading.
+            how = end or (self.calibration.last_end if self.calibration.last_ended == now else "no_sign")
+            _LOGGER.info("Battery calibration ended (%s)", how)
+            data = {"phase": "ended", "start": started.isoformat(), "end": how,
+                    "duration_seconds": round((now - started).total_seconds())}
+        else:
+            return
+        self.hass.bus.async_fire(EVENT_CALIBRATION, {"config_entry_id": self.config_entry.entry_id, **data})
 
     async def async_remove_key(self, fingerprint: str) -> dict[str, Any] | None:
         extras = self._extras_command()
@@ -3395,6 +3434,42 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             if figures is not None:
                 self._app_figures = figures
         data["app_figures"] = self._app_figures
+
+    async def _async_cloud_charging(self, data: dict[str, Any]) -> None:
+        """What the site's Wall Connectors charged today, from the cloud
+        backup's charge history: only for a site with a Wall Connector, and
+        not while the sensor made from it is disabled. The last answer stays
+        while the cloud gives none."""
+        if self.backends and data.get("wall_connectors"):
+            registry = er.async_get(self.hass)
+            unique_id = f"{self.din or self.config_entry.entry_id}_wall_connector_energy_today"
+            made = registry.async_get(registry.async_get_entity_id("sensor", DOMAIN, unique_id) or "")
+            if made is None or not made.disabled:
+                read = await self.hass.async_add_executor_job(self._cloud_charging)
+                if read is not None:
+                    self._charging = read
+        data["wall_connector_charging"] = self._charging
+
+    def _cloud_charging(self) -> dict[str, Any] | None:
+        """Read at most every CLOUD_CHARGING_SECONDS, from the first backup
+        that has the charge history; one that answers HTTP 404 isn't asked
+        again."""
+        for backend in self.backends:
+            if backend.failing or backend.charging_unsupported:
+                continue
+            now = time.monotonic()
+            if backend.charging is None or now - backend.charging[0] >= CLOUD_CHARGING_SECONDS:
+                read = (backend.charging or (now, None))[1]
+                try:
+                    read = backend.get_client().get_charging() or read
+                except Exception as err:  # noqa: BLE001
+                    if getattr(err, "status", None) == 404:
+                        backend.charging_unsupported = True
+                    _LOGGER.debug("%s charge history read failed: %s", backend.label, scrub(err))
+                backend.charging = (now, read)
+            if backend.charging[1] is not None:
+                return backend.charging[1]
+        return None
 
     def _cloud_app_figures(self, awaited: frozenset[str] = frozenset()) -> dict[str, Any] | None:
         """Today's shares so far and yesterday's figures, read at most every
@@ -4072,6 +4147,7 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     def _process_alerts(self, data: dict[str, Any]) -> None:
         now = dt_util.utcnow()
         self.alert_changes = []
+        self.alerts.note_grid(data.get("grid_status"), now)
         # Full reads only: a fast poll carries the last full read's alerts, and
         # counted as a reading it would end the hold of a missing calibration
         # alert (HELD_ALERTS) at the next fast poll.
@@ -4094,9 +4170,11 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 _LOGGER.info("Powerwall alert %s: %s (%s)", change.kind, change.name, change.description)
             dispatch = getattr(getattr(self.config_entry, "runtime_data", None), "dispatch", None)
             dispatching = bool(dispatch and dispatch.active)
+            calibrating = self.calibration.started
             self.calibration.update(self.alerts.details(), now, first=first,
                                     forced=forced_discharge(data, dispatching),
                                     strong=strong_export(data, dispatching))
+            self._fire_calibration(calibrating, now)
         # A reading without alert data (the gateway timing out) keeps the
         # last list for the Alerts sensor, which otherwise read unknown
         # until the next full read.
@@ -4104,8 +4182,8 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._alerts_listed = list(data["alerts"])
         data["alerts_listed"] = self._alerts_listed
         active = list(self.alerts.since)
-        data["alert_level"] = level(active)
-        data["alert_summary"] = summary(active, self.texts)
+        data["alert_level"] = level(active, self.alerts.expected)
+        data["alert_summary"] = summary(active, self.texts, self.alerts.expected)
         data["alert_details"] = self.alerts.details()
         data["calibration"] = self.calibration.attributes()
         waiting = self.calibration.waiting_since

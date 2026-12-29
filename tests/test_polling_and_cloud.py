@@ -524,3 +524,121 @@ async def test_setting_change_shows_at_once_with_fast_polling(hass: HomeAssistan
     await hass.async_block_till_done()
     assert entry.runtime_data.coordinator.data["full_read"] is True
     assert hass.states.get(eid).state == "backup"
+
+
+# -- Wall Connector energy today (2.14.0) -----------------------------------
+
+def test_charging_day_sums_the_sessions_that_started_that_day() -> None:
+    from datetime import date
+
+    from custom_components.tesla_tedapi.cloud import charging_day
+
+    day, zone = date(2026, 12, 27), "Australia/Adelaide"
+    from zoneinfo import ZoneInfo
+
+    def at(hour: int, day_of_month: int = 27) -> dict:
+        return {"seconds": int(datetime(2026, 12, day_of_month, hour, tzinfo=ZoneInfo(zone)).timestamp())}
+
+    answer = {"response": {"charge_history": [
+        {"charge_start_time": at(7), "charge_duration": {"seconds": 3600}, "energy_added_wh": 7250},
+        {"charge_start_time": at(18), "charge_duration": {"seconds": 1800}, "energy_added_wh": 3100.5},
+        {"charge_start_time": at(21, 26), "charge_duration": {"seconds": 60}, "energy_added_wh": 900},  # the day before
+        {"charge_start_time": at(9), "energy_added_wh": -5}, {"energy_added_wh": 100}, "junk",
+    ]}}
+    read = charging_day(answer, day, zone)
+    assert read["energy_kwh"] == 10.351 and read["sessions"] == 2 and read["day"] == day
+    assert read["last_energy_kwh"] == 3.1 and read["last_seconds"] == 3600 / 2
+    assert read["last_start"].startswith("2026-12-27T18:00:00")
+    # The list alone (the library's), a day without sessions, and no list at all.
+    assert charging_day(tuple(answer["response"]["charge_history"]), day, zone)["energy_kwh"] == 10.351
+    assert charging_day({"charge_history": None}, day, zone)["sessions"] == 0  # a site without sessions
+    assert charging_day({"charge_history": []}, day, zone) == {
+        "day": day, "energy_kwh": 0.0, "sessions": 0, "last_start": None, "last_energy_kwh": None,
+        "last_seconds": None}
+    assert charging_day({"response": {}}, day, zone) is None and charging_day(None, day, zone) is None
+
+
+async def test_wall_connector_energy_today(hass: HomeAssistant, fake_powerwall) -> None:
+    from datetime import date
+
+    from custom_components.tesla_tedapi.cloud import OwnerBackup
+
+    reads = []
+
+    def charging(self):
+        reads.append(1)
+        return {"day": date(2026, 12, 27), "energy_kwh": 10.351, "sessions": 2,
+                "last_start": "2026-12-27T18:00:00+10:30", "last_energy_kwh": 3.1, "last_seconds": 1800.0}
+
+    with patch.object(FakePowerwall, "_site_power", _live), patch.object(OwnerBackup, "get_charging", charging):
+        entry = await _setup(hass, {**V1R, **ACCOUNT})
+        entity_id = _eid(hass, "sensor", "wall_connector_energy_today")
+        state = hass.states.get(entity_id)
+        assert state.state == "10.351" and state.attributes["unit_of_measurement"] == "kWh"
+        assert state.attributes["state_class"] == "total_increasing"
+        assert state.attributes["sessions"] == 2 and state.attributes["day"] == "2026-12-27"
+        assert state.attributes["last_session_energy"] == 3.1
+        # Read at most every 15 minutes.
+        assert len(reads) == 1
+        await _refresh(hass, entry)
+        assert len(reads) == 1
+        # Not read while the sensor is disabled.
+        coordinator = entry.runtime_data.coordinator
+        coordinator.backends[0].charging = None
+        er.async_get(hass).async_update_entity(entity_id, disabled_by=er.RegistryEntryDisabler.USER)
+        await _refresh(hass, entry)
+        assert len(reads) == 1
+
+
+async def test_no_charge_history_read_without_a_wall_connector(hass: HomeAssistant, fake_powerwall) -> None:
+    from custom_components.tesla_tedapi.cloud import OwnerBackup
+
+    with patch.object(OwnerBackup, "get_charging", side_effect=AssertionError("not asked")):
+        entry = await _setup(hass, {**V1R, **ACCOUNT})
+    assert entry.runtime_data.coordinator.data["wall_connector_charging"] is None
+    assert _eid(hass, "sensor", "wall_connector_energy_today") is None
+
+
+async def test_charge_history_a_backup_does_not_have_is_not_asked_again(hass: HomeAssistant, fake_powerwall) -> None:
+    from custom_components.tesla_tedapi.cloud import OwnerBackup
+
+    class Missing(Exception):
+        status = 404
+
+    reads = []
+
+    def charging(self):
+        reads.append(1)
+        raise Missing
+
+    with patch.object(FakePowerwall, "_site_power", _live), patch.object(OwnerBackup, "get_charging", charging):
+        entry = await _setup(hass, {**V1R, **ACCOUNT})
+        coordinator = entry.runtime_data.coordinator
+        assert coordinator.backends[0].charging_unsupported and len(reads) == 1
+        coordinator.backends[0].charging = None
+        await _refresh(hass, entry)
+        assert len(reads) == 1 and _eid(hass, "sensor", "wall_connector_energy_today") is None
+
+
+async def test_wall_connector_energy_today_through_the_library(hass: HomeAssistant, fake_powerwall) -> None:
+    """The Owner API's client gives the sessions as a tuple (found in a demo run)."""
+    from aiopytedapi.cloud import SiteHistory
+    from homeassistant.util import dt as dt_util
+
+    from .conftest import FakeSite
+
+    asked = []
+
+    async def sessions(self, start, end, **kwargs):
+        asked.append((start, end, kwargs))
+        series = ({"charge_start_time": {"seconds": int(dt_util.utcnow().timestamp()) - 5},
+                   "charge_duration": {"seconds": 5}, "energy_added_wh": 4200},)
+        return SiteHistory("charge", "", "UTC", series, {"charge_history": list(series)})
+
+    with (patch.object(FakePowerwall, "_site_power", _live),
+          patch.object(FakeSite, "get_charge_sessions", sessions, create=True)):
+        await _setup(hass, {**V1R, **ACCOUNT})
+        state = hass.states.get(_eid(hass, "sensor", "wall_connector_energy_today"))
+        assert state.state == "4.2" and state.attributes["sessions"] == 1
+        start, end, kwargs = asked[0]
+        assert start.tzinfo is not None and (end - start) > timedelta(hours=23) and kwargs == {"force": True}

@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, time as dt_time, timedelta, tzinfo
 import logging
 import os
+import threading
 import time
 from typing import Any, TypeGuard
 
@@ -121,6 +122,10 @@ class CloudBackend:
     figures: tuple[float, dict[str, Any] | None] | None = None
     figures_yesterday_at: float | None = None
     figures_unsupported: set[str] = field(default_factory=set)
+    # Wall Connector charging today (None when it gave none), with the
+    # monotonic time of the read; not asked again once it answered HTTP 404.
+    charging: tuple[float, dict[str, Any] | None] | None = None
+    charging_unsupported: bool = False
     # When that live status was read (UTC).
     live_at: datetime | None = None
     # That live status had no usable grid state (see CLOUD_GRID_RETRY_SECONDS).
@@ -130,6 +135,10 @@ class CloudBackend:
     # For the reachability check (Home Assistant's web session); without it
     # every failure counts.
     hass: HomeAssistant | None = None
+    # One sign-in at a time: readings and commands run in different threads,
+    # and two that start together would each sign in (a second refresh can
+    # make the first one's token invalid).
+    _signing_in: threading.Lock = field(default_factory=threading.Lock, repr=False)
 
     @property
     def label(self) -> str:
@@ -166,23 +175,26 @@ class CloudBackend:
         self.failures += 1
 
     def get_client(self) -> Any:
-        if self.client is None:
-            try:
-                self.client = self.factory()
-            except Exception:
-                self.note_failure()
-                raise
-            # A login alone doesn't reset failures: only a read that returns
-            # data does (the Owner API can log in, then reject reads).
-        renew = getattr(self.client, "renew_token", None)
-        if renew is not None:
-            renew()
-        return self.client
+        with self._signing_in:
+            if self.client is None:
+                try:
+                    self.client = self.factory()
+                except Exception:
+                    self.note_failure()
+                    raise
+                # A login alone doesn't reset failures: only a read that returns
+                # data does (the Owner API can log in, then reject reads).
+            client = self.client
+            renew = getattr(client, "renew_token", None)
+            if renew is not None:
+                renew()
+            return client
 
     def drop(self) -> None:
         """Make a new client next time (e.g. log in again)."""
-        close = getattr(self.client, "close", None)
-        self.client = None
+        with self._signing_in:
+            client, self.client = self.client, None
+        close = getattr(client, "close", None)
         if close is not None:
             close()
 
@@ -264,6 +276,52 @@ def _dicts(value: Any) -> list[dict[str, Any]]:
 
 def _number(value: Any) -> TypeGuard[float]:
     return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def _seconds(value: Any) -> float | None:
+    """A time or a duration as Tesla sends it: {"seconds": n} or a number."""
+    if isinstance(value, dict):
+        value = value.get("seconds")
+    return float(value) if _number(value) else None
+
+
+def charging_day(answer: Any, day: date, zone: Any) -> dict[str, Any] | None:
+    """What the site's Wall Connectors charged on `day` (the site's time
+    zone), from Tesla's charge history (telemetry_history, kind charge): the
+    energy of the charge sessions that started that day, how many there were
+    and the last one. None when the answer has no session list. The fields
+    are those of Tesla's API description (charge_start_time, charge_duration,
+    energy_added_wh); not yet seen from a real Wall Connector."""
+    if isinstance(answer, dict):
+        inner = answer.get("response")
+        answer = inner if isinstance(inner, dict) else answer
+        if "charge_history" not in answer:
+            return None
+        # Tesla answers null for a site without charge sessions.
+        answer = answer["charge_history"] or []
+    if not isinstance(answer, (list, tuple)):
+        return None
+    tz = _site_zone(zone)
+    sessions: list[tuple[float, float, float | None]] = []
+    for item in (item for item in answer if isinstance(item, dict)):
+        started, energy = _seconds(item.get("charge_start_time")), item.get("energy_added_wh")
+        if started is None or not _number(energy) or energy < 0:
+            continue
+        try:
+            if datetime.fromtimestamp(started, tz).date() != day:
+                continue
+        except (OverflowError, OSError, ValueError):
+            continue
+        sessions.append((started, float(energy), _seconds(item.get("charge_duration"))))
+    last = max(sessions, default=None)
+    return {
+        "day": day,
+        "energy_kwh": round(sum(energy for _, energy, _ in sessions) / 1000, 3),
+        "sessions": len(sessions),
+        "last_start": datetime.fromtimestamp(last[0], tz).isoformat() if last else None,
+        "last_energy_kwh": round(last[1] / 1000, 3) if last else None,
+        "last_seconds": last[2] if last else None,
+    }
 
 
 def wall_connectors(live: dict[str, Any]) -> dict[str, dict[str, Any]]:
@@ -690,6 +748,15 @@ class OwnerBackup:
                   "start_date": start.isoformat(), "end_date": end.isoformat()}
         path = f"api/1/energy_sites/{self._site.site_id}/calendar_history"
         return energy_value(self._run(self._site.api.request("GET", path, params=params)))
+
+    def get_charging(self) -> dict[str, Any] | None:
+        """What the Wall Connectors charged today in the site's time zone
+        (charging_day), read fresh."""
+        zone = self._site_info().get("installation_time_zone")
+        day = site_today(zone)
+        start, end = day_bounds(day, zone)
+        history = self._run(self._site.get_charge_sessions(start, end, force=True))
+        return charging_day(history.series, day, zone)
 
     def get_backup_time(self) -> float | None:
         """Tesla's own backup time estimate, in hours (the library has no

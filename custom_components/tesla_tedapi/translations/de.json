@@ -592,6 +592,9 @@
       "delay_calibration": {
         "name": "Batteriekalibrierung aufschieben"
       },
+      "calibration_done": {
+        "name": "Kalibrierung als erledigt markieren"
+      },
       "start_max_backup": {
         "name": "Max-Backup starten"
       },
@@ -1112,6 +1115,9 @@
       "wall_connector_vin": {
         "name": "Wall Connector {connector} Fahrzeug"
       },
+      "wall_connector_energy_today": {
+        "name": "Wall Connector Energie heute"
+      },
       "tariff_buy_price": {
         "name": "Tarif Bezugspreis"
       },
@@ -1548,7 +1554,7 @@
     },
     "start_max_backup": {
       "name": "Max-Backup starten",
-      "description": "Startet ein Backup-Ereignis über die signierte lokale Verbindung: Die Powerwall lädt voll (auch aus dem Netz) und hält die Batterie für die Dauer voll, wie bei der Sturmwarnung. Ein neuer Aufruf ersetzt ein laufendes Max-Backup.",
+      "description": "Startet ein Backup-Ereignis über die signierte lokale Verbindung: Die Powerwall lädt voll (aus dem Netz nur, wenn „Laden aus dem Netz“ an ist) und hält die Batterie für die Dauer voll, wie bei der Sturmwarnung. Ein neuer Aufruf ersetzt ein laufendes Max-Backup.",
       "fields": {
         "config_entry_id": {
           "name": "Powerwall",
@@ -1923,6 +1929,11 @@
         "pvinvertercomms": "Verbindung zum Solar-Wechselrichter verloren",
         "ieee1547trip": "Netzschutz hat ausgelöst (Netzspannung oder -frequenz außerhalb des Bereichs)",
         "disallowservice": "Gateway ist nicht betriebsbereit",
+        "systemislandedactive": "Inselbetrieb: Die Powerwall versorgt das Haus",
+        "scheduledislandcontactoropen": "Die Powerwall hat das Haus auf Anforderung vom Netz getrennt (Inselbetrieb gewählt)",
+        "unscheduledislandcontactoropen": "Die Powerwall hat das Haus ohne Anforderung vom Netz getrennt, wie bei einem Stromausfall",
+        "gridfaultcontactortrip": "Das Netzschütz hat wegen eines Netzfehlers geöffnet (bei einem Stromausfall beobachtet)",
+        "sitemeteropencurrentsensor": "Der Netzzähler meldet einen offenen (nicht verbundenen) Stromsensor (bei einem Stromausfall beobachtet)",
         "pch_a053_pwsdisabledinvenableline": "Wechselrichter ist deaktiviert",
         "pch_a055_pwsdisableddcdcenableline": "DC/DC-Wandler der Batterie ist deaktiviert",
         "pws_a014_hvpnotactive": "Hochvolt-Steuerung der Batterie ist nicht aktiv",
@@ -1986,6 +1997,11 @@
         "pvinvertercomms": "Solar-Wechselrichter getrennt",
         "ieee1547trip": "Netzschutz ausgelöst",
         "disallowservice": "Gateway nicht bereit",
+        "systemislandedactive": "Inselbetrieb",
+        "scheduledislandcontactoropen": "Inselbetrieb auf Anforderung",
+        "unscheduledislandcontactoropen": "Vom Netz getrennt",
+        "gridfaultcontactortrip": "Trennung wegen Netzfehler",
+        "sitemeteropencurrentsensor": "Netz-Stromsensor offen",
         "pch_a053_pwsdisabledinvenableline": "Wechselrichter deaktiviert",
         "pch_a055_pwsdisableddcdcenableline": "DC/DC-Wandler deaktiviert",
         "pws_a014_hvpnotactive": "Batteriesteuerung inaktiv",
@@ -2037,7 +2053,10 @@
         "outage_ended": "Netz nach {minutes} Min. Ausfall zurück",
         "outage_ended_unknown": "Netz nach einem Ausfall zurück",
         "dispatch_ended": "Batteriesteuerung beendet ({reason})",
-        "off_grid_ended": "Inselbetrieb beendet ({reason})"
+        "off_grid_ended": "Inselbetrieb beendet ({reason})",
+        "calibration_started": "Batteriekalibrierung gestartet",
+        "calibration_ended": "Batteriekalibrierung beendet",
+        "calibration_postponed": "Batteriekalibrierung verschoben"
       }
     },
     "dispatch_end_reason": {

@@ -295,9 +295,9 @@ type: energy-distribution
 link_dashboard: true
 ```
 
-### Power Flow Card Plus (HACS)
+### Power Flow Card Plus – Marketplace (HACS)
 
-[Power Flow Card Plus](https://github.com/flixlix/power-flow-card-plus) shows live power. Install it from HACS (**Frontend**), then:
+[Power Flow Card Plus](https://github.com/flixlix/power-flow-card-plus) shows live power. Install it from the Marketplace (HACS), under **Frontend**, then:
 
 ```yaml
 type: custom:power-flow-card-plus

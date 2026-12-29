@@ -321,7 +321,7 @@ A gateway that keeps dropping off usually has a weak link to the home network: s
 | Battery calibrating | | `binary_sensor.powerwall_tedapi_battery_calibrating`, to be told when the calibration runs. Without it, only firmware that lists `BatteryCalibration` is covered. |
 | Also when it's calibrating | On | Turns the second notification on or off. |
 
-**Postpone** calls [`delay_battery_calibration`](actions.md#tesla_tedapidelay_battery_calibration), and a last notification says whether the Powerwall took it, with the postponements left where the firmware reports them. A Powerwall 3 on 26.34.3 accepts the postponement but doesn't report how many are left; other firmware may refuse it. On some Powerwall 3s, `CalibrationRequested` appears as the calibration starts, on another it was listed at least nine days ahead. It stays listed while a calibration is postponed, so you aren't asked again before the postponed calibration starts. A request already listed before a restart, or before the gateway was unreachable, isn't announced again.
+**Postpone** calls [`delay_battery_calibration`](actions.md#tesla_tedapidelay_battery_calibration), and a last notification says whether the Powerwall took it, with the postponements left where the firmware reports them. A Powerwall 3 on 26.34.3 or 26.42.2 accepts the postponement but doesn't report how many are left; other firmware may refuse it. On some Powerwall 3s, `CalibrationRequested` appears as the calibration starts, on another it was listed at least nine days ahead. It stays listed while a calibration is postponed, so you aren't asked again before the postponed calibration starts. A request already listed before a restart, or before the gateway was unreachable, isn't announced again.
 
 </details>
 

@@ -592,6 +592,9 @@
       "delay_calibration": {
         "name": "Aplazar la calibración de la batería"
       },
+      "calibration_done": {
+        "name": "Marcar la calibración como hecha"
+      },
       "start_max_backup": {
         "name": "Iniciar respaldo máximo"
       },
@@ -1112,6 +1115,9 @@
       "wall_connector_vin": {
         "name": "Vehículo del Wall Connector {connector}"
       },
+      "wall_connector_energy_today": {
+        "name": "Energía del Wall Connector hoy"
+      },
       "tariff_buy_price": {
         "name": "Precio de compra de la tarifa"
       },
@@ -1548,7 +1554,7 @@
     },
     "start_max_backup": {
       "name": "Iniciar respaldo máximo",
-      "description": "Inicia un evento de respaldo por la conexión local firmada: la Powerwall se carga por completo (también desde la red) y mantiene la batería llena durante el tiempo indicado, como hace la Alerta de tormenta. Una nueva llamada sustituye a un respaldo máximo en curso.",
+      "description": "Inicia un evento de respaldo por la conexión local firmada: la Powerwall se carga por completo (desde la red solo con «Carga desde la red» activada) y mantiene la batería llena durante el tiempo indicado, como hace la Alerta de tormenta. Una nueva llamada sustituye a un respaldo máximo en curso.",
       "fields": {
         "config_entry_id": {
           "name": "Powerwall",
@@ -1923,6 +1929,11 @@
         "pvinvertercomms": "Se perdió la comunicación con el inversor solar",
         "ieee1547trip": "Saltó la protección de conexión a la red (tensión o frecuencia fuera de rango)",
         "disallowservice": "La pasarela no está lista",
+        "systemislandedactive": "Sin red: el Powerwall alimenta la casa",
+        "scheduledislandcontactoropen": "El Powerwall desconectó la casa de la red porque se le pidió (desconexión de la red)",
+        "unscheduledislandcontactoropen": "El Powerwall desconectó la casa de la red sin que se le pidiera, como en un corte de luz",
+        "gridfaultcontactortrip": "El contactor de red se abrió por un fallo de la red (visto en un corte de luz)",
+        "sitemeteropencurrentsensor": "El medidor de red informó de un sensor de corriente abierto (no conectado) (visto en un corte de luz)",
         "pch_a053_pwsdisabledinvenableline": "El inversor está desactivado",
         "pch_a055_pwsdisableddcdcenableline": "El convertidor CC-CC de la batería está desactivado",
         "pws_a014_hvpnotactive": "El controlador de alta tensión de la batería no está activo",
@@ -1986,6 +1997,11 @@
         "pvinvertercomms": "Sin comunicación con el inversor",
         "ieee1547trip": "Disparo de protección de red",
         "disallowservice": "Pasarela no lista",
+        "systemislandedactive": "Sin red",
+        "scheduledislandcontactoropen": "Sin red a petición",
+        "unscheduledislandcontactoropen": "Desconectado de la red",
+        "gridfaultcontactortrip": "Desconexión por fallo de red",
+        "sitemeteropencurrentsensor": "Sensor de corriente de red abierto",
         "pch_a053_pwsdisabledinvenableline": "Inversor desactivado",
         "pch_a055_pwsdisableddcdcenableline": "Convertidor CC-CC desactivado",
         "pws_a014_hvpnotactive": "Controlador de batería inactivo",
@@ -2037,7 +2053,10 @@
         "outage_ended": "red restablecida tras un corte de {minutes} min",
         "outage_ended_unknown": "red restablecida tras un corte",
         "dispatch_ended": "despacho de la batería terminado ({reason})",
-        "off_grid_ended": "funcionamiento sin red terminado ({reason})"
+        "off_grid_ended": "funcionamiento sin red terminado ({reason})",
+        "calibration_started": "calibración de la batería iniciada",
+        "calibration_ended": "calibración de la batería terminada",
+        "calibration_postponed": "calibración de la batería aplazada"
       }
     },
     "dispatch_end_reason": {

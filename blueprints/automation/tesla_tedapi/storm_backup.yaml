@@ -2,8 +2,9 @@ blueprint:
   name: Powerwall - full battery before a storm
   description: >-
     When a weather warning turns on, start a max backup with
-    `tesla_tedapi.start_max_backup`: the Powerwall charges to full, from the
-    grid if solar isn't enough, and holds it. When the warning clears, the max
+    `tesla_tedapi.start_max_backup`: the Powerwall charges to full and holds
+    it. It charges from the grid only with Grid charging on; otherwise it
+    waits for solar. When the warning clears, the max
     backup ends. Any entity that is on while you want a full battery works,
     for example a calendar with planned outages. It doesn't need Tesla's Storm
     Watch. Needs a signed connection, or cloud only with battery commands

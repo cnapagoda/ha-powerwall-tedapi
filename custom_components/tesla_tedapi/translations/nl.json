@@ -592,6 +592,9 @@
       "delay_calibration": {
         "name": "Batterijkalibratie uitstellen"
       },
+      "calibration_done": {
+        "name": "Kalibratie als voltooid markeren"
+      },
       "start_max_backup": {
         "name": "Max-back-up starten"
       },
@@ -1112,6 +1115,9 @@
       "wall_connector_vin": {
         "name": "Wall Connector {connector} voertuig"
       },
+      "wall_connector_energy_today": {
+        "name": "Wall Connector energie vandaag"
+      },
       "tariff_buy_price": {
         "name": "Tarief afnameprijs"
       },
@@ -1548,7 +1554,7 @@
     },
     "start_max_backup": {
       "name": "Max-back-up starten",
-      "description": "Start een back-upgebeurtenis via de ondertekende lokale verbinding: de Powerwall laadt volledig op (ook van het net) en houdt de batterij vol gedurende de opgegeven tijd, zoals Storm Watch doet. Een nieuwe aanroep vervangt een lopende max-back-up.",
+      "description": "Start een back-upgebeurtenis via de ondertekende lokale verbinding: de Powerwall laadt volledig op (van het net alleen als ‘Laden van het net’ aan staat) en houdt de batterij vol gedurende de opgegeven tijd, zoals Storm Watch doet. Een nieuwe aanroep vervangt een lopende max-back-up.",
       "fields": {
         "config_entry_id": {
           "name": "Powerwall",
@@ -1923,6 +1929,11 @@
         "pvinvertercomms": "Communicatie met de zonne-omvormer verloren",
         "ieee1547trip": "Netbeveiliging heeft ingegrepen (netspanning of -frequentie buiten bereik)",
         "disallowservice": "Gateway is niet gereed",
+        "systemislandedactive": "Off-grid: de Powerwall voedt het huis",
+        "scheduledislandcontactoropen": "De Powerwall heeft het huis op verzoek van het net losgekoppeld (off-grid gaan)",
+        "unscheduledislandcontactoropen": "De Powerwall heeft het huis zonder verzoek van het net losgekoppeld, zoals bij een stroomstoring",
+        "gridfaultcontactortrip": "De netschakelaar is geopend door een netfout (gezien bij een stroomstoring)",
+        "sitemeteropencurrentsensor": "De netmeter meldde een open (niet aangesloten) stroomsensor (gezien bij een stroomstoring)",
         "pch_a053_pwsdisabledinvenableline": "Omvormer is uitgeschakeld",
         "pch_a055_pwsdisableddcdcenableline": "DC-DC-omzetter van de batterij is uitgeschakeld",
         "pws_a014_hvpnotactive": "Hoogspanningsregelaar van de batterij is niet actief",
@@ -1986,6 +1997,11 @@
         "pvinvertercomms": "Zonne-omvormer onbereikbaar",
         "ieee1547trip": "Netbeveiliging aangesproken",
         "disallowservice": "Gateway niet gereed",
+        "systemislandedactive": "Off-grid",
+        "scheduledislandcontactoropen": "Off-grid op verzoek",
+        "unscheduledislandcontactoropen": "Losgekoppeld van het net",
+        "gridfaultcontactortrip": "Ontkoppeld door netfout",
+        "sitemeteropencurrentsensor": "Netstroomsensor open",
         "pch_a053_pwsdisabledinvenableline": "Omvormer uitgeschakeld",
         "pch_a055_pwsdisableddcdcenableline": "DC-DC-omzetter uitgeschakeld",
         "pws_a014_hvpnotactive": "Batterijregelaar inactief",
@@ -2037,7 +2053,10 @@
         "outage_ended": "net terug na een storing van {minutes} min",
         "outage_ended_unknown": "net terug na een storing",
         "dispatch_ended": "batterijsturing beëindigd ({reason})",
-        "off_grid_ended": "off-grid-periode beëindigd ({reason})"
+        "off_grid_ended": "off-grid-periode beëindigd ({reason})",
+        "calibration_started": "batterijkalibratie gestart",
+        "calibration_ended": "batterijkalibratie beëindigd",
+        "calibration_postponed": "batterijkalibratie uitgesteld"
       }
     },
     "dispatch_end_reason": {

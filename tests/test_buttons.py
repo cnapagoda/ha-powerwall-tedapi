@@ -2,6 +2,7 @@
 (signed connection only)."""
 from __future__ import annotations
 
+from datetime import timedelta
 from unittest.mock import patch
 
 from homeassistant.components.button import DOMAIN as BUTTON_DOMAIN, SERVICE_PRESS
@@ -284,3 +285,32 @@ async def test_delay_calibration_button_says_when_the_firmware_refuses(hass: Hom
 
 def test_parallel_updates() -> None:
     assert button.PARALLEL_UPDATES == 1
+
+
+async def test_mark_calibration_as_done_button(hass: HomeAssistant, fake_powerwall, freezer) -> None:
+    """2.14.0 (#70): a request whose calibration ran before the integration
+    could see it keeps Battery calibration waiting on. The button ends that."""
+    fake_powerwall.alert_list = ["SystemConnectedToGrid", "CalibrationRequested"]
+    entry = await _setup(hass, V1R)
+    coordinator = entry.runtime_data.coordinator
+    button_id, waiting_id = _eid(hass, "button", "calibration_done"), _eid(hass, "binary_sensor", "calibration_waiting")
+    assert button_id == "button.powerwall_tedapi_mark_calibration_as_done"
+    assert hass.states.get(waiting_id).state == "on" and hass.states.get(button_id).state != STATE_UNAVAILABLE
+    await _press(hass, "calibration_done")
+    assert hass.states.get(waiting_id).state == "off" and hass.states.get(button_id).state == STATE_UNAVAILABLE
+    # It stays off while the Powerwall lists the same request, and nothing was sent.
+    freezer.tick(timedelta(seconds=30))
+    await coordinator.async_refresh()
+    await hass.async_block_till_done()
+    assert hass.states.get(waiting_id).state == "off"
+    assert coordinator._state_to_save()["calibration"]["ended_request"] is not None
+    assert not [call for client in FakeTedapi.instances for call in client.calls if call[0] == "delay"]
+    # Not offered while a calibration runs.
+    await _calibration(hass, entry, "2026-12-09T10:00:00+00:00", waiting="2026-12-09T10:00:00+00:00")
+    assert hass.states.get(button_id).state == STATE_UNAVAILABLE
+
+
+async def test_mark_calibration_as_done_button_on_a_read_only_connection(hass: HomeAssistant, fake_powerwall) -> None:
+    """It sends nothing to the Powerwall, so the Wi-Fi password connection has it too."""
+    await _setup(hass, WIFI)
+    assert _eid(hass, "button", "calibration_done") is not None

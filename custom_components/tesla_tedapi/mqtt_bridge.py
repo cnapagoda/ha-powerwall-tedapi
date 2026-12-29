@@ -40,6 +40,7 @@ from .const import (
     CONF_MQTT_SECRET,
     DEFAULT_MQTT_BASE_TOPIC,
     DOMAIN,
+    EVENT_CALIBRATION,
     EVENT_DISPATCH_ENDED,
     EVENT_FIRMWARE_UPDATED,
     EVENT_GRID_OUTAGE,
@@ -74,6 +75,7 @@ EVENTS = {
     EVENT_OFF_GRID_ENDED: "off_grid_ended",
     EVENT_GRID_OUTAGE: "grid_outage",
     EVENT_FIRMWARE_UPDATED: "firmware_updated",
+    EVENT_CALIBRATION: "calibration",
 }
 
 # Commands: settings (the first switch), and battery control (the second,

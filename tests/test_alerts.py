@@ -584,19 +584,26 @@ def test_new_request_with_a_strong_export_runs_at_once() -> None:
 def test_calibration_postponed_from_here_waits_again() -> None:
     req = _row("CalibrationRequested", REQUESTED)
     t = CalibrationTracker()
-    t.postponed()
+    t.postponed(_hours(0))
+    assert t.attributes() == NOTHING and t.waiting_since is None  # none ran
     t = CalibrationTracker()
     t.update([req], _hours(0), strong=True)
-    t.postponed()
+    t.postponed(_hours(0))
+    # At once, without another reading.
+    postponed = {"started": None, "last_ended": _hours(0).isoformat(), "last_end": "postponed"}
+    assert t.attributes() == postponed and t.waiting_since == _t(REQUESTED)
+    again = CalibrationTracker()
+    again.restore(t.as_dict())
+    assert again.attributes() == postponed
     # The battery may take a moment to stop.
     t.update([req], _hours(0.01), forced=True, strong=True)
-    assert t.attributes() == NOTHING and t.waiting_since == _t(REQUESTED)
+    assert t.attributes() == postponed and t.waiting_since == _t(REQUESTED)
     # It didn't stop, or the postponed one starts.
     t.update([req], _hours(0.1), forced=True, strong=True)
     t.update([req], _hours(0.2), forced=True, strong=True)
     assert t.started == _hours(0.01)
     # A new request starts afresh.
-    t.postponed()
+    t.postponed(_hours(0.3))
     t.update([], _hours(1))
     t.update([_row("CalibrationRequested", _hours(30).isoformat())], _hours(30), strong=True)
     assert t.started == _hours(30)
@@ -669,6 +676,80 @@ def test_readings_far_apart_do_not_show_ten_minutes_of_discharge() -> None:
     assert t.started is None
     t.update([req], _hours(200.37), forced=True)
     assert t.started == _hours(200.2)
+
+
+def test_request_marked_as_done_does_not_wait() -> None:
+    """Mark calibration as done: for a request whose calibration ran unseen."""
+    req = _row("CalibrationRequested", REQUESTED)
+    t = CalibrationTracker()
+    assert not t.dismissed()  # nothing listed
+    t.update([req], _hours(0))
+    assert t.dismissed() and t.waiting_since is None
+    t.update([req], _hours(1))
+    assert t.attributes() == NOTHING and t.waiting_since is None
+    # Kept across a restart.
+    again = CalibrationTracker()
+    again.restore(t.as_dict())
+    again.update([req], _hours(2))
+    assert again.waiting_since is None
+    # A discharge against the settings still counts as running, and can't be marked.
+    for at in (3, 3.1, 3.2):
+        again.update([req], _hours(at), forced=True)
+    assert again.started == _hours(3) and not again.dismissed()
+    # A new request waits.
+    t.update([], _hours(5))
+    new = _hours(40).isoformat()
+    t.update([_row("CalibrationRequested", new)], _hours(40))
+    assert t.waiting_since == _t(new)
+
+
+async def test_calibration_event(hass: HomeAssistant, fake_powerwall, freezer) -> None:
+    """2.14.0: tesla_tedapi_calibration when Battery calibrating turns on and off."""
+    from pytest_homeassistant_custom_component.common import async_capture_events
+
+    from custom_components.tesla_tedapi.const import EVENT_CALIBRATION
+
+    fake_powerwall.alert_list = ["SystemConnectedToGrid", "CalibrationRequested"]
+    entry = MockConfigEntry(domain=DOMAIN, unique_id=DIN, data=V1R, title="Powerwall")
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    events = async_capture_events(hass, EVENT_CALIBRATION)
+    coordinator = entry.runtime_data.coordinator
+
+    async def read(minutes: float) -> None:
+        freezer.tick(timedelta(minutes=minutes))
+        await coordinator.async_refresh()
+        await hass.async_block_till_done()
+
+    await read(1)
+    assert events == []  # it only waits
+    with patch("custom_components.tesla_tedapi.coordinator.forced_discharge", return_value=True):
+        for _ in range(4):
+            await read(5)
+    assert [event.data["phase"] for event in events] == ["started"]
+    started = events[0].data
+    assert started["config_entry_id"] == entry.entry_id and started["end"] is None
+    assert started["start"] == coordinator.calibration.started.isoformat()
+    # Postponed from here.
+    await coordinator.async_delay_calibration(24)
+    await hass.async_block_till_done()
+    assert events[1].data["phase"] == "ended" and events[1].data["end"] == "postponed"
+    assert events[1].data["start"] == started["start"] and events[1].data["duration_seconds"] >= 0
+    # The sensors follow at once, not at the next full reading.
+    calibrating = hass.states.get(_eid(hass, "binary_sensor", "battery_calibrating"))
+    assert calibrating.state == "off" and calibrating.attributes["last_end"] == "postponed"
+    assert hass.states.get(_eid(hass, "binary_sensor", "calibration_waiting")).state == "on"
+    # It runs again, and ends with the Powerwall's own alert.
+    with patch("custom_components.tesla_tedapi.coordinator.forced_discharge", return_value=True):
+        for _ in range(4):
+            await read(5)
+    fake_powerwall.alert_list = ["SystemConnectedToGrid", "CalibrationRequested", "BMS_a045_SW_SOC_Change"]
+    await read(5)
+    assert [event.data["phase"] for event in events] == ["started", "ended", "started", "ended"]
+    assert events[3].data["end"] == "recalibrated" and events[3].data["duration_seconds"] >= 600
+    await read(5)
+    assert len(events) == 4
 
 
 def test_battery_calibration_alert_always_runs() -> None:
@@ -751,3 +832,75 @@ async def test_request_there_at_setup_waits_then_runs(hass: HomeAssistant, fake_
             await hass.async_block_till_done()
     assert hass.states.get(calibrating_id).state == "on"
     assert hass.states.get(waiting_id).state == "off"
+
+
+def test_gateway_not_ready_is_no_problem_while_off_grid() -> None:
+    """DisallowService is listed for as long as the Powerwall is off-grid (a
+    user's power cut, December 2026): only the time on the grid counts."""
+    t, minute = AlertTracker(), timedelta(minutes=1)
+    now = _t("2026-12-28T12:00:00+00:00")
+    t.update(["DisallowService", "BatteryComms"], {}, now)
+    t.note_grid("DOWN", now)
+    t.note_grid("DOWN", now + 60 * minute)
+    assert t.problems(now + 60 * minute) == ["BatteryComms"]  # other alerts count as always
+    # Not known, and not back yet: still off-grid.
+    t.note_grid(None, now + 70 * minute)
+    assert t.problems(now + 70 * minute) == ["BatteryComms"]
+    t.note_grid("SYNCING", now + 80 * minute)
+    assert t.problems(now + 80 * minute) == ["BatteryComms"]
+    # Listed a moment longer once the grid is back.
+    t.note_grid("UP", now + 81 * minute)
+    assert t.problems(now + 81 * minute) == ["BatteryComms"]
+    # It stays: a problem after all.
+    t.note_grid("UP", now + 90 * minute)
+    assert t.problems(now + 90 * minute) == ["BatteryComms", "DisallowService"]
+
+
+async def test_no_repair_for_gateway_not_ready_in_a_power_cut(hass: HomeAssistant, fake_powerwall, freezer) -> None:
+    cut = ["DisallowService", "GridFaultContactorTrip", "SiteMeterOpenCurrentSensor", "SystemIslandedActive",
+           "UnscheduledIslandContactorOpen"]
+    entry = MockConfigEntry(domain=DOMAIN, unique_id=DIN, data=V1R, title="Powerwall")
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    coordinator = entry.runtime_data.coordinator
+    issue = f"alert_{entry.entry_id}_DisallowService"
+
+    async def read(minutes: float) -> str:
+        freezer.tick(timedelta(minutes=minutes))
+        await coordinator.async_refresh()
+        await hass.async_block_till_done()
+        return hass.states.get(_eid(hass, "binary_sensor", "alert_problem")).state
+
+    fake_powerwall.grid, fake_powerwall.alert_list = "DOWN", cut
+    for _ in range(5):
+        assert await read(9) == "off"
+    assert ir.async_get(hass).async_get_issue(DOMAIN, issue) is None
+    details = {row["alert"]: row for row in coordinator.data["alert_details"]}
+    # Normal off-grid: no warning in the level, the details or the event.
+    assert details["DisallowService"]["severity"] == "notice"
+    assert hass.states.get(_eid(hass, "sensor", "alert_level")).state == "notice"
+    assert all(details[code]["severity"] == "notice" and details[code]["description"] != code
+               for code in cut if code != "DisallowService")
+    # On the grid it is a problem once it lasts.
+    fake_powerwall.grid, fake_powerwall.alert_list = "UP", ["SystemConnectedToGrid", "DisallowService"]
+    assert await read(1) == "off"
+    assert hass.states.get(_eid(hass, "sensor", "alert_level")).state == "warning"
+    assert await read(11) == "on"
+    assert ir.async_get(hass).async_get_issue(DOMAIN, issue) is not None
+
+
+def test_gateway_not_ready_is_reported_as_a_notice_off_grid() -> None:
+    t, minute = AlertTracker(), timedelta(minutes=1)
+    now = _t("2026-12-28T12:00:00+00:00")
+
+    def read(status: str, names: list[str], minutes: int) -> list[tuple[str, str, str]]:
+        t.note_grid(status, now + minutes * minute)
+        return [(c.kind, c.name, c.severity) for c in t.update(names, {}, now + minutes * minute)]
+
+    assert read("UP", [], 0) == []
+    assert read("DOWN", ["DisallowService"], 1) == [("raised", "DisallowService", "notice")]
+    assert read("UP", [], 2) == [("cleared", "DisallowService", "notice")]
+    # On the grid, as when the gateway restarts, it is a warning.
+    assert read("UP", ["DisallowService"], 3) == [("raised", "DisallowService", "warning")]
+    assert read("UP", [], 4) == [("cleared", "DisallowService", "warning")]

@@ -46,6 +46,11 @@ def _can_delay_calibration(data: dict[str, Any]) -> bool:
     return bool(pending) and (left is None or left > 0)
 
 
+def _can_mark_calibration_done(data: dict[str, Any]) -> bool:
+    """While a calibration waits (Battery calibration waiting) and none runs."""
+    return data.get("calibration_waiting") is not None and not (data.get("calibration") or {}).get("started")
+
+
 async def _go_off_grid(runtime: TedapiRuntimeData) -> object:
     """go_off_grid with a reconnect plan: after OFF_GRID_BUTTON_MINUTES, or
     when the battery falls to OFF_GRID_BUTTON_MIN_SOC (the backup reserve, if
@@ -114,7 +119,15 @@ BUTTONS: tuple[TedapiButtonEntityDescription, ...] = (
         press_fn=lambda rt: rt.coordinator.async_delay_calibration(CALIBRATION_BUTTON_HOURS),
         available_fn=_can_delay_calibration,
     ),
+    TedapiButtonEntityDescription(
+        key="calibration_done",
+        translation_key="calibration_done",
+        press_fn=lambda rt: rt.coordinator.async_calibration_done(),
+        available_fn=_can_mark_calibration_done,
+    ),
 )
+# Nothing is sent to the Powerwall: for every entry that reads the gateway.
+READ_ONLY_BUTTONS = frozenset({"calibration_done"})
 
 
 async def async_setup_entry(
@@ -127,10 +140,11 @@ async def async_setup_entry(
     if coordinator.local_commands:
         async_add_entities(TedapiButton(runtime, description) for description in BUTTONS)
         return
+    reads = READ_ONLY_BUTTONS if coordinator.gateway_readings else frozenset()
     # Through Tesla's cloud (cloud only): the buttons of what its options allow.
     keys = ((DISPATCH_BUTTONS if coordinator.dispatch_supported else frozenset())
             | (MAX_BACKUP_BUTTONS if coordinator.max_backup_supported else frozenset())
-            | (OFF_GRID_BUTTONS if coordinator.off_grid_supported else frozenset()))
+            | (OFF_GRID_BUTTONS if coordinator.off_grid_supported else frozenset()) | reads)
     async_add_entities(TedapiButton(runtime, description) for description in BUTTONS if description.key in keys)
 
 

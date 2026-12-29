@@ -592,6 +592,9 @@
       "delay_calibration": {
         "name": "Odrocz kalibrację baterii"
       },
+      "calibration_done": {
+        "name": "Oznacz kalibrację jako zakończoną"
+      },
       "start_max_backup": {
         "name": "Uruchom maksymalne zasilanie awaryjne"
       },
@@ -1112,6 +1115,9 @@
       "wall_connector_vin": {
         "name": "Pojazd Wall Connector {connector}"
       },
+      "wall_connector_energy_today": {
+        "name": "Energia Wall Connector dzisiaj"
+      },
       "tariff_buy_price": {
         "name": "Cena zakupu w taryfie"
       },
@@ -1548,7 +1554,7 @@
     },
     "start_max_backup": {
       "name": "Uruchom maksymalne zasilanie awaryjne",
-      "description": "Uruchamia zdarzenie awaryjne przez podpisane połączenie lokalne: Powerwall ładuje się do pełna (także z sieci) i utrzymuje pełną baterię przez podany czas, tak jak Storm Watch. Nowe wywołanie zastępuje trwające maksymalne zasilanie awaryjne.",
+      "description": "Uruchamia zdarzenie awaryjne przez podpisane połączenie lokalne: Powerwall ładuje się do pełna (z sieci tylko przy włączonym „Ładowanie z sieci”) i utrzymuje pełną baterię przez podany czas, tak jak Storm Watch. Nowe wywołanie zastępuje trwające maksymalne zasilanie awaryjne.",
       "fields": {
         "config_entry_id": {
           "name": "Powerwall",
@@ -1923,6 +1929,11 @@
         "pvinvertercomms": "Utracono komunikację z falownikiem fotowoltaicznym",
         "ieee1547trip": "Zadziałało zabezpieczenie przyłącza (napięcie lub częstotliwość sieci poza zakresem)",
         "disallowservice": "Bramka nie jest gotowa do pracy",
+        "systemislandedactive": "Praca wyspowa: Powerwall zasila dom",
+        "scheduledislandcontactoropen": "Powerwall odłączył dom od sieci na żądanie (praca wyspowa)",
+        "unscheduledislandcontactoropen": "Powerwall odłączył dom od sieci bez żądania, jak przy awarii zasilania",
+        "gridfaultcontactortrip": "Stycznik sieciowy otworzył się z powodu usterki sieci (zaobserwowano przy awarii zasilania)",
+        "sitemeteropencurrentsensor": "Licznik sieciowy zgłosił otwarty (niepodłączony) czujnik prądu (zaobserwowano przy awarii zasilania)",
         "pch_a053_pwsdisabledinvenableline": "Falownik jest wyłączony",
         "pch_a055_pwsdisableddcdcenableline": "Przetwornica DC-DC baterii jest wyłączona",
         "pws_a014_hvpnotactive": "Sterownik wysokiego napięcia baterii nie jest aktywny",
@@ -1986,6 +1997,11 @@
         "pvinvertercomms": "Brak łączności z falownikiem",
         "ieee1547trip": "Zadziałało zabezpieczenie sieci",
         "disallowservice": "Bramka niegotowa",
+        "systemislandedactive": "Praca wyspowa",
+        "scheduledislandcontactoropen": "Praca wyspowa na żądanie",
+        "unscheduledislandcontactoropen": "Odłączony od sieci",
+        "gridfaultcontactortrip": "Odłączenie przez usterkę sieci",
+        "sitemeteropencurrentsensor": "Czujnik prądu sieci otwarty",
         "pch_a053_pwsdisabledinvenableline": "Falownik wyłączony",
         "pch_a055_pwsdisableddcdcenableline": "Przetwornica DC-DC wyłączona",
         "pws_a014_hvpnotactive": "Sterownik baterii nieaktywny",
@@ -2037,7 +2053,10 @@
         "outage_ended": "sieć wróciła po awarii trwającej {minutes} min",
         "outage_ended_unknown": "sieć wróciła po awarii",
         "dispatch_ended": "sterowanie baterią zakończone ({reason})",
-        "off_grid_ended": "praca wyspowa zakończona ({reason})"
+        "off_grid_ended": "praca wyspowa zakończona ({reason})",
+        "calibration_started": "rozpoczęła się kalibracja baterii",
+        "calibration_ended": "zakończyła się kalibracja baterii",
+        "calibration_postponed": "kalibracja baterii odłożona"
       }
     },
     "dispatch_end_reason": {

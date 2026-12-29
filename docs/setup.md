@@ -61,16 +61,16 @@ The same choices, by situation:
 
 ## Installation
 
-### HACS (recommended)
+### Marketplace (HACS) – recommended
 
-1. In Home Assistant open **HACS**, search for **Tesla Powerwall TEDAPI**, open it and select **Download**.
+1. In Home Assistant open **Marketplace (HACS)**, search for **Tesla Powerwall TEDAPI**, open it and select **Download**.
 2. **Restart Home Assistant.**
 
-[![Open in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=cnapagoda&repository=ha-powerwall-tedapi&category=integration)
+[![Open in Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=cnapagoda&repository=ha-powerwall-tedapi&category=integration)
 
-It's in the HACS default store, so you don't need to add a custom repository.
+It's in the Marketplace (HACS) default store, so you don't need to add a custom repository.
 
-HACS tells you about new versions. Read the [CHANGELOG](../CHANGELOG.md) before you update.
+The Marketplace (HACS) tells you about new versions. Read the [CHANGELOG](../CHANGELOG.md) before you update.
 
 ### Manual
 

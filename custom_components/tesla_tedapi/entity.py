@@ -6,6 +6,7 @@ from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import callback
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity import Entity
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
@@ -32,6 +33,22 @@ def unit_identifier(din: str, serial: str) -> str:
     return f"{din}_{serial}"
 
 
+def gateway_link(coordinator: TedapiCoordinator, din: str) -> dict[str, Any]:
+    """How a Powerwall's or Expansion Pack's device points at the gateway's.
+    Newer Home Assistant takes the gateway device's id (the link by
+    identifier stops working in 2027.8); older Home Assistant only knows the
+    identifier."""
+    fields = getattr(DeviceInfo, "__dataclass_fields__", None) or getattr(DeviceInfo, "__annotations__", {})
+    registry = dr.async_get(coordinator.hass)
+    if "via_device_id" not in fields or not hasattr(registry, "async_get_device_by_identifier"):
+        return {"via_device": (DOMAIN, din)}
+    entry_id = coordinator.config_entry.entry_id
+    gateway = (registry.async_get_device_by_identifier((DOMAIN, din), entry_id)
+               # Not there yet: its own entities fill in the rest.
+               or registry.async_get_or_create(config_entry_id=entry_id, identifiers={(DOMAIN, din)}))
+    return {"via_device_id": gateway.id}
+
+
 def unit_device(coordinator: TedapiCoordinator, serial: str | None) -> DeviceInfo | None:
     """The device of the Powerwall or Expansion Pack with this serial number,
     linked to the gateway's; None with one device per Powerwall off, or for a
@@ -45,15 +62,16 @@ def unit_device(coordinator: TedapiCoordinator, serial: str | None) -> DeviceInf
     if pack is None:
         return None
     part = str(pack.get("part_number") or "")
-    return DeviceInfo(
-        identifiers={(DOMAIN, unit_identifier(din, serial))},
-        name=pack.get("name") or serial,
-        manufacturer="Tesla",
-        model=PACK_NAMES.get(part.split("-", maxsplit=1)[0], "Battery"),
-        model_id=part or None,
-        serial_number=serial,
-        via_device=(DOMAIN, din),
-    )
+    info: dict[str, Any] = {
+        "identifiers": {(DOMAIN, unit_identifier(din, serial))},
+        "name": pack.get("name") or serial,
+        "manufacturer": "Tesla",
+        "model": PACK_NAMES.get(part.split("-", maxsplit=1)[0], "Battery"),
+        "model_id": part or None,
+        "serial_number": serial,
+        **gateway_link(coordinator, din),
+    }
+    return DeviceInfo(**info)  # type: ignore[typeddict-item,no-any-return]
 
 
 class TedapiEntity(CoordinatorEntity[TedapiCoordinator]):

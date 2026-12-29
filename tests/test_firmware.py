@@ -15,6 +15,7 @@ from pytest_homeassistant_custom_component.common import async_capture_events
 from custom_components.tesla_tedapi import logbook
 from custom_components.tesla_tedapi.const import (
     DOMAIN,
+    EVENT_CALIBRATION,
     EVENT_DISPATCH_ENDED,
     EVENT_FIRMWARE_UPDATED,
     EVENT_GRID_OUTAGE,
@@ -140,12 +141,16 @@ async def test_baseline_survives_a_restart(hass: HomeAssistant, fake_powerwall) 
     (EVENT_DISPATCH_ENDED, {"reason": "something_new"}, "battery dispatch ended (something_new)"),
     (EVENT_OFF_GRID_ENDED, {"reason": "completed"}, "off-grid run ended (time up)"),
     (EVENT_OFF_GRID_ENDED, {"reason": "reconnected_elsewhere"}, "off-grid run ended (reconnected elsewhere)"),
+    (EVENT_CALIBRATION, {"phase": "started"}, "battery calibration started"),
+    (EVENT_CALIBRATION, {"phase": "ended", "end": "recalibrated"}, "battery calibration ended"),
+    (EVENT_CALIBRATION, {"phase": "ended", "end": "postponed"}, "battery calibration postponed"),
 ])
 async def test_logbook_messages(hass: HomeAssistant, fake_powerwall, event_type, data, message) -> None:
     entry = await _setup(hass, V1R)
     described = {}
     logbook.async_describe_events(hass, lambda domain, kind, fn: described.__setitem__(kind, fn))
-    assert set(described) == {EVENT_FIRMWARE_UPDATED, EVENT_GRID_OUTAGE, EVENT_DISPATCH_ENDED, EVENT_OFF_GRID_ENDED}
+    assert set(described) == {EVENT_FIRMWARE_UPDATED, EVENT_GRID_OUTAGE, EVENT_DISPATCH_ENDED, EVENT_OFF_GRID_ENDED,
+                              EVENT_CALIBRATION}
     result = described[event_type](SimpleNamespace(data={"config_entry_id": entry.entry_id, **data}))
     assert result == {LOGBOOK_ENTRY_NAME: "Powerwall", LOGBOOK_ENTRY_MESSAGE: message}
     unknown = described[event_type](SimpleNamespace(data=data))

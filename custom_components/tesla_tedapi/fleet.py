@@ -27,7 +27,15 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
-from .cloud import backup_hours, day_bounds, energy_value, self_powered, site_extras, site_today
+from .cloud import (
+    backup_hours,
+    charging_day,
+    day_bounds,
+    energy_value,
+    self_powered,
+    site_extras,
+    site_today,
+)
 from .const import (
     CONF_FLEET_PROVIDER,
     CONF_FLEET_SERVER,
@@ -221,6 +229,13 @@ class FleetApi:
         query = urlencode({"kind": kind, "period": "day", "time_zone": str(bounds[0].tzinfo),
                            "start_date": bounds[0].isoformat(), "end_date": bounds[1].isoformat()})
         return await self.request("GET", f"api/1/energy_sites/{site_id}/calendar_history?{query}")
+
+    async def charge_history(self, site_id: int, bounds: tuple[datetime, datetime]) -> Any:
+        """The Wall Connector charge sessions between two times
+        (telemetry_history, kind charge), as the server answers it."""
+        query = urlencode({"kind": "charge", "time_zone": str(bounds[0].tzinfo),
+                           "start_date": bounds[0].isoformat(), "end_date": bounds[1].isoformat()})
+        return await self.request("GET", f"api/1/energy_sites/{site_id}/telemetry_history?{query}")
 
     async def backup_time_remaining(self, site_id: int) -> Any:
         """Tesla's own backup time estimate ({"time_remaining_hours": ...})."""
@@ -460,6 +475,13 @@ class FleetBackup:
         """The Tesla app's Energy Value of `day`, today in the site's time
         zone without one; None when the server has none."""
         return energy_value(self._day_history("savings", day))
+
+    def get_charging(self) -> dict[str, Any] | None:
+        """What the Wall Connectors charged today in the site's time zone."""
+        zone = self._site_info().get("installation_time_zone")
+        day = site_today(zone)
+        bounds = day_bounds(day, zone)
+        return charging_day(self._run(lambda api: api.charge_history(self._site_id, bounds)), day, zone)
 
     def get_backup_time(self) -> float | None:
         """Tesla's own backup time estimate, in hours."""

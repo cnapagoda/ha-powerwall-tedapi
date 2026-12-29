@@ -84,6 +84,9 @@
       "delay_calibration": {
         "default": "mdi:battery-clock-outline"
       },
+      "calibration_done": {
+        "default": "mdi:battery-check-outline"
+      },
       "start_max_backup": {
         "default": "mdi:shield-plus-outline"
       },
@@ -125,6 +128,9 @@
     "sensor": {
       "vpp_event": {
         "default": "mdi:calendar-clock"
+      },
+      "wall_connector_energy_today": {
+        "default": "mdi:ev-station"
       },
       "self_powered": {
         "default": "mdi:home-lightning-bolt"

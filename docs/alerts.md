@@ -17,7 +17,7 @@ Alerts come from the gateway itself, so a [cloud-only](setup.md#d-cloud-only-no-
 
 | Where | What it shows |
 |---|---|
-| **Problem** (binary sensor) | On when a warning or fault has lasted the **Problem delay** (10 minutes by default; at least 30 minutes for *Backup check failed*, which is often brief). Its `problems` attribute lists them. **This is the one to notify on.** |
+| **Problem** (binary sensor) | On when a warning or fault has lasted the **Problem delay** (10 minutes by default; at least 30 minutes for *Backup check failed*, which is often brief; *Gateway not ready* counts only while the Powerwall is on the grid). Its `problems` attribute lists them. **This is the one to notify on.** |
 | **Settings → Repairs** | One entry per lasting warning or fault, with an explanation. It disappears when the alert clears. |
 | **Alert level** (sensor) | The most serious active alert: *OK* (only status alerts), *Notice*, *Warning* or *Fault*. |
 | **Active alerts** (sensor) | A short readable list, most serious first, for example "Built-in solar inputs off · Connected to the grid · Firmware update succeeded". |
@@ -62,14 +62,16 @@ More cards in [Dashboards](dashboards.md).
 
 ## Battery calibration
 
-Now and then the Powerwall calibrates its battery's charge level. It runs the battery almost empty, often **at full power and exporting whatever the operation mode and export setting**, then charges it to full. With a feed-in price below zero that can cost money.
+Now and then the Powerwall calibrates its battery's charge level. It runs the battery almost empty, often **at full power and exporting whatever the operation mode and export setting**, and may then rest it for an hour or more or charge it to full. With a feed-in price below zero that can cost money.
 
 - **Battery calibration waiting** (binary sensor) is on while the gateway lists `CalibrationRequested` and no calibration runs yet, also after one was postponed. The calibration can follow at once or much later: on one Powerwall 3 it came after at least nine days.
 - **Battery calibrating** (binary sensor) is on while the calibration runs. Its attributes say when it started, and when and how the last one ended. The gateway usually doesn't say that a calibration runs, so with a request listed it's worked out from the battery, once this lasts 10 minutes (dips of up to 2 minutes in total don't matter): the battery sends energy to the grid in Self-Powered mode or with the export setting on solar only or never, or it discharges below the backup reserve while the grid is there. If the battery exports at high power right as the request appears, it turns on at once.
+- **Mark calibration as done** (button) turns **Battery calibration waiting** off when the calibration ran before the integration could see it and the Powerwall still lists the old request. Nothing is sent to the Powerwall.
+- The event [`tesla_tedapi_calibration`](events.md#tesla_tedapi_calibration) fires when a calibration starts and ends, with how it ended.
 - **What it can't see:** a calibration that only runs the home, above the backup reserve, looks like normal use. The same goes for an old request while your settings let the battery export. **Battery calibrating** can then turn on later than the Tesla app says *Calibration in Progress*, or not at all. To be safe, let an automation look at both sensors.
 - The alert is `CalibrationRequested`, a status alert. On some Powerwall 3s it appeared as the calibration started, on another days ahead of it; some firmware also reports `BatteryCalibration`.
 - The **[Calibration alert](automations.md#blueprints)** blueprint sends a notification with a button to postpone it. The Tesla app can postpone it too.
-- The **Delay battery calibration** button postpones it by 24 hours. It's available while **Battery calibrating** or **Battery calibration waiting** is on and a delay is left.
+- The **Delay battery calibration** button postpones it by 24 hours, also when it already runs. It's available while **Battery calibrating** or **Battery calibration waiting** is on and a delay is left.
 - Postponing can't be undone, and only a limited number of postponements is allowed: see [`delay_battery_calibration`](actions.md#tesla_tedapidelay_battery_calibration).
 
 ## Known codes
@@ -117,12 +119,17 @@ Now and then the Powerwall calibrates its battery's charge level. It runs the ba
 | `PWS_a022_AfciFaultData2` | notice | Arc-fault data 2 | Detail data from the Powerwall's arc-fault detector (seen together with other arc-fault alerts) |
 | `PWS_a023_AfciFaultData3` | notice | Arc-fault data 3 | Detail data from the Powerwall's arc-fault detector (seen together with other arc-fault alerts) |
 | `PWS_a026_AfciFaultData6` | notice | Arc-fault data 6 | Detail data from the Powerwall's arc-fault detector (seen together with other arc-fault alerts) |
+| `SystemIslandedActive` | notice | Off-grid | Off-grid: the Powerwall powers the house |
+| `ScheduledIslandContactorOpen` | notice | Off-grid on request | The Powerwall disconnected the house from the grid because it was asked to (Go off-grid) |
+| `UnscheduledIslandContactorOpen` | notice | Disconnected from the grid | The Powerwall disconnected the house from the grid without being asked to, as in a power cut |
+| `GridFaultContactorTrip` | notice | Grid fault disconnect | The grid contactor opened because of a grid fault (seen in a power cut) |
+| `SiteMeterOpenCurrentSensor` | notice | Grid current sensor open | The grid meter reported an open (not connected) current sensor (seen in a power cut) |
 | `IslandChecksFailed` | warning | Backup check failed | Backup readiness check failed (normal for a few minutes when the battery fills or after a restart) |
 | `BatteryComms` | warning | Battery comms lost | The gateway can't communicate with a battery |
 | `PVInverterComms` | warning | Solar inverter comms lost | Lost communication with the solar inverter |
 | `SolarMeterComms` | warning | Solar meter comms lost | Lost communication with the solar meter (brief dropouts are common) |
 | `IEEE1547Trip` | warning | Grid protection trip | Grid-connection protection tripped (grid voltage or frequency out of range) |
-| `DisallowService` | warning | Gateway not ready | Gateway is not ready for service |
+| `DisallowService` | warning | Gateway not ready | Gateway is not ready for service (always listed while the Powerwall is off-grid: then a notice, and no problem) |
 | `PCH_a053_pwsDisabledInvEnableLine` | warning | Inverter disabled | Inverter is disabled |
 | `PCH_a055_pwsDisabledDcdcEnableLine` | warning | DC-DC converter disabled | Battery DC-DC converter is disabled |
 | `PWS_a014_HvpNotActive` | warning | Battery controller inactive | Battery high-voltage controller is not active |

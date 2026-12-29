@@ -136,7 +136,8 @@ def test_every_alert_code_has_texts_in_every_language() -> None:
         assert set(shorts) == {code.lower() for code in SHORT} | {"no_alerts"}, path.name
         assert set(selector["logbook"]["options"]) == {
             "firmware_updated", "outage_started", "outage_ended", "outage_ended_unknown",
-            "dispatch_ended", "off_grid_ended"}, path.name
+            "dispatch_ended", "off_grid_ended", "calibration_started", "calibration_ended",
+            "calibration_postponed"}, path.name
         assert set(selector["dispatch_end_reason"]["options"]) == set(logbook.DISPATCH_REASONS), path.name
         assert set(selector["off_grid_end_reason"]["options"]) == set(logbook.OFF_GRID_REASONS), path.name
 
