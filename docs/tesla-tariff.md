@@ -164,5 +164,6 @@ The **[Dynamic price tariff](automations.md#blueprints)** blueprint does all of 
 - **Tesla stores negative rates as 0.** A negative price in your feed is sent, but Tesla keeps 0; the read-back allows for this.
 - **Tesla raises a buy rate below the sell rate.** Where the sell price is higher, Tesla stores the sell price as the buy price too; the read-back allows for this.
 - **Tesla decides what to do with the tariff.** Writing a tariff doesn't force a charge or discharge; it changes what Tesla's optimisation aims for.
+- **Tesla can accept a tariff and not apply it.** In testing through Tesla Fleet, Tesla now and then answered that a tariff was updated and went on showing the old one. The response then says `mismatch`, and a repair appears. The same tariff sent again a minute later was applied.
 - **Your retailer or VPP may also write the tariff.** If yours keeps changing, check whether another service manages it.
 - **Writes are commands.** Through Tesla Fleet they're energy commands Tesla hasn't priced; through Teslemetry they count against your subscription.
