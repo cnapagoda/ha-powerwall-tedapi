@@ -76,6 +76,7 @@ A correct password returns a `token`. Several wrong ones lock the login for a fe
 | **Battery round-trip efficiency** shows *unknown* | It shows once 50 kWh has been charged into the battery. It also stays *unknown* if the counters give more energy out than in, which can happen when solar charges the battery without being counted as charge. |
 | No **Wall Connector** sensors | They come from the cloud backup and appear once the site's Wall Connector shows up there. |
 | **Tariff buy price** / **Tariff sell price** missing | Turn on the **Tesla tariff (cloud)** option. The sell price shows for tariffs with feed-in rates. |
+| The Tesla app shows no sell price for a tariff written with `set_tariff` | Before 2.14.0, a tariff with sell prices but no seasons on the sell side was sent as written, and the Tesla app shows no sell price for it. Update to 2.14.0 and send the tariff again. See [Tesla tariff](tesla-tariff.md#the-write-format). |
 | **Inverter heatsink temperature** never changes | Known on some firmware. |
 | Entity IDs start with an area name | Home Assistant 2026.8+ includes the area by default. Replace `powerwall_tedapi_` in the examples with yours, or change the format and use **Recreate entity IDs**. See [conventions](README.md#conventions-in-these-pages). |
 
