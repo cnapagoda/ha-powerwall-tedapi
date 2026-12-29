@@ -103,7 +103,7 @@ How the fields work:
 | `seasons.<name>` | `fromMonth`/`toMonth` (1–12) and `fromDay`/`toDay`. A season can wrap over the new year. |
 | `tou_periods.<period>.periods` | A list of time ranges. Days of the week count from **Monday = 0** to Sunday = 6. A range whose end is before its start runs over midnight; a range with the same start and end covers the whole day. |
 | `energy_charges.<season>.rates.<period>` | The buy price. `ALL` is a fallback for any season or period. |
-| `sell_tariff.energy_charges` | The sell prices, in the same layout. Without it, no feed-in rates are sent. The sell tariff can have its own `seasons`; without them, the buy side's seasons apply. |
+| `sell_tariff.energy_charges` | The sell prices, in the same layout. Without it, no feed-in rates are sent. The sell tariff can have its own `seasons`. Without them, the buy side's seasons are sent with it: the Tesla app shows no sell price for a sell tariff that has no seasons. |
 
 ### Always start with a dry run
 
@@ -111,7 +111,7 @@ How the fields work:
 
 | Response | |
 |---|---|
-| `would_send` | The payload. |
+| `would_send` | The payload as it would be sent. |
 | `backend` | The backup it would go through. |
 | `warnings` | What Tesla would change or leave unpriced: negative rates (Tesla stores 0), sell rates above the buy rate (Tesla raises the buy rate to match), times of the week in no period (or in two), days of the year in no season (or in two), seasons without months, prices without a period and periods without a buy price, a missing `sell_tariff`, and `demand_charges` copied from `get_tariff` (a write doesn't need them). A sell tariff with its own `seasons` has its prices checked against those seasons, and its calendar warnings start with `sell tariff:`. |
 | `unchanged` | Whether these rates are the ones last sent or the ones Tesla already shows. |

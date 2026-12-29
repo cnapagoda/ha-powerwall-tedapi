@@ -512,7 +512,9 @@ async def test_tesla_tariff_through_fleet(hass: HomeAssistant, fake_powerwall, f
     assert resp == {"dry_run": False, "backend": "Teslemetry", "confirmed": True, "status": "confirmed",
                     "warnings": []}
     # Tesla gets the tariff wrapped once, not tariff_content_v2.tariff_content_v2.
-    assert ("time_of_use_settings", {"tou_settings": {"tariff_content_v2": new}}) in fleet.posts
+    # (with the buy side's seasons on the sell side, #75)
+    sent = {**new, "sell_tariff": {**new["sell_tariff"], "seasons": new["seasons"]}}
+    assert ("time_of_use_settings", {"tou_settings": {"tariff_content_v2": sent}}) in fleet.posts
     with pytest.raises(ValueError, match="non-empty"):
         await hass.async_add_executor_job(
             entry.runtime_data.coordinator.backends[0].get_client().set_tariff, {"tariff_content_v2": {}})

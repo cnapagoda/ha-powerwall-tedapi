@@ -42,7 +42,7 @@ What works depends on the Powerwall model and firmware. This page lists what is 
 | Energy flows, round-trip efficiency, capacity trend | ✅ | ✅ |
 | Per-phase voltage and meter sensors | ✅ where the gateway reports them | ✅ where the gateway reports them |
 | Wall Connector and tariff sensors (cloud backup) | ✅ | ✅ |
-| Writing the Tesla tariff (`set_tariff`) | ✅ written, read back and the original put back, through Tesla Fleet | ❓ reports welcome |
+| Writing the Tesla tariff (`set_tariff`) | ✅ written, read back and the original put back, through Tesla Fleet and a Tesla account sign-in; buy and sell price seen in the Tesla app | ❓ reports welcome |
 | VPP event sensors (cloud backup) | 🟡 seen through real VPP events on 26.42.2-s (thanks [@shaggyblue](https://github.com/shaggyblue)); the extra read at a listed event's start and end is new in 2.13.0 and not yet seen in an event | ❓ |
 | The Tesla app's Self-powered and Energy value figures (cloud backup) | ✅ match the Tesla app with a Tesla account sign-in; with only Tesla Fleet, Energy value lags behind the app; Teslemetry not yet tried | ❓ reports welcome |
 | Time-Based Control strategy | ✅ both choices taken and kept on 26.42.2; how much it changes charging isn't measured | ❓ reports welcome |

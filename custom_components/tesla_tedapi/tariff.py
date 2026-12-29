@@ -20,6 +20,7 @@ Monday has no toDayOfWeek, a free period no rate), so a missing field is 0.
 from __future__ import annotations
 
 from collections.abc import Callable
+import copy
 from datetime import date, datetime, timedelta
 from typing import Any
 
@@ -81,6 +82,27 @@ def normalize(tariff: Any) -> dict[str, Any] | None:
         "buy": _rates(tariff.get("energy_charges")),
         "sell": _rates(sell.get("energy_charges")),
     }
+
+
+def with_sell_seasons(tou_settings: dict[str, Any]) -> dict[str, Any]:
+    """A validated write payload, with the buy side's seasons copied into a
+    sell tariff that has prices but no seasons of its own. Tesla stores such
+    a sell tariff as it is, but the Tesla app then shows no sell price (#75,
+    seen 2026-12-29). The payload given is left as it is."""
+    content = tou_settings["tariff_content_v2"]
+    sell = content.get("sell_tariff")
+    if not isinstance(sell, dict) or sell.get("seasons") or not any(_rates(sell.get("energy_charges")).values()):
+        return tou_settings
+    return {"tariff_content_v2": {**content, "sell_tariff": {**sell, "seasons": copy.deepcopy(content["seasons"])}}}
+
+
+def sell_seasons_missing(wanted: dict[str, Any], shown: dict[str, Any] | None) -> bool:
+    """Whether Tesla shows a sell tariff without seasons where the wanted
+    tariff has sell prices with seasons: the same rates, but the Tesla app
+    shows no sell price until it is sent again (#75)."""
+    if not shown or not wanted.get("sell_seasons") or shown.get("sell_seasons"):
+        return False
+    return any(key[0] == "sell" for key in as_tesla_stores(wanted))
 
 
 def _side(norm: dict[str, Any], side: str) -> tuple[dict[str, dict[str, Any]], dict[str, dict[str, float]]]:

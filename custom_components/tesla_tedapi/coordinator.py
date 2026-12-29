@@ -2021,6 +2021,9 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             raise ServiceValidationError(translation_domain=DOMAIN, translation_key="tariff_invalid",
                                          translation_placeholders={"errors": "; ".join(errors)})
         warnings = tariff_mod.check_write(tou_settings)
+        # Sent with seasons on the sell side: without them the Tesla app
+        # shows no sell price (#75).
+        tou_settings = tariff_mod.with_sell_seasons(tou_settings)
         wanted = tariff_mod.normalize(tou_settings["tariff_content_v2"]) or {}  # validated: never empty
         unchanged = self._tariff_unchanged(wanted)
         if dry_run:
@@ -2055,7 +2058,8 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """Whether these are the rates last sent, or the ones Tesla shows."""
         if self._tariff_last_sent is not None and tariff_mod.as_tesla_stores(wanted) == self._tariff_last_sent:
             return True
-        return tariff_mod.same_rates(wanted, tariff_mod.normalize(self.tariff))
+        shown = tariff_mod.normalize(self.tariff)
+        return tariff_mod.same_rates(wanted, shown) and not tariff_mod.sell_seasons_missing(wanted, shown)
 
     def _tariff_add_pending(self, wanted: dict[str, Any]) -> None:
         self._tariff_pending = [*self._tariff_pending, (time.monotonic(), wanted)][-TARIFF_PENDING_MAX:]
