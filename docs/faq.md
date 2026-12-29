@@ -23,8 +23,11 @@ Yes, with a **signed connection without the customer login**: tick the box on th
 **Home Assistant can't reach my Powerwall on the network. Can I still use it?**
 Yes, with [cloud only](setup.md#d-cloud-only-no-local-connection): power, battery level, grid status, energy (kWh) from Tesla's history and the settings through a Tesla sign-in; with a registered key, the gateway's own readings through Tesla's cloud too, and optionally battery dispatch, max backup and going off-grid through it. A local connection can be added later.
 
+**Does it work with a Powerwall 2?**
+Yes, and users have tested it. On a Powerwall 2 with a Backup Gateway 1, readings, settings, force charge and discharge, max backup and going off-grid work over the signed connection on the home network. Another user reads five Powerwall 2s behind a Backup Gateway 2, with each battery's temperature, power and voltage. A Powerwall+ is expected to work too, but nobody has reported on one yet. The firmware versions are in [Compatibility](compatibility.md#firmware).
+
 **Does it work with more than one Powerwall?**
-Yes. Several Powerwalls and Expansion Packs behind one gateway are read together, and each can have its own device. A user runs it with four Powerwall 3s behind a Backup Gateway 2. See [Compatibility](compatibility.md#models).
+Yes. Several Powerwalls and Expansion Packs behind one gateway are read together, and each can have its own device. One user runs it with four Powerwall 3s behind a Backup Gateway 2, another with five Powerwall 2s. See [Compatibility](compatibility.md#models).
 
 **Does it still work on the latest Powerwall firmware?**
 Yes, as of December 2026. On a Powerwall 3 with firmware 26.34 to 26.42.2 everything runs locally. Firmware 27.2.0 refuses force charge and discharge on the local connection; readings, settings and max backup stay local, and force charge and discharge can go through Tesla's cloud (an option). [Compatibility](compatibility.md#firmware) lists each firmware that was reported.

@@ -27,6 +27,7 @@
 - **A battery calibration doesn't always end with a full battery.** On a Powerwall 3 one ended with the battery almost empty.
 - **New page: [Which Powerwall integration?](docs/comparison.md)** It compares this integration with Teslemetry, Tesla Fleet, Home Assistant's own Powerwall integration and Tesla Custom, and says where the others are the better choice.
 - **What works on which firmware, in short.** The README and [Compatibility](docs/compatibility.md#firmware) now start with a short, dated summary.
+- **Powerwall 2: what users have tested.** [Compatibility](docs/compatibility.md) now lists the Powerwall 2 as tested by users, with the firmware versions and gateways they reported. The FAQ answers whether it works with a Powerwall 2.
 - **New FAQ answers:** several Powerwalls, the latest firmware, the Powerwall 3's local connection, which integration to use, and whether the integration is maintained.
 
 ## 2.13.3
