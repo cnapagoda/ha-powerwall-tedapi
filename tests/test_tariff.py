@@ -231,6 +231,30 @@ def test_same_rates_allows_for_teslas_changes() -> None:
     assert not tariff.same_rates(wanted, other)
 
 
+def test_negative_rates_are_kept() -> None:
+    """Tesla stores negative rates and a buy rate below the sell rate as sent
+    (read back and seen in the Tesla app, 2026-12-30)."""
+    def rates(buy: dict, sell: dict) -> dict:
+        return tariff.normalize({"energy_charges": {"ALL": {"ALL": 0}, "S": buy},
+                                 "sell_tariff": {"energy_charges": {"ALL": {"ALL": 0}, "S": sell}}})
+
+    wanted = tariff.normalize({"energy_charges": {"ALL": {"rates": {"ALL": 0}},
+                                                  "S": {"rates": {"A": -0.02, "B": -0.04, "C": 0.10}}},
+                               "sell_tariff": {"energy_charges": {
+                                   "S": {"rates": {"A": -0.05, "B": 0.03, "C": 0.12}}}}})
+    assert tariff.same_rates(wanted, rates({"A": -0.02, "B": -0.04, "C": 0.10}, {"A": -0.05, "B": 0.03, "C": 0.12}))
+    # A read-back in the form Tesla used before still counts.
+    assert tariff.same_rates(wanted, rates({"B": 0.03, "C": 0.12}, {"B": 0.03, "C": 0.12}))
+    # Another negative price is another tariff: it is sent again.
+    assert not tariff.same_rates(wanted, rates({"A": -0.02, "B": -0.04, "C": 0.10}, {"A": -0.03, "B": 0.03, "C": 0.12}))
+    assert not tariff.same_rates(wanted, rates({"A": -0.01, "B": -0.04, "C": 0.10}, {"A": -0.05, "B": 0.03, "C": 0.12}))
+    assert tariff.check_write({"tariff_content_v2": {
+        "seasons": {"S": {"fromMonth": 1, "toMonth": 12, "fromDay": 1, "toDay": 31, "tou_periods": {
+            "A": {"periods": [{**ALL_WEEK, "fromHour": 0, "toHour": 0}]}}}},
+        "energy_charges": {"S": {"rates": {"A": -0.02}}},
+        "sell_tariff": {"energy_charges": {"S": {"rates": {"A": -0.05}}}}}}) == []
+
+
 def _write(**content) -> dict:
     return {"tariff_content_v2": content}
 
@@ -249,8 +273,7 @@ def test_check_write_warnings() -> None:
         energy_charges={"Summer": {"rates": {"A": -0.05, "C": 0.3}}, "Gone": {"rates": {"X": 1}}},
         sell_tariff={"energy_charges": {"Summer": {"rates": {"A": 0.1}}}}))
     expected = [
-        "buy rate Summer.A is negative (-0.05); Tesla stores 0",
-        "sell rate Summer.A (0.1) is above the buy rate (-0.05); Tesla raises the buy rate to match",
+        "sell rate Summer.A (0.1) is above the buy rate (-0.05)",
         "buy prices for season Gone, which isn't in seasons",
         "Summer.C has a buy price but no time periods",
         "Summer.B has time periods but no buy price (Tesla uses 0)",
@@ -356,6 +379,10 @@ async def test_set_tariff_mismatch_raises_repair(hass: HomeAssistant, fake_power
     _overdue(coordinator)
     await coordinator.async_refresh()
     assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is not None
+    # Tesla didn't apply it, so only_if_changed sends the same tariff again.
+    resp = await _call(hass, "set_tariff", tou_settings={"tariff_content_v2": V2}, dry_run=False,
+                       only_if_changed=True)
+    assert resp["status"] != "unchanged" and resp["backend"]
     # A later write that matches clears it.
     fake_powerwall.tariff_applied = None
     resp = await _call(hass, "set_tariff", tou_settings={"tariff_content_v2": V2}, dry_run=False)
@@ -423,9 +450,9 @@ async def test_read_back_waits_for_tesla(hass: HomeAssistant, fake_powerwall) ->
 async def test_dry_run_lists_warnings(hass: HomeAssistant, fake_powerwall) -> None:
     await _setup(hass, {**V1R, **ACCOUNT}, {"tesla_tariff": True})
     odd = copy.deepcopy(V2)
-    odd["energy_charges"]["Year"]["rates"]["OFF_PEAK"] = -0.05
+    odd["energy_charges"]["Year"]["rates"]["ON_PEAK"] = 0.01
     resp = await _call(hass, "set_tariff", tou_settings={"tariff_content_v2": odd})
-    assert resp["dry_run"] is True and any("negative" in w for w in resp["warnings"])
+    assert resp["dry_run"] is True and any("above the buy rate" in w for w in resp["warnings"])
 
 
 async def test_periodic_read_failure_keeps_last_value(hass: HomeAssistant, fake_powerwall) -> None:

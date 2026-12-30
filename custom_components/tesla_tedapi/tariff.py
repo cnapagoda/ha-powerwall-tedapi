@@ -102,7 +102,7 @@ def sell_seasons_missing(wanted: dict[str, Any], shown: dict[str, Any] | None) -
     shows no sell price until it is sent again (#75)."""
     if not shown or not wanted.get("sell_seasons") or shown.get("sell_seasons"):
         return False
-    return any(key[0] == "sell" for key in as_tesla_stores(wanted))
+    return any(key[0] == "sell" for key in as_sent(wanted))
 
 
 def _side(norm: dict[str, Any], side: str) -> tuple[dict[str, dict[str, Any]], dict[str, dict[str, float]]]:
@@ -228,10 +228,20 @@ def _resolve(table: dict[str, dict[str, float]], season: str, period: str) -> fl
     return None
 
 
+def as_sent(norm: dict[str, Any]) -> dict[tuple[str, str, str], float]:
+    """{(buy|sell, season, period): rate} as written, zero rates left out (a
+    rate Tesla doesn't list counts as 0, "ALL": 0 placeholders included).
+    Tesla keeps negative rates and a buy rate below the sell rate as they
+    are (read back and seen in the Tesla app, 2026-12-30)."""
+    out = {(side, s, p): round(r, 4) for side in ("buy", "sell")
+           for s, rates in norm[side].items() for p, r in rates.items()}
+    return {k: v for k, v in out.items() if v}
+
+
 def as_tesla_stores(norm: dict[str, Any]) -> dict[tuple[str, str, str], float]:
-    """{(buy|sell, season, period): rate} the way Tesla keeps them: negative
-    rates raised to 0, a buy rate below the sell rate raised to match, and
-    zero rates left out (Tesla drops them, "ALL": 0 placeholders included)."""
+    """The rates the way Tesla kept them until late 2026: negative rates
+    raised to 0, a buy rate below the sell rate raised to match, and zero
+    rates left out. A read-back in this form still counts as stored."""
     buy = {(s, p): max(r, 0.0) for s, rates in norm["buy"].items() for p, r in rates.items()}
     sell = {(s, p): max(r, 0.0) for s, rates in norm["sell"].items() for p, r in rates.items()}
     for (s, p), r in sell.items():
@@ -243,11 +253,13 @@ def as_tesla_stores(norm: dict[str, Any]) -> dict[tuple[str, str, str], float]:
 
 
 def same_rates(a: dict[str, Any] | None, b: dict[str, Any] | None) -> bool:
-    """Whether two normalised tariffs have the same buy and sell rates, once
-    Tesla's own changes are allowed for (see as_tesla_stores)."""
+    """Whether Tesla's tariff b holds the rates of the wanted tariff a: each
+    rate as it was sent, or as Tesla changed it before (see as_tesla_stores)."""
     if not a or not b:
         return False
-    return as_tesla_stores(a) == as_tesla_stores(b)
+    sent, changed, shown = as_sent(a), as_tesla_stores(a), as_sent(b)
+    return all(shown.get(key, 0) in (sent.get(key, 0), changed.get(key, 0))
+               for key in sent.keys() | changed.keys() | shown.keys())
 
 
 def _more(items: list[str], what: str) -> list[str]:
@@ -336,15 +348,14 @@ def _price_warnings(norm: dict[str, Any]) -> list[str]:
 
 
 def _rate_warnings(norm: dict[str, Any]) -> list[str]:
-    """What Tesla changes on its own: negative rates, sell above buy."""
-    out = [f"{side} rate {s}.{p} is negative ({r}); Tesla stores 0"
-           for side in ("buy", "sell") for s, rates in norm[side].items() for p, r in rates.items() if r < 0]
+    """Sell rates above the buy rate. Tesla stores them, and negative rates,
+    as they are."""
+    out = []
     for s, rates in norm["sell"].items():
         for p, r in rates.items():
             buy = _resolve(norm["buy"], s, p)
-            if buy is not None and max(r, 0.0) > max(buy, 0.0):
-                out.append(f"sell rate {s}.{p} ({r}) is above the buy rate ({buy}); "
-                           "Tesla raises the buy rate to match")
+            if buy is not None and r > buy:
+                out.append(f"sell rate {s}.{p} ({r}) is above the buy rate ({buy})")
     return out
 
 
