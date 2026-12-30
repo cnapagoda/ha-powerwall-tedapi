@@ -5,7 +5,7 @@ Thanks for helping. Bug reports, tests on other Powerwall hardware and pull requ
 ## Before you start
 
 - **Open an issue first** for anything bigger than a small fix, so we can agree on the approach.
-- **Safety comes first.** This integration controls real electrical equipment through interfaces Tesla does not document. A change that writes to the Powerwall needs a clear reason, a guard (confirm flag, battery level limit, time limit) and a test.
+- **Safety comes first.** This integration controls real electrical equipment. A change that writes to the Powerwall needs a clear reason, a guard (confirm flag, battery level limit, time limit) and a test.
 
 ## Development setup
 
@@ -36,7 +36,7 @@ The tests use a fake gateway and cloud (`tests/conftest.py`); they never talk to
 
 ## Branches and commits
 
-- Open pull requests against a feature branch (for example `feature/2.4.1`), not `main`. Releases are merged to `main` after a soak test.
+- Open pull requests against `main`. A merged change goes out with the next release, after a soak test on real hardware.
 - Write commit messages as plain sentences: a short summary line, then what changed and why. No generated footers or attribution lines.
 
 ## Testing on real hardware

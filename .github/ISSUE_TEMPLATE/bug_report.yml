@@ -12,14 +12,14 @@ body:
     id: version
     attributes:
       label: Integration version
-      placeholder: "2.10.0"
+      placeholder: "2.14.0"
     validations:
       required: true
   - type: input
     id: ha_version
     attributes:
       label: Home Assistant version
-      placeholder: "2026.10.1"
+      placeholder: "2026.12.4"
     validations:
       required: true
   - type: dropdown
@@ -29,6 +29,7 @@ body:
       options:
         - Powerwall 3
         - Powerwall 3 with Expansion Pack(s)
+        - Powerwall 3, three-phase
         - Powerwall 2
         - Powerwall+
         - Several Powerwalls
@@ -40,7 +41,7 @@ body:
     attributes:
       label: Powerwall firmware
       description: The **Firmware version** sensor, or the Tesla app.
-      placeholder: "26.34.1"
+      placeholder: "26.42.2"
     validations:
       required: true
   - type: dropdown
@@ -51,6 +52,7 @@ body:
         - Signed (v1r), home network address
         - Signed (v1r), Powerwall Wi-Fi hotspot
         - Wi-Fi password
+        - Cloud only (no local connection)
     validations:
       required: true
   - type: dropdown
@@ -87,5 +89,5 @@ body:
     id: logs
     attributes:
       label: Debug log
-      description: "Attach **Download diagnostics** first (it's redacted). For a log, turn on **Enable debug logging** on the integration's page (or set `custom_components.tesla_tedapi: debug` and `aiopytedapi: debug` under `logger:`), reproduce, and paste the relevant lines. Don't add `pypowerwall: debug` unless asked: it logs the gateway's data unredacted (customer details, serial numbers)."
+      description: "Attach **Download diagnostics** first (it's redacted). For a log, turn on **Enable debug logging** on the integration's page (or set `custom_components.tesla_tedapi: debug` and `aiopytedapi: debug` under `logger:`), reproduce, and paste the relevant lines. Check them for anything private first."
       render: text
