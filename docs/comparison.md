@@ -45,7 +45,7 @@ Several Home Assistant integrations work with a Tesla Powerwall. They do differe
 
 - **Tesla vehicles.** This integration is for the Powerwall. For a car, use Teslemetry, Tesla Fleet or Tesla Custom, and keep it next to this one.
 - **Built into Home Assistant.** Teslemetry, Tesla Fleet and Tesla Powerwall need nothing from the Marketplace (HACS).
-- **Track record.** They have been in use for years. This integration had its first release in October 2026 and is maintained by one person.
+- **Track record.** They have been in use for years. This integration had its first release in October 2026. It has one lead maintainer, with code contributions and hardware and firmware reports from its users.
 - **A company behind it.** Teslemetry is a paid service with its own support.
 - **Updates pushed from the cloud.** Teslemetry gets new values sent to it. This integration reads the Powerwall every 30 seconds (5 seconds with fast polling) on the local connection, and every 1 to 5 minutes on cloud only.
 - **The simplest start.** With the others' default setup there is no gateway password to find and no switch to press. This integration's cloud-only setup is as short, but the local connection takes those two steps.

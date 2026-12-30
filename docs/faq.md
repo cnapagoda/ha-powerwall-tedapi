@@ -102,7 +102,7 @@ The [blueprints](automations.md#blueprints) can discharge during price spikes. W
 This one if you want local readings and control, alerts, outage history and price automations with no subscription. Teslemetry or Tesla Fleet if you also want your Tesla vehicles in the same integration; they can run next to this one. [Which Powerwall integration?](comparison.md) has the full comparison, including where the others are stronger.
 
 **Is it still maintained?**
-Yes. Releases are listed on the [releases page](https://github.com/cnapagoda/ha-powerwall-tedapi/releases), each with what was tested on a real Powerwall and what was not. It is maintained by one person, with hardware and firmware reports from users.
+Yes. Releases are listed on the [releases page](https://github.com/cnapagoda/ha-powerwall-tedapi/releases), each with what was tested on a real Powerwall and what was not. It is developed in the open with its users: several have contributed code (new sensors and fixes), and more send hardware and firmware reports.
 
 **Can I keep Tesla Fleet or Teslemetry?**
 Yes. This integration signs in to Tesla Fleet or Teslemetry on its own for the cloud backup and key registration, so the two don't affect each other. See [Migrating](migration.md).
