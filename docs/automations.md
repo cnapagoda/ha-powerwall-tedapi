@@ -122,7 +122,7 @@ Tesla's own Time-Based Control may suit you better: it needs no dispatch. Put yo
 <details>
 <summary><b>Dynamic price tariff</b></summary>
 
-Every 30 minutes it turns a price forecast into Tesla's tariff for the next 24 hours (48 half hours) and sends it with `set_tariff`. It skips unchanged rates and refuses a forecast with more than 10 of 48 half hours missing.
+Every 30 minutes it turns a price forecast into Tesla's tariff for the next 24 hours (48 half hours) and sends it with `set_tariff`. It skips unchanged rates. Half hours the forecast doesn't reach take the last known price, and nothing is sent when more of them are missing than you allow.
 
 | Input | Default | |
 |---|---|---|
@@ -134,6 +134,7 @@ Every 30 minutes it turns a price forecast into Tesla's tariff for the next 24 h
 | Start key / End key / Price key | `start_time` / `end_time` / `per_kwh` | Octopus Energy: `start`, `end`, `value_inc_vat`. Nord Pool: `start`, `end`, `value`. |
 | Price scale | 1 | Multiplies every price, for example `0.01` for a feed in cents per kWh. |
 | Tariff name | Dynamic prices | |
+| Half hours without a price | 24 | How many of the 48 the forecast may leave out. Amber's forecast often reaches 15 to 20 hours ahead. |
 | Dry run | On | Shows a notification with what would be sent. Turn it off once it looks right. |
 
 Put the Powerwall in Time-Based Control yourself. Don't combine it with the dispatch blueprints.

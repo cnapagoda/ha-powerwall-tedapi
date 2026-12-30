@@ -294,7 +294,7 @@ async def test_dynamic_price_tariff(hass: HomeAssistant, blueprint_dir, freezer)
     assert rates["PERIOD_17_00"] == 0.30 and feed["PERIOD_17_00"] == -0.02
     assert rates["PERIOD_16_00"] == 0.75 and feed["PERIOD_16_00"] == 0.10  # past the forecast: the last known price
     # Every slot priced from the forecast: no gaps, no stale prices.
-    assert not tariff.check_write(tou) or all("negative" in w for w in tariff.check_write(tou))
+    assert tariff.check_write(tou) == []
 
 
 @pytest.mark.parametrize("expected_lingering_timers", [True])  # the 30-minute trigger
@@ -313,6 +313,29 @@ async def test_dynamic_price_tariff_refuses_a_thin_forecast(hass: HomeAssistant,
     await hass.async_block_till_done()
     assert calls["set_tariff"] == []
     assert "without a price" in notes["create"][0].data["message"]
+
+
+@pytest.mark.parametrize("expected_lingering_timers", [True])  # the 30-minute trigger
+@pytest.mark.parametrize(("allowed", "sent"), [(None, 1), (10, 0)])
+async def test_dynamic_price_tariff_short_forecast(hass: HomeAssistant, blueprint_dir, freezer,
+                                                   allowed: int | None, sent: int) -> None:
+    """A forecast 15.5 hours long (Amber's at midday) leaves 17 half hours
+    out: sent with the default of 24, not with 10 allowed."""
+    await hass.config.async_set_time_zone("Australia/Adelaide")
+    freezer.move_to("2026-11-01T05:59:40+00:00")
+    start = dt_util.utcnow().replace(minute=30, second=0, microsecond=0)
+    for entity, price in (("sensor.amber_general_forecast", 0.2), ("sensor.amber_feed_in_forecast", -0.03)):
+        hass.states.async_set(entity, str(price), {"forecasts": _amber(start, 31, 30, lambda k, p=price: p)})
+    calls = _calls(hass, DOMAIN, "set_tariff")
+    inputs = {"powerwall": "entry1", "dry_run": False, **({} if allowed is None else {"max_missing": allowed})}
+    await _automation(hass, "dynamic_price_tariff.yaml", inputs)
+    freezer.tick(timedelta(seconds=40))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert len(calls["set_tariff"]) == sent
+    if sent:
+        rates = calls["set_tariff"][0].data["tou_settings"]["tariff_content_v2"]["sell_tariff"]["energy_charges"]
+        assert set(rates["Summer"]["rates"].values()) == {-0.03}
 
 
 async def _later(hass: HomeAssistant, minutes: int) -> None:

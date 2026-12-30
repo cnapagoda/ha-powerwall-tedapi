@@ -42,7 +42,7 @@ What works depends on the Powerwall model and firmware. This page lists what is 
 | Energy flows, round-trip efficiency, capacity trend | ✅ | ✅ |
 | Per-phase voltage and meter sensors | ✅ where the gateway reports them | ✅ where the gateway reports them |
 | Wall Connector and tariff sensors (cloud backup) | ✅ | ✅ |
-| Writing the Tesla tariff (`set_tariff`) | ✅ written, read back and the original put back, through Tesla Fleet and a Tesla account sign-in; buy and sell price seen in the Tesla app | ❓ reports welcome |
+| Writing the Tesla tariff (`set_tariff`) | ✅ written, read back and the original put back, through Tesla Fleet and a Tesla account sign-in; buy and sell price, also negative ones, seen in the Tesla app; a tariff built as the Dynamic price tariff blueprint builds it (48 half hours) too | ❓ reports welcome |
 | VPP event sensors (cloud backup) | 🟡 seen through real VPP events on 26.42.2-s (thanks [@shaggyblue](https://github.com/shaggyblue)); the extra read at a listed event's start and end is new in 2.13.0 and not yet seen in an event | ❓ |
 | The Tesla app's Self-powered and Energy value figures (cloud backup) | ✅ match the Tesla app with a Tesla account sign-in; with only Tesla Fleet, Energy value lags behind the app; Teslemetry not yet tried | ❓ reports welcome |
 | Time-Based Control strategy | ✅ both choices taken and kept on 26.42.2; how much it changes charging isn't measured | ❓ reports welcome |
@@ -50,7 +50,8 @@ What works depends on the Powerwall model and firmware. This page lists what is 
 | Health checks (**Grid OK**, **Grid contactor closed**, …) and **Grid code** | ✅ read on 26.42.2 while on the grid | ❓ reports welcome |
 | Home frequency | ✅ read on 26.42.2 (equal to the grid's while connected; not yet watched during an outage) | ❓ reports welcome |
 | Solar input state | 🟡 not yet seen on a real system | — |
-| An off-grid run started in the Tesla app isn't counted as an outage | 🟡 built from off-grid runs recorded on 26.42.2; a real outage hasn't happened since to check the other side | ❓ |
+| An off-grid run started in the Tesla app isn't counted as an outage | 🟡 built from off-grid runs recorded on 26.42.2; a real power cut (main switch off for 15 minutes) was counted as an outage on 26.42.2 | ❓ |
+| No false problem during a power cut | ✅ tested on 26.42.2 with the main switch off for 15 minutes: **Problem** stayed off and no entity became unavailable | ❓ |
 | Sudden capacity drop notice | 🟡 no real drop seen yet | 🟡 no real drop seen yet |
 | Load programs (Backup Switch, smart breakers) | ❓ not tested on real hardware; reports welcome | ❓ |
 | Go off-grid with `black_start` | ❓ not tested on a real Powerwall | ❓ |

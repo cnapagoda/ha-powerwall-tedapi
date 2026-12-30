@@ -16,8 +16,7 @@ blueprint:
     Needs the Tesla tariff (cloud) option and a cloud backup. Put the
     Powerwall in Time-Based Control yourself. Unchanged rates aren't sent
     again. Don't combine with Amber
-    SmartShift or PowerSync. Tesla stores negative prices as 0 and raises a buy
-    price below the sell price. Each write is a cloud command (on Teslemetry it
+    SmartShift or PowerSync. Each write is a cloud command (on Teslemetry it
     counts on your plan). Start with a dry run.
   domain: automation
   source_url: https://github.com/cnapagoda/ha-powerwall-tedapi/blob/main/blueprints/automation/tesla_tedapi/dynamic_price_tariff.yaml
@@ -85,6 +84,18 @@ blueprint:
       default: Dynamic prices
       selector:
         text:
+    max_missing:
+      name: Half hours without a price
+      description: >-
+        How many of the 48 half hours the forecast may leave without a price.
+        They take the last known price. With more than this, nothing is sent.
+      default: 24
+      selector:
+        number:
+          min: 0
+          max: 47
+          step: 1
+          mode: box
     dry_run:
       name: Dry run
       description: Only build the tariff and show Tesla's warnings; send nothing.
@@ -112,7 +123,7 @@ variables:
   price_scale: !input price_scale
   tariff_name: !input tariff_name
   dry_run: !input dry_run
-  max_missing: 10
+  max_missing: !input max_missing
   # [[start ts, end ts, price], ...] for one entity.
   buy_intervals: >-
     {% set ns = namespace(out=[]) %}
@@ -210,7 +221,7 @@ variables:
 actions:
   - if:
       - condition: template
-        value_template: "{{ missing | int > max_missing }}"
+        value_template: "{{ missing | int > max_missing | int }}"
     then:
       - action: persistent_notification.create
         data:

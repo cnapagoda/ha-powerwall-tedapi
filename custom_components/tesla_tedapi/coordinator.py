@@ -2037,7 +2037,7 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         backend = await self.hass.async_add_executor_job(self._write_tariff, tou_settings)
         _LOGGER.info("Tesla tariff written through %s", backend.label)
         self._tariff_wanted = wanted
-        self._tariff_last_sent = tariff_mod.as_tesla_stores(wanted)
+        self._tariff_last_sent = tariff_mod.as_sent(wanted)
         waits = {"full": TARIFF_READBACK_WAITS, "once": (TARIFF_READBACK_ONCE_SECONDS,)}.get(read_back, ())
         confirmed = await self._read_back_tariff(backend, waits) if waits else False
         if confirmed:
@@ -2056,7 +2056,7 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     def _tariff_unchanged(self, wanted: dict[str, Any]) -> bool:
         """Whether these are the rates last sent, or the ones Tesla shows."""
-        if self._tariff_last_sent is not None and tariff_mod.as_tesla_stores(wanted) == self._tariff_last_sent:
+        if self._tariff_last_sent is not None and tariff_mod.as_sent(wanted) == self._tariff_last_sent:
             return True
         shown = tariff_mod.normalize(self.tariff)
         return tariff_mod.same_rates(wanted, shown) and not tariff_mod.sell_seasons_missing(wanted, shown)
@@ -2093,6 +2093,7 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     def _tariff_mismatch(self, backend: str) -> None:
         _LOGGER.warning("Tesla tariff written through %s, but the rates read back differ", backend)
         self._tariff_pending, self._tariff_check_at = [], None
+        self._tariff_last_sent = None  # not applied: only_if_changed sends it again
         issue_id = f"tariff_write_{self.config_entry.entry_id}"
         self._write_issues.add(issue_id)
         ir.async_create_issue(self.hass, DOMAIN, issue_id, is_fixable=False,
