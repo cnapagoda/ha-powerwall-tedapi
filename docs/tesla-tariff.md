@@ -87,6 +87,19 @@ tariff_content_v2:
         OFF_PEAK: 0.15          # buy price per kWh
         ON_PEAK: 0.45
   sell_tariff:
+    seasons:                    # optional: left out, the buy seasons above are sent
+      Summer:
+        fromMonth: 1
+        toMonth: 12
+        fromDay: 1
+        toDay: 31
+        tou_periods:
+          OFF_PEAK:
+            periods:
+              - {fromDayOfWeek: 0, toDayOfWeek: 6, fromHour: 21, fromMinute: 0, toHour: 16, toMinute: 0}
+          ON_PEAK:
+            periods:
+              - {fromDayOfWeek: 0, toDayOfWeek: 6, fromHour: 16, fromMinute: 0, toHour: 21, toMinute: 0}
     energy_charges:
       ALL:
         rates: {ALL: 0}
@@ -103,7 +116,7 @@ How the fields work:
 | `seasons.<name>` | `fromMonth`/`toMonth` (1–12) and `fromDay`/`toDay`. A season can wrap over the new year. |
 | `tou_periods.<period>.periods` | A list of time ranges. Days of the week count from **Monday = 0** to Sunday = 6. A range whose end is before its start runs over midnight; a range with the same start and end covers the whole day. |
 | `energy_charges.<season>.rates.<period>` | The buy price. `ALL` is a fallback for any season or period. |
-| `sell_tariff.energy_charges` | The sell prices, in the same layout. Without it, no feed-in rates are sent. The sell tariff can have its own `seasons`. Without them, the buy side's seasons are sent with it: the Tesla app shows no sell price for a sell tariff that has no seasons. |
+| `sell_tariff.energy_charges` | The sell prices, in the same layout. Without it, no feed-in rates are sent. The sell tariff can have its own `seasons`, in the same layout as the buy side's. Without them, the buy side's seasons are sent with it: the Tesla app shows no sell price for a sell tariff that has no seasons. |
 
 ### Always start with a dry run
 
