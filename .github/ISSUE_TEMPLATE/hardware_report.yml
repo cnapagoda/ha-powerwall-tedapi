@@ -26,14 +26,14 @@ body:
     id: firmware
     attributes:
       label: Powerwall firmware
-      placeholder: "26.34.3"
+      placeholder: "26.42.2"
     validations:
       required: true
   - type: input
     id: version
     attributes:
       label: Integration version
-      placeholder: "2.10.0"
+      placeholder: "2.14.0"
     validations:
       required: true
   - type: dropdown
@@ -59,6 +59,7 @@ body:
         - Signed (v1r), home network address
         - Signed (v1r), Powerwall Wi-Fi hotspot
         - Wi-Fi password
+        - Cloud only (no local connection)
     validations:
       required: true
   - type: dropdown
@@ -91,6 +92,9 @@ body:
         - label: Diagnostic entities (health checks, Grid code, Home frequency, component firmware)
         - label: The Tesla app's Self-powered and Energy value sensors (cloud backup)
         - label: Battery commands through Tesla's cloud (cloud only, or firmware that refuses them locally)
+        - label: Battery calibration sensors (Battery calibration waiting, Battery calibrating) and the Delay battery calibration button
+        - label: Grid outage sensors during a real power cut
+        - label: Tesla tariff (reading it, or writing one with set_tariff; cloud backup)
   - type: checkboxes
     id: unconfirmed
     attributes:
@@ -101,8 +105,9 @@ body:
         - label: "Powerwall 2 with a Backup Gateway 2: the signed connection, changing settings and battery dispatch"
         - label: "Several Powerwall 3s: inverter temperatures of the followers (Inverter 2 …)"
         - label: "Wall Connector: the Wall Connector energy today sensor against the Tesla app"
+        - label: "Mark calibration as done: pressed while a calibration was waiting"
         - label: "Powerwall 3 three-phase: per-phase readings and battery dispatch"
-        - label: "Firmware 27.x: battery dispatch, max backup and going off-grid over the local connection"
+        - label: "Firmware 27.x: going off-grid and reconnecting"
         - label: "Firmware 27.x: Grid status and Grid connected during a real outage"
         - label: "Powerwall 2 / Powerwall+: Time-Based Control strategy, health checks, registered keys, site limits"
         - label: "Backup Switch or smart breakers: the Load programs sensor"
