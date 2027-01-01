@@ -1,0 +1,99 @@
+site_name: Tesla Powerwall TEDAPI
+site_description: Local monitoring and control of a Tesla Powerwall in Home Assistant.
+site_url: https://cnapagoda.github.io/ha-powerwall-tedapi/
+repo_url: https://github.com/cnapagoda/ha-powerwall-tedapi
+repo_name: cnapagoda/ha-powerwall-tedapi
+edit_uri: edit/main/docs/
+docs_dir: docs
+use_directory_urls: false
+hooks:
+  - site_src/hooks.py
+
+theme:
+  name: material
+  features:
+    - navigation.sections
+    - navigation.top
+    - navigation.footer
+    - search.highlight
+    - search.suggest
+    - content.code.copy
+    - content.action.edit
+    - toc.follow
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: red
+      accent: red
+      toggle:
+        icon: material/weather-night
+        name: Dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: red
+      accent: red
+      toggle:
+        icon: material/weather-sunny
+        name: Light mode
+  icon:
+    logo: material/home-battery
+    repo: fontawesome/brands/github
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - pymdownx.details
+  - pymdownx.superfences
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.inlinehilite
+  - pymdownx.tasklist:
+      custom_checkbox: true
+  - pymdownx.emoji:
+      emoji_index: !!python/name:material.extensions.emoji.twemoji
+      emoji_generator: !!python/name:material.extensions.emoji.to_svg
+  - toc:
+      permalink: true
+      slugify: !!python/object/apply:pymdownx.slugs.slugify
+        kwds:
+          case: lower
+
+validation:
+  links:
+    anchors: warn
+    not_found: warn
+    unrecognized_links: warn
+
+nav:
+  - Home: README.md
+  - Getting started:
+      - Quick start: quick-start.md
+      - Setup in detail: setup.md
+      - Configuration: configuration.md
+      - Which Powerwall integration?: comparison.md
+      - Migrating from another integration: migration.md
+  - Using it:
+      - Energy dashboard: energy-dashboard.md
+      - Dashboards: dashboards.md
+      - Automations and blueprints: automations.md
+      - Alerts: alerts.md
+      - Tesla tariff: tesla-tariff.md
+      - Predbat: predbat.md
+      - EMHASS: emhass.md
+      - HAEO: haeo.md
+      - evcc: evcc.md
+  - Reference:
+      - Entities: entities.md
+      - Actions: actions.md
+      - Events: events.md
+      - MQTT: mqtt.md
+      - Cloud backup: cloud-backup.md
+      - Dropped settings: dropped-settings.md
+      - How it works and limitations: how-it-works.md
+  - Help:
+      - Safety: safety.md
+      - Troubleshooting: troubleshooting.md
+      - FAQ: faq.md
+      - Compatibility: compatibility.md
