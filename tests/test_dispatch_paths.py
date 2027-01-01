@@ -289,8 +289,9 @@ async def test_end_timer_after_stop(hass: HomeAssistant, fake_powerwall) -> None
     entry = await _setup(hass, V1R)
     session = entry.runtime_data.dispatch
     await _dispatch(hass, seconds=90)
+    state = session.state
     await hass.services.async_call(DOMAIN, "resume_battery_operation", {}, blocking=True)
-    await session._async_at_end(dt_util.utcnow())  # late timer: nothing to do
+    await session._async_at_end(state, dt_util.utcnow())  # late timer: nothing to do
     await session._async_tick(dt_util.utcnow())
     assert local(fake_powerwall).resumes == 1
 

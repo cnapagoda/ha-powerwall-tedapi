@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **Battery dispatches can now be extended as they expire.** The previous timer leaves an accepted replacement running. Expired renewals are skipped, and a failed renewal at expiry no longer prevents the final resume attempt. Stopping a dispatch also cancels extensions waiting to be sent.
+- **Dispatches use the latest battery readings.** A charge reaching its limit no longer cancels a replacement discharge that can still run. A queued freeze uses the latest home load, solar power and battery level when it sends. A stop or unload during the initial command reports the correct end reason.
+- **Grid charging stays on when one charge replaces another.** If the integration turned Grid charging on, it keeps it on while the replacement waits for a fresh battery reading, an earlier command or the Powerwall's reply. If the replacement fails or is cancelled, the integration turns it back off once no charge is running or pending. The log now explains why a replacement was discarded.
+
 ## 2.14.0
 
 ### New

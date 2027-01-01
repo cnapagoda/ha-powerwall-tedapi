@@ -61,9 +61,10 @@ How a dispatch runs:
 
 - The command is sent in steps of at most **2 minutes** and renewed every 30 seconds. When Home Assistant stops or restarts, the dispatch ends straight away (reason `unloaded`). If it crashes, hangs or loses power, the Powerwall goes back to normal within 2 minutes.
 - When the time is up or a limit is reached, the battery is handed back. Limits are checked on every reading.
-- A new call replaces a running dispatch.
+- A new call replaces a running dispatch. If the previous dispatch expires while the Powerwall is answering the new request, its timer leaves an accepted replacement running. If the request fails, the previous dispatch still expires. Stopping a dispatch also cancels extensions waiting to be sent.
 - The call is refused if the battery is already past the limit.
-- A charge draws from the grid only while **Grid charging** is on. With it off, the battery charges from solar only, and the integration logs a warning when the charge starts. With the option **Turn on grid charging for a charge** on, the charge turns it on instead, and off again when it ends.
+- A charge draws from the grid only while **Grid charging** is on. With it off, the battery charges from solar only, and the integration logs a warning when the charge starts. The option **Turn on grid charging for a charge** lets the integration turn it on for the charge. The integration leaves it alone if it was already on or you change it during the charge.
+- If the integration turned **Grid charging** on, it keeps it on while a replacement charge waits for a fresh battery reading, an earlier command or a reply from the Powerwall. For example, if you raise the limit from 80% to 90% just as the battery reaches 80%, an accepted replacement keeps the setting on until the new charge ends. If the replacement fails or is cancelled, the integration turns the setting back off once no charge is running or pending.
 - **Dispatch active** shows the running dispatch, and [`tesla_tedapi_dispatch_ended`](events.md#tesla_tedapi_dispatch_ended) fires when it ends.
 - Some changes reload the integration, which ends a running dispatch: [which ones](configuration.md#settings). The other settings apply straight away.
 
@@ -165,7 +166,7 @@ data:
 
 ## `tesla_tedapi.resume_battery_operation`
 
-End a dispatch now and hand the battery back to the Powerwall's normal mode. It also clears a dispatch left over from before a restart, so it's safe to call any time. The **Stop battery dispatch** [button](entities.md#buttons) does the same.
+End a dispatch now and hand the battery back to the Powerwall's normal mode. This also cancels requests waiting for a battery reading or an earlier command. Cancelling a Home Assistant task alone may leave a command already sent to the Powerwall running until it expires. Use this action or the **Stop battery dispatch** [button](entities.md#buttons) to stop it. It's safe to call even after a restart.
 
 ```yaml
 action: tesla_tedapi.resume_battery_operation
