@@ -7,6 +7,7 @@ backup: a Tesla account linked here (Owner API), a Fleet API sign-in made here
 from __future__ import annotations
 
 import asyncio
+from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
@@ -14,6 +15,7 @@ import functools
 import logging
 import math
 import os
+import threading
 import time
 from typing import TYPE_CHECKING, Any, TypeGuard
 
@@ -777,6 +779,12 @@ class TedapiRuntimeData:
 type TedapiConfigEntry = ConfigEntry[TedapiRuntimeData]
 
 
+def _log_late_write_error(task: asyncio.Task[None]) -> None:
+    """A write whose caller was cancelled: its error has nowhere else to go."""
+    if not task.cancelled() and task.exception() is not None:
+        _LOGGER.warning("Grid charging write failed after its caller was stopped: %s", scrub(task.exception()))
+
+
 class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     """Polls the gateway; the Tesla cloud backs up settings when local fails."""
 
@@ -900,6 +908,16 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # grid charging): the last value set or seen, written back when missing.
         # Also Time-Based Control's strategy, once it was chosen here.
         self.wanted: dict[str, Any] = dict.fromkeys((*DROPPABLE_SETTINGS, TOU_STRATEGY))
+        # A write of a setting and a write-back of the same setting take turns
+        # (both run in worker threads). _write_count goes up when a write
+        # starts and again when it ends, so a reading that began before a
+        # write can tell: it doesn't write the old value back over the new
+        # one, and it shows what was written rather than what it read.
+        self._setting_locks: defaultdict[str, threading.Lock] = defaultdict(threading.Lock)
+        self._write_count: defaultdict[str, int] = defaultdict(int)
+        self._write_count_at_read: dict[str, int] = {}
+        self._written: dict[str, tuple[Any, int]] = {}  # local writes: value, count when done
+        self._cloud_writes_seen = 0  # goes up with every write: see _forget_cloud_values
         # A charge dispatch turned Grid charging on (option "Turn on grid
         # charging for a charge", 2.9.0): it's turned off again when the
         # dispatch ends, also after a restart. Cleared when anyone else
@@ -1373,8 +1391,13 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             # Before any setting is read or written back.
             raise WrongGateway("the gateway at this address is a different Powerwall")
 
+        self._write_count_at_read = dict(self._write_count)
         control = self._read_control(pw) if self.control_enabled else {}
         config = self._read_config(pw) if self.control_enabled else None
+        for key in CONTROL_KEYS:
+            written = self._written.get(key)
+            if key in control and written is not None and written[1] > self._write_count_at_read.get(key, 0):
+                control[key] = written[0]  # written after this reading began
         site_info = config["site_info"] if config is not None else None
         missing = self._check_dropped(pw, control, site_info) if site_info is not None and not readonly else {}
         soe_value = round(soe, 1) if isinstance(soe, (int, float)) else None
@@ -1472,6 +1495,7 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return backend.cache[1]
         if backend.failing and not check:
             return {}
+        seen = self._cloud_writes_seen
         try:
             values = self._read_control_from(backend.get_client())
         except Exception as err:  # noqa: BLE001
@@ -1482,7 +1506,8 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             backend.cache = (now, {})
             return {}
         if any(v is not None for v in values.values()):
-            backend.cache = (now, values)
+            if self._cloud_writes_seen == seen:  # else a write came meanwhile: read again next time
+                backend.cache = (now, values)
             backend.note_ok(dt_util.utcnow())
         else:
             # Logged in but every read failed, e.g. a refreshed token the
@@ -1548,7 +1573,7 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         signed connection, it is written back."""
         field, default = DROPPABLE_SETTINGS[key]
         if site_info.get(field) is not None:
-            if control.get(key) is not None:
+            if control.get(key) is not None and not self._written_since_read(key):
                 self.wanted[key] = control[key]
             return False
         if self.wanted[key] is None and self.cloud_enabled:
@@ -1559,11 +1584,27 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return False  # nothing set, or the same as the default
         control[key] = wanted
         setter = pw.set_grid_export if key == "grid_export" else pw.set_grid_charging
-        return not self._restore(key, key.replace("_", " "), wanted, lambda: setter(wanted))
+        restored = self._restore(key, key.replace("_", " "), wanted, lambda: setter(wanted))
+        if self._written_since_read(key) and self.wanted[key] is not None:
+            control[key] = self.wanted[key]  # set from here meanwhile: that one shows
+        return not restored
+
+    def _written_since_read(self, key: str) -> bool:
+        """Whether a write of this setting started or ended since the reading
+        in hand began: what that reading says about it is out of date."""
+        return self._write_count[key] != self._write_count_at_read.get(key, 0)
 
     def _restore(self, key: str, name: str, wanted: Any, write: Callable[[], Any]) -> bool:
         """Write a setting the gateway dropped back (the restore option, a
         signed connection), at most once per wait. True when it was written."""
+        with self._setting_locks[key]:
+            if self._written_since_read(key):
+                # Set from here since the config was read: writing the earlier
+                # value back would undo that. The next reading decides.
+                return False
+            return self._restore_now(key, name, wanted, write)
+
+    def _restore_now(self, key: str, name: str, wanted: Any, write: Callable[[], Any]) -> bool:
         last = self._restore_at.get(key)
         wait = self._restore_wait.get(key, RESTORE_MIN_SECONDS)
         if not (self.restore_settings and self._conn_mode == MODE_V1R
@@ -1601,7 +1642,7 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         strategy = config.get("strategy") if config is not None and self.local_commands else None
         value = strategy.get("TOU_mode") if isinstance(strategy, dict) else None
         if isinstance(value, str) and value:
-            if self.wanted[TOU_STRATEGY] is not None:
+            if self.wanted[TOU_STRATEGY] is not None and not self._written_since_read(TOU_STRATEGY):
                 self.wanted[TOU_STRATEGY] = value  # changed elsewhere since: that one counts now
             return {TOU_STRATEGY: value, f"{TOU_STRATEGY}_missing": False}
         wanted = self.wanted[TOU_STRATEGY]
@@ -1609,6 +1650,8 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return {TOU_STRATEGY: None, f"{TOU_STRATEGY}_missing": False}
         restored = not readonly and self._restore(TOU_STRATEGY, "Time-Based Control strategy", wanted,
                                                   lambda: self._write_tou_strategy(pw, wanted))
+        if self._written_since_read(TOU_STRATEGY) and self.wanted[TOU_STRATEGY] is not None:
+            wanted = self.wanted[TOU_STRATEGY]  # chosen here meanwhile
         return {TOU_STRATEGY: wanted, f"{TOU_STRATEGY}_missing": not restored}
 
     @staticmethod
@@ -1830,9 +1873,23 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         cloud backup in order until one accepts it. Returns the backup's name
         when the cloud took it. kind names the setting in the command results;
         None for the cloud's own settings, which the gateway is never asked."""
-        local = kind is not None
+        self._forget_cloud_values()
+        try:
+            return self._write_now(what, write, kind)
+        finally:
+            # Again: a cloud read that began during the write may hold the
+            # values from before it.
+            self._forget_cloud_values()
+
+    def _forget_cloud_values(self) -> None:
+        """Drop what the cloud backups last said, and keep a cloud read on
+        its way from storing its answer (_cloud_writes says a write came)."""
+        self._cloud_writes_seen += 1
         for backend in self.backends:
             backend.cache = backend.extras = None
+
+    def _write_now(self, what: str, write: Any, kind: str | None) -> str | None:
+        local = kind is not None
         if not (self.control_enabled if local else self.cloud_enabled):
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="settings_need_control")
         # The Wi-Fi password session cannot change settings; the gateway accepts
@@ -1879,12 +1936,22 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         raise HomeAssistantError(translation_domain=DOMAIN, translation_key="write_failed")
 
     def _write_setting(self, key: str, what: str, value: Any, write: Any) -> None:
-        self.cloud_writes.pop(key, None)
-        backend = self._write(what, write, key)
-        if backend is not None:
-            now = time.monotonic()
-            self.cloud_writes[key] = CloudWrite(what, value, backend, now + CLOUD_VERIFY_SECONDS,
-                                                now + CLOUD_VERIFY_TIMEOUT_SECONDS)
+        self._write_count[key] += 1
+        try:
+            with self._setting_locks[key]:
+                self._written.pop(key, None)
+                self.cloud_writes.pop(key, None)
+                backend = self._write(what, write, key)
+                if backend is not None:
+                    now = time.monotonic()
+                    self.cloud_writes[key] = CloudWrite(what, value, backend, now + CLOUD_VERIFY_SECONDS,
+                                                        now + CLOUD_VERIFY_TIMEOUT_SECONDS)
+                if key in DROPPABLE_SETTINGS:
+                    self.wanted[key] = value
+                if backend is None:
+                    self._written[key] = (value, self._write_count[key] + 1)
+        finally:
+            self._write_count[key] += 1
 
     def _set_mode(self, mode: str) -> None:
         self._write_setting("operation_mode", f"Operation mode set to {mode}", mode,
@@ -1899,12 +1966,10 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # A real bool: the local path does bool(mode), so "off" would enable.
         self._write_setting("grid_charging", f"Grid charging set to {'on' if enabled else 'off'}",
                             bool(enabled), lambda pw: pw.set_grid_charging(bool(enabled)))
-        self.wanted["grid_charging"] = bool(enabled)
 
     def _set_grid_export(self, mode: str) -> None:
         self._write_setting("grid_export", f"Grid export set to {mode}", mode,
                             lambda pw: pw.set_grid_export(mode))
-        self.wanted["grid_export"] = mode
 
     def _set_solar_curtailment(self, enabled: bool) -> None:
         """Experimental: Tesla's on-grid solar curtailment flag in the gateway's
@@ -1934,6 +1999,14 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         pw = self._pw
         if pw is None or getattr(pw, "tedapi_mode", None) != "v1r":
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="command_needs_v1r")
+        self._write_count[TOU_STRATEGY] += 1
+        try:
+            with self._setting_locks[TOU_STRATEGY]:
+                self._write_tou_strategy_now(pw, strategy)
+        finally:
+            self._write_count[TOU_STRATEGY] += 1
+
+    def _write_tou_strategy_now(self, pw: Any, strategy: str) -> None:
         try:
             ok = self._write_tou_strategy(pw, strategy)
             self._note_command(TOU_STRATEGY, ok=ok)
@@ -2129,6 +2202,7 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             if backend.extras is not None and now - backend.extras[0] < backend.extras_seconds:
                 values = backend.extras[1]
             else:
+                seen = self._cloud_writes_seen
                 try:
                     values = backend.get_client().get_extras() or {}
                 except Exception as err:  # noqa: BLE001
@@ -2139,7 +2213,8 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     # As Tesla sent them (#62: an event ran while they said nothing).
                     _LOGGER.debug("%s grid services: enabled %s, active %s", backend.label,
                                   values.get("grid_services_enabled"), values.get("grid_services_active"))
-                backend.extras = (now, values)
+                if self._cloud_writes_seen == seen:  # else a write came meanwhile
+                    backend.extras = (now, values)
             if any(v is not None for v in values.values()):
                 return {**values, "backend": backend.name}
         return {}
@@ -2752,10 +2827,24 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     async def async_set_grid_charging(self, enabled: bool, *, by_dispatch: bool = False) -> None:
         if not by_dispatch and self.grid_charging_by_dispatch:
             self.set_grid_charging_by_dispatch(False)  # the user's setting from now on
-        await self.hass.async_add_executor_job(self._set_grid_charging, enabled)
-        self._grid_charging_written = (bool(enabled), time.monotonic())
-        if by_dispatch:
-            self.set_grid_charging_by_dispatch(bool(enabled))
+
+        async def write() -> None:
+            await self.hass.async_add_executor_job(self._set_grid_charging, enabled)
+            self._grid_charging_written = (bool(enabled), time.monotonic())
+            if by_dispatch:
+                self.set_grid_charging_by_dispatch(bool(enabled))
+
+        # The write goes on in its worker thread when the caller is cancelled
+        # (a script stopped, an automation restarted). What follows it must
+        # too: a dispatch that turned Grid charging on has to know, or it
+        # never turns it off again.
+        task = self.hass.async_create_task(write(), eager_start=True)
+        try:
+            await asyncio.shield(task)
+        except asyncio.CancelledError:
+            if not task.done():
+                task.add_done_callback(_log_late_write_error)
+            raise
         await self.async_request_refresh()
 
     def grid_charging_now(self) -> bool | None:

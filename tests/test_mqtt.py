@@ -505,3 +505,50 @@ async def test_unload_while_waiting_for_mqtt(hass: HomeAssistant, fake_powerwall
     assert bridge._retry is not None
     assert await hass.config_entries.async_unload(entry.entry_id)
     assert bridge._retry is None
+
+
+async def test_stop_during_the_start_leaves_nothing_behind(hass: HomeAssistant, fake_powerwall, mqtt_mock) -> None:
+    """The entry unloads while the start waits for the MQTT client or for its
+    command subscription: no listener or subscription stays."""
+    import asyncio  # noqa: PLC0415
+
+    from custom_components.tesla_tedapi import mqtt_bridge  # noqa: PLC0415
+
+    entry = await _setup(hass, COMMANDS)
+    await hass.async_block_till_done()
+    coordinator = entry.runtime_data.coordinator
+
+    # While it waits for the client.
+    gate = asyncio.Event()
+
+    async def wait_for_client(_hass):
+        await gate.wait()
+        return True
+
+    bridge = mqtt_bridge.MqttBridge(hass, entry, coordinator)
+    with patch.object(mqtt_bridge.mqtt, "async_wait_for_mqtt_client", wait_for_client):
+        start = hass.async_create_task(bridge.async_start())
+        await asyncio.sleep(0)
+        await bridge.async_stop()
+        gate.set()
+        assert await start is False
+    assert not bridge.started and bridge._unsubs == []
+
+    # While it subscribes to the commands.
+    gate = asyncio.Event()
+    unsubscribed: list[bool] = []
+
+    async def subscribe(_hass, _topic, _callback):
+        await gate.wait()
+        return lambda: unsubscribed.append(True)
+
+    bridge = mqtt_bridge.MqttBridge(hass, entry, coordinator)
+    with patch.object(mqtt_bridge.mqtt, "async_subscribe", subscribe):
+        start = hass.async_create_task(bridge.async_start())
+        for _ in range(5):
+            await asyncio.sleep(0)
+        assert bridge.started
+        await bridge.async_stop()
+        gate.set()
+        assert await start is False
+    assert unsubscribed == [True] and bridge._unsubs == [] and not bridge.started

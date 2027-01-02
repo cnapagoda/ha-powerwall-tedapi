@@ -93,6 +93,7 @@ class OffGridSession:
         # Set from the go off-grid command until the run is saved, so a poll in
         # between doesn't count the switch as a grid outage.
         self.starting = False
+        self._go_lock = asyncio.Lock()
         self._retry_at: float | None = None
         self._issue = False
         # Off-grid time for curtailment already used today: (local date, s).
@@ -143,6 +144,15 @@ class OffGridSession:
     async def async_go_off_grid(self, minutes: int | None, min_soc: float | None, *,
                                 curtailment: bool = False, daily_limit: int | None = None,
                                 black_start: bool = False) -> dict[str, Any]:
+        # One at a time: a second call waits for the first, then replaces its
+        # run. Two at once would leave the first one's timers behind.
+        async with self._go_lock:
+            return await self._async_go_off_grid(minutes, min_soc, curtailment=curtailment,
+                                                 daily_limit=daily_limit, black_start=black_start)
+
+    async def _async_go_off_grid(self, minutes: int | None, min_soc: float | None, *,
+                                 curtailment: bool, daily_limit: int | None,
+                                 black_start: bool) -> dict[str, Any]:
         if black_start and self.coordinator.cloud_only:
             raise ServiceValidationError(
                 "A black start needs the signed (v1r) connection to the Powerwall itself",

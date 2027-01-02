@@ -1,12 +1,23 @@
 # Changelog
 
-## Unreleased
+## 2.14.1
+
+A release of fixes for things that go wrong when two actions happen at the same moment. No new features, and no setting changes.
 
 ### Fixed
 
-- **Battery dispatches can now be extended as they expire.** The previous timer leaves an accepted replacement running. Expired renewals are skipped, and a failed renewal at expiry no longer prevents the final resume attempt. Stopping a dispatch also cancels extensions waiting to be sent.
-- **Dispatches use the latest battery readings.** A charge reaching its limit no longer cancels a replacement discharge that can still run. A queued freeze uses the latest home load, solar power and battery level when it sends. A stop or unload during the initial command reports the correct end reason.
-- **Grid charging stays on when one charge replaces another.** If the integration turned Grid charging on, it keeps it on while the replacement waits for a fresh battery reading, an earlier command or the Powerwall's reply. If the replacement fails or is cancelled, the integration turns it back off once no charge is running or pending. The log now explains why a replacement was discarded.
+- **A dispatch extended just as it runs out keeps running** (#88). An automation that extends a hold or a charge in the last second could lose it: the old dispatch's end handed the battery back although the Powerwall had accepted the new one. The new dispatch now stays. If the Powerwall refuses it, the old one still ends as planned. Found and fixed by [@sarabveer](https://github.com/sarabveer) (#89).
+- **Stopping a dispatch also stops one that is still on its way.** A new or extended dispatch that was waiting for a battery reading or for an earlier command could start after **Stop battery dispatch**, or after the integration unloaded. It is now cancelled. Thanks [@sarabveer](https://github.com/sarabveer) (#89).
+- **A new dispatch survives the old one reaching its battery limit.** When a charge or discharge reached its limit at the moment a new dispatch replaced it, the new one was dropped. It now stays if it can still run. A freeze also uses the newest readings when it is sent. Thanks [@sarabveer](https://github.com/sarabveer) (#89).
+- **Grid charging stays on when one charge replaces another.** If the integration turned **Grid charging** on for a charge, it keeps it on while a replacement charge starts, and turns it off once no charge runs or waits. Thanks [@sarabveer](https://github.com/sarabveer) (#89).
+- **Grid charging is turned off again after a charge whose script was stopped.** With **Turn on grid charging for a charge**, a script or automation that was stopped at the moment the charge turned **Grid charging** on left it on afterwards. The integration now remembers that it turned it on.
+- **A setting you change is no longer undone by the integration putting an old value back.** The Powerwall drops its export rule and Grid charging setting now and then, and the integration writes them back. If you, or an automation, changed the setting in that same second, the old value could win, and the entity showed the old value as if nothing had happened. Your change now wins. The same goes for the Time-Based Control strategy.
+- **A setting no longer shows its old value for a moment after you change it.** A reading that was on its way while you changed the backup reserve, the mode, the export rule or Grid charging could show the value from before the change until the next reading. With a cloud backup, the old value could stay for about a minute.
+- **A charge through the backup reserve, stopped or extended at the wrong moment.** For firmware that refuses battery commands, with **Backup reserve when the firmware refuses dispatch** on: a stop while the charge was starting could leave the backup reserve raised and the dispatch running, and an extension as the old charge ran out fired a "completed" event although the charge went on.
+- **Postponing a calibration no longer shows it running again at once.** After **Delay battery calibration**, a reading that still listed the running calibration could turn **Battery calibrating** back on for hours. It now turns on again only if the calibration really goes on or starts again.
+- **MQTT commands no longer run twice after a reload.** If the integration reloaded at the moment MQTT publishing was starting, a command subscription could be left behind.
+- **Importing battery history twice at once imports it once.** Two **Import battery history** calls at the same moment could shift the statistics twice. The second call is now refused as already imported.
+- **Two Go off-grid calls at the same moment leave one run.** The second call waits for the first and replaces its run, instead of leaving the first one's reconnect timer behind.
 
 ## 2.14.0
 

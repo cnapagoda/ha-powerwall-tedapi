@@ -359,14 +359,20 @@ class DispatchSession:
                     _LOGGER.info("Battery dispatch replacement discarded: %s (%.0f W)", reason, state.power_watts)
                     return {**self.as_dict(), "response": result}
                 previous = self.state
+            if result.get("fallback"):
+                # Still under the lock: the old session's timer and a stop wait
+                # for the reserve write, so neither acts on a half-started session.
+                await self._async_fallback_reserve(state, previous)
+                if self._stops != stops:
+                    _LOGGER.info("Battery dispatch stopped before it started")
+                    self.hass.async_create_task(self._async_restore_reserve())
+                    return {**self.as_dict(), "response": result}
         # Another call in the same direction while running (a planner such as
         # Predbat re-sends its dispatch every cycle, a script re-sizes it):
         # already warned at the start. A freeze in the same direction is a
         # repeat whatever its power; so is a charge, hold or discharge.
         repeat = (previous is not None and previous.freeze == freeze
                   and (freeze is not None or _direction(previous.power_watts) == _direction(power_watts)))
-        if result.get("fallback"):
-            await self._async_fallback_reserve(state, previous)
         self._cancel_timers()
         self.state = state
         self._failures = 0
