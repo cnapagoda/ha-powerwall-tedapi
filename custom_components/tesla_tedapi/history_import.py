@@ -10,6 +10,7 @@ against 0).
 """
 from __future__ import annotations
 
+import asyncio
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
@@ -101,7 +102,6 @@ async def async_import(hass: HomeAssistant, din: str | None, sources: dict[str, 
                        dry_run: bool, net: bool = False) -> dict[str, Any]:
     """Plan (and unless dry_run, run) the import for both battery sensors:
     the gateway's counters, or with `net` the netted pair (battery_net.py)."""
-    from homeassistant.components.recorder.statistics import async_import_statistics  # noqa: PLC0415
     from homeassistant.helpers.recorder import get_instance  # noqa: PLC0415
 
     registry = er.async_get(hass)
@@ -111,6 +111,21 @@ async def async_import(hass: HomeAssistant, din: str | None, sources: dict[str, 
         raise _refuse("history_no_target", sensor=", ".join(k for k, v in targets.items() if not v))
     found = {key: target for key, target in targets.items() if target}
     instance = get_instance(hass)
+    # One at a time, and the recorder has written an import before the next
+    # is planned: a second call (a double submit) then finds the history
+    # already imported instead of shifting the statistics again.
+    lock: asyncio.Lock = hass.data.setdefault(f"{DOMAIN}_history_import_lock", asyncio.Lock())
+    async with lock:
+        result = await _async_import(hass, instance, targets, found, sources, dry_run=dry_run)
+        if not dry_run:
+            await instance.async_block_till_done()
+    return result
+
+
+async def _async_import(hass: HomeAssistant, instance: Any, targets: dict[str, Any], found: dict[str, str],
+                        sources: dict[str, str], *, dry_run: bool) -> dict[str, Any]:
+    from homeassistant.components.recorder.statistics import async_import_statistics  # noqa: PLC0415
+
     # Plan both first, so nothing is written unless both can be imported.
     plans = {key: await instance.async_add_executor_job(plan, hass, targets[key], sources[key])
              for key in KEYS}

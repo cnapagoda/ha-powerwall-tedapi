@@ -506,6 +506,9 @@ class CalibrationTracker:
         self._read_forced = False
         # Postponed from here: the new request's first discharge is dealt with.
         self._postponed = False
+        # When it was postponed from here, while the running alert from
+        # before is still listed: that alert doesn't start it again.
+        self._postponed_at: datetime | None = None
 
     def postponed(self, now: datetime) -> None:
         """The calibration was postponed from here: it waits again. If the
@@ -517,6 +520,7 @@ class CalibrationTracker:
             self.waiting_since, self.ended_request = self.requested, None
         self.started = self.seen = self.until = self._forced = None
         self._postponed = True
+        self._postponed_at = now
 
     def dismissed(self) -> bool:
         """The user says the listed request's calibration is over (it ran
@@ -553,6 +557,8 @@ class CalibrationTracker:
         self.waiting_since = requested if waits else None
         if requested is None:
             self._postponed = False
+        if "BatteryCalibration" not in times:
+            self._postponed_at = None  # it went: one listed later is a new run
 
     def _end(self, times: dict[str, datetime | None], listed: bool) -> str | None:
         """How the running calibration ended, if it did. An end alert counts
@@ -571,7 +577,11 @@ class CalibrationTracker:
                     strong: bool) -> datetime | None:
         """When the calibration started, if this reading shows that it runs."""
         if "BatteryCalibration" in times:
-            return times["BatteryCalibration"] or now
+            since = times["BatteryCalibration"]
+            if self._postponed_at is None or (since is not None and since > self._postponed_at):
+                return since or now
+            # Still listed from before it was postponed (the gateway, or a
+            # reading that began earlier, can carry it a little longer).
         if self._read_forced and self._forced is not None and now - self._forced >= CALIBRATION_FORCED_FOR:
             return self._forced
         if (strong and requested is not None and requested != self.ended_request and not self._postponed

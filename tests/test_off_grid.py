@@ -425,3 +425,35 @@ async def test_black_start_needs_the_signed_connection(hass: HomeAssistant, fake
         await coordinator.async_send_black_start()
     assert err.value.translation_key == "black_start_needs_local"
     assert local(fake_powerwall).writes == []
+
+
+async def test_two_go_off_grid_calls_at_once_leave_one_run(hass: HomeAssistant, fake_powerwall) -> None:
+    """The second call waits for the first and replaces its run: one listener
+    and one timer stay, not the first call's as well."""
+    entry = await _setup(hass, V1R)
+    session, coordinator = entry.runtime_data.off_grid, entry.runtime_data.coordinator
+    listeners = len(coordinator._listeners)
+    gate = asyncio.Event()
+    save = session._async_save_run
+    saving: list[int] = []
+
+    async def slow_save(*args):
+        saving.append(1)
+        await gate.wait()
+        await save(*args)
+
+    with patch.object(session, "_async_save_run", slow_save):
+        first = hass.async_create_task(session.async_go_off_grid(60, None))
+        second = hass.async_create_task(session.async_go_off_grid(30, None))
+        for _ in range(100):   # the first is about to save its run; the second must not be
+            await asyncio.sleep(0.01)
+            if len(saving) == 2:
+                break
+        assert len(saving) == 1
+        gate.set()
+        await asyncio.gather(first, second)
+    await hass.async_block_till_done()
+    assert len(session._unsubs) == 2
+    assert len(coordinator._listeners) == listeners + 1
+    assert session.state is not None and session.state.ends is not None
+    assert session.state.ends - session.state.started <= timedelta(minutes=31)

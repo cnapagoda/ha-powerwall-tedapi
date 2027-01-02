@@ -339,3 +339,26 @@ async def test_after_a_restart_other_windows_are_left_alone(hass: HomeAssistant,
     assert FakePowerwall.remote_service_calls == []
     assert entry.runtime_data.coordinator.remote_service_opened is None
     assert FakePowerwall.remote_service == grant
+
+
+async def test_close_leaves_a_window_a_new_dispatch_is_using(hass: HomeAssistant, fake_powerwall) -> None:
+    """A close asked for after a resume, overtaken by a new dispatch through
+    the cloud: the window stays open for it (closing it made the next command
+    fail with the "turn on Remote Service Access" repair)."""
+    entry = await _setup(hass, {**V1R, **ACCOUNT}, ON)
+    coordinator = entry.runtime_data.coordinator
+    gateway = _gateway(fake_powerwall)
+    with patch.object(gateway, "dispatch_battery_power", side_effect=NOT_GRANTED), \
+            patch.object(gateway, "resume_battery_operation", side_effect=NOT_GRANTED):
+        await _charge_to(hass)
+        assert coordinator._cloud_dispatch_at is not None and coordinator.remote_service_opened is not None
+        await coordinator.async_close_remote_service()      # the earlier resume's close, arriving late
+        assert [call[0] for call in FakePowerwall.remote_service_calls] == ["open"]
+        assert coordinator.remote_service_opened is not None
+        assert _issue(hass, "remote_service_needed", entry) is None
+        # The commands and the close take turns.
+        assert not coordinator._remote_service_lock.locked()
+        await _resume(hass)
+    assert coordinator._cloud_dispatch_at is None
+    assert [call[0] for call in FakePowerwall.remote_service_calls] == ["open", "close"]
+    assert coordinator.remote_service_opened is None

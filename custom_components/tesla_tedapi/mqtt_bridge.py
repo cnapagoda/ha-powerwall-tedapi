@@ -234,12 +234,16 @@ class MqttBridge:
         self.battery_commands = self.commands and bool(options.get(CONF_MQTT_BATTERY_COMMANDS))
         self._secret = str(options.get(CONF_MQTT_SECRET) or "")
         self._retry: Callable[[], None] | None = None
+        self._stopped = False  # async_stop ran: a start still on its way gives up
 
     async def async_start(self) -> bool:
         """Start publishing once Home Assistant's MQTT client is there. False,
         with a repair, when the MQTT integration isn't set up."""
         self._retry = None
-        if not await mqtt.async_wait_for_mqtt_client(self.hass):
+        ready = await mqtt.async_wait_for_mqtt_client(self.hass)
+        if self._stopped:
+            return False  # stopped (the entry unloads) while waiting for the client
+        if not ready:
             registry = ir.async_get(self.hass)
             if registry.async_get_issue(DOMAIN, issue_id(self.entry.entry_id)) is None:
                 _LOGGER.warning("%s: MQTT publishing is on, but the MQTT integration isn't set up",
@@ -257,7 +261,13 @@ class MqttBridge:
         for event_type in EVENTS:
             self._unsubs.append(self.hass.bus.async_listen(event_type, self._on_event))
         if self.commands:
-            self._unsubs.append(await mqtt.async_subscribe(self.hass, f"{self.base}/cmd/+", self._on_command))
+            unsub = await mqtt.async_subscribe(self.hass, f"{self.base}/cmd/+", self._on_command)
+            if self._stopped:
+                # Stopped while subscribing: a subscription left behind would
+                # run every command a second time after a reload.
+                unsub()
+                return False
+            self._unsubs.append(unsub)
         _LOGGER.debug("Publishing to MQTT under %s%s", self.base, " (with commands)" if self.commands else "")
         self._on_update()
         return True
@@ -271,6 +281,7 @@ class MqttBridge:
         """Stop, and say offline; or, when publishing was turned off or moved
         to another base topic (the entry already has the new options), clear
         the retained messages instead, so "offline" isn't left behind."""
+        self._stopped = True
         if self._retry is not None:
             self._retry()
             self._retry = None

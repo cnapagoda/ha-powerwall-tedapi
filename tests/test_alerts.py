@@ -609,6 +609,32 @@ def test_calibration_postponed_from_here_waits_again() -> None:
     assert t.started == _hours(30)
 
 
+def test_postponed_calibration_not_restarted_by_the_alert_still_listed() -> None:
+    """The running alert can be listed a little longer after a postponement
+    (held over one reading, or a reading that began before it)."""
+    req = _row("CalibrationRequested", REQUESTED)
+    run = _row("BatteryCalibration", _hours(0).isoformat())
+    t = CalibrationTracker()
+    t.update([req, run], _hours(0))
+    assert t.started == _hours(0)
+    t.postponed(_hours(0.1))
+    t.update([req, run], _hours(0.11))
+    assert t.started is None and t.last_end == "postponed" and t.waiting_since == _t(REQUESTED)
+    t.update([req], _hours(0.12))
+    assert t.started is None and t.waiting_since == _t(REQUESTED)
+    # Listed again after it went, or with a later start: it runs.
+    t.update([req, run], _hours(0.2))
+    assert t.started == _hours(0)
+    t.postponed(_hours(0.3))
+    t.update([req, _row("BatteryCalibration", _hours(0.4).isoformat())], _hours(0.4))
+    assert t.started == _hours(0.4)
+    # Still discharging against the settings with the old alert listed: it wasn't postponed.
+    t.postponed(_hours(0.5))
+    for step in (0.51, 0.6, 0.7):
+        t.update([req, _row("BatteryCalibration", _hours(0.4).isoformat())], _hours(step), forced=True)
+    assert t.started is not None
+
+
 def test_running_calibration_saved_by_an_older_version_is_worked_out_again() -> None:
     # Up to 2.13.1 a request alone counted as a running calibration.
     t = CalibrationTracker()

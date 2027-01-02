@@ -164,8 +164,13 @@ async def test_dropping_the_backup_closes_its_connection(hass: HomeAssistant, tm
     assert not tesla_server.clients[0].is_closed
     await hass.async_add_executor_job(backend.drop)
     await hass.async_block_till_done()
-    assert tesla_server.clients[0].is_closed and backend.client is None
-    backend.drop()  # nothing to close
+    # Given up, but a request in another thread may still use it: closed
+    # later, or at once when the entry unloads.
+    assert not tesla_server.clients[0].is_closed and backend.client is None
+    await hass.async_add_executor_job(lambda: backend.drop(now=True))
+    await hass.async_block_till_done()
+    assert tesla_server.clients[0].is_closed
+    backend.drop(now=True)  # nothing to close
 
 
 async def test_renews_only_near_expiry(hass: HomeAssistant, tmp_path, tesla_server) -> None:

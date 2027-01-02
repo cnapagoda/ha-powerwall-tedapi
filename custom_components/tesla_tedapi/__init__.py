@@ -561,7 +561,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: TedapiConfigEntry) -> b
     await entry.runtime_data.coordinator.async_save_state()
     # The Owner API backup's connection to Tesla is this entry's own.
     for backend in entry.runtime_data.coordinator.backends:
-        backend.drop()
+        backend.drop(now=True)
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
 
 

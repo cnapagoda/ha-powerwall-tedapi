@@ -295,3 +295,76 @@ async def test_without_a_reserve_reading_or_with_a_failed_write(hass: HomeAssist
             await _charge_to(hass, 80)
         assert err.value.translation_key == "dispatch_fallback_no_reserve"
     assert _reserve_writes() == []
+
+
+async def _held_reserve_session(hass: HomeAssistant):
+    """A charge_to through the reserve (20 -> 80), and a gate that holds the
+    next reserve write on its way."""
+    import asyncio
+
+    entry = await _setup(hass, V1R, ON)
+    coordinator, session = entry.runtime_data.coordinator, entry.runtime_data.dispatch
+    writes: list[int] = []
+    gate: list[asyncio.Event] = []
+
+    async def refused(power, seconds):
+        raise HomeAssistantError(translation_domain=DOMAIN, translation_key="battery_commands_not_granted")
+
+    async def set_reserve(value, *, by_dispatch=False):
+        if gate:
+            await gate[0].wait()
+        writes.append(int(value))
+        coordinator.data["reserve"] = int(value)
+
+    coordinator.async_send_dispatch = refused
+    coordinator.async_set_reserve = set_reserve
+    return coordinator, session, writes, gate
+
+
+async def test_extension_as_the_old_fallback_session_expires(hass: HomeAssistant, fake_powerwall) -> None:
+    """The old session's time is up while its replacement writes the reserve:
+    no 'completed' end for a session that goes on, and the reserve stays."""
+    import asyncio
+
+    from homeassistant.util import dt as dt_util
+
+    coordinator, session, writes, gate = await _held_reserve_session(hass)
+    events = async_capture_events(hass, EVENT_DISPATCH_ENDED)
+    await session.async_start(-3000, 60, None, 80, target=True)
+    old = session.state
+    assert old is not None and old.fallback and writes == [80] and coordinator.reserve_by_dispatch == 20
+    gate.append(asyncio.Event())
+    new = hass.async_create_task(session.async_start(-3000, 3600, None, 90, target=True))
+    for _ in range(5):
+        await asyncio.sleep(0)                      # the new reserve write is on its way
+    expiry = hass.async_create_task(session._async_at_end(old, dt_util.utcnow()))
+    for _ in range(5):
+        await asyncio.sleep(0)
+    gate[0].set()
+    await asyncio.gather(new, expiry)
+    await hass.async_block_till_done()
+    assert writes == [80, 90]
+    assert session.state is not None and session.state.fallback and session.state is not old
+    assert coordinator.reserve_by_dispatch == 20    # still the value to put back
+    assert events == []
+
+
+async def test_stop_while_the_fallback_writes_the_reserve(hass: HomeAssistant, fake_powerwall) -> None:
+    """A stop during the start's reserve write: no session afterwards, and the
+    reserve goes back."""
+    import asyncio
+
+    coordinator, session, writes, gate = await _held_reserve_session(hass)
+    gate.append(asyncio.Event())
+    start = hass.async_create_task(session.async_start(-3000, 3600, None, 80, target=True))
+    for _ in range(5):
+        await asyncio.sleep(0)
+    stop = hass.async_create_task(session.async_stop())
+    for _ in range(5):
+        await asyncio.sleep(0)
+    gate[0].set()
+    response, _ = await asyncio.gather(start, stop)
+    await hass.async_block_till_done()
+    assert session.state is None and response["active"] is False
+    assert writes == [80, 20]
+    assert coordinator.reserve_by_dispatch is None

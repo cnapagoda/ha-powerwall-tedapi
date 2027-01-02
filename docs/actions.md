@@ -61,9 +61,9 @@ How a dispatch runs:
 
 - The command is sent in steps of at most **2 minutes** and renewed every 30 seconds. When Home Assistant stops or restarts, the dispatch ends straight away (reason `unloaded`). If it crashes, hangs or loses power, the Powerwall goes back to normal within 2 minutes.
 - When the time is up or a limit is reached, the battery is handed back. Limits are checked on every reading.
-- A new call replaces a running dispatch.
+- A new call replaces a running dispatch, also when it arrives just as the running one ends.
 - The call is refused if the battery is already past the limit.
-- A charge draws from the grid only while **Grid charging** is on. With it off, the battery charges from solar only, and the integration logs a warning when the charge starts. With the option **Turn on grid charging for a charge** on, the charge turns it on instead, and off again when it ends.
+- A charge draws from the grid only while **Grid charging** is on. With it off, the battery charges from solar only, and the integration logs a warning when the charge starts. With the option **Turn on grid charging for a charge** on, the charge turns it on instead, and off again when it ends. It is left alone if it was already on or you change it during the charge.
 - **Dispatch active** shows the running dispatch, and [`tesla_tedapi_dispatch_ended`](events.md#tesla_tedapi_dispatch_ended) fires when it ends.
 - Some changes reload the integration, which ends a running dispatch: [which ones](configuration.md#settings). The other settings apply straight away.
 
@@ -165,7 +165,7 @@ data:
 
 ## `tesla_tedapi.resume_battery_operation`
 
-End a dispatch now and hand the battery back to the Powerwall's normal mode. It also clears a dispatch left over from before a restart, so it's safe to call any time. The **Stop battery dispatch** [button](entities.md#buttons) does the same.
+End a dispatch now and hand the battery back to the Powerwall's normal mode, including a dispatch that is still waiting to be sent. It also clears a dispatch left over from before a restart, so it's safe to call any time. The **Stop battery dispatch** [button](entities.md#buttons) does the same.
 
 ```yaml
 action: tesla_tedapi.resume_battery_operation

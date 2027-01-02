@@ -141,6 +141,23 @@ async def test_import_joins_and_rebases(hass: HomeAssistant, fake_powerwall) -> 
     assert err.value.translation_key == "history_already_imported"
 
 
+async def test_double_submit_imports_once(hass: HomeAssistant, fake_powerwall) -> None:
+    """Two calls at once: the second waits, then finds it already imported,
+    so the statistics aren't shifted twice."""
+    import asyncio  # noqa: PLC0415
+
+    ids = await _setup(hass)
+    await _history(hass, ids)
+    first, second = await asyncio.gather(_call(hass, dry_run=False), _call(hass, dry_run=False),
+                                         return_exceptions=True)
+    assert first["battery_energy_charged"]["imported"] is True
+    assert isinstance(second, ServiceValidationError) and second.translation_key == "history_already_imported"
+    rows = await _stats(hass, ids["charged"])
+    assert rows[0]["start"] == T0.timestamp() and rows[0]["sum"] == pytest.approx(1.0)
+    sums = [r["sum"] for r in rows]
+    assert all(b - a == pytest.approx(1.0) for a, b in zip(sums, sums[1:], strict=False))
+
+
 async def test_negative_hours_are_skipped(hass: HomeAssistant, fake_powerwall) -> None:
     ids = await _setup(hass)
     await _history(hass, ids, negative_at=10)
