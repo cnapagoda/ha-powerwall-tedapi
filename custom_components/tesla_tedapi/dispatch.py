@@ -22,6 +22,7 @@ import asyncio
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from functools import partial
 import logging
 import math
 import time
@@ -129,14 +130,17 @@ class DispatchSession:
         self._listeners: list[Callable[[], None]] = []
         # Every command to the gateway (start, renewal, resume) is sent under
         # this lock, so they reach it in order: a resume can't overtake a
-        # renewal still on its way and be undone by it. _ends counts ends, so
-        # a start overtaken by a stop doesn't install its session.
+        # renewal still on its way and be undone by it. A stop cancels both
+        # queued and in-flight starts. A timer only ends its own session.
         self._send_lock = asyncio.Lock()
-        self._ends = 0
+        self._stops = 0
+        self._starting = False  # an initial send can outlive an unload
         # Turning Grid charging back off after a charge (option): one at a
         # time, retried at most every DISPATCH_GRID_RETRY_SECONDS.
         self._grid_lock = asyncio.Lock()
         self._grid_retry_at = 0.0
+        self._pending_charges: set[object] = set()
+        self._grid_release_deferred = False
         # Putting the backup reserve back after a fallback session: likewise.
         self._reserve_lock = asyncio.Lock()
         self._reserve_retry_at = 0.0
@@ -274,6 +278,23 @@ class DispatchSession:
         now = dt_util.utcnow()
         state = DispatchState(power_watts, now, now + timedelta(seconds=duration_seconds),
                               min_soc, max_soc, target, freeze, float(abs(asked)))
+        if power_watts >= 0 or freeze is not None:
+            return await self._async_start(state)
+        # A charge can be waiting for a fresh reading or a previous command
+        # when the old charge ends. Keep Grid charging until its outcome is known.
+        pending = object()
+        self._pending_charges.add(pending)
+        try:
+            return await self._async_start(state)
+        finally:
+            self._pending_charges.discard(pending)
+            if not self._pending_charges and self._grid_release_deferred:
+                await self._async_release_grid_charging()
+
+    async def _async_start(self, state: DispatchState) -> dict[str, Any]:
+        """Check the latest reading, send the first command and install the session."""
+        stops = self._stops
+        power_watts, freeze = state.power_watts, state.freeze
         # A charge or discharge needs a fresh battery level to check its
         # limits against. Refusing here also covers a planner re-sending its
         # dispatch every few minutes: a re-send can't keep a blind session
@@ -284,23 +305,30 @@ class DispatchSession:
         if freeze is not None:
             if stale:
                 await self._async_fresh_level(DISPATCH_FRESH_READ_SECONDS)
-            state.power_watts = self._freeze_power(state)
         elif (power_watts != 0 and stale
                 and not await self._async_fresh_level(DISPATCH_FRESH_READ_SECONDS)):
             raise ServiceValidationError(
                 "The battery level hasn't been read recently, so the dispatch limits can't be checked",
                 translation_domain=DOMAIN, translation_key="dispatch_battery_level_unknown",
             )
-        reason = self._limit_hit(state)
-        if reason:
-            raise ServiceValidationError(
-                f"Battery level {self._soc()}% is already past the {reason} limit",
-                translation_domain=DOMAIN, translation_key="dispatch_soc_limit",
-                translation_placeholders={"soc": str(self._soc()), "limit": reason},
-            )
-
         async with self._send_lock:
-            ends = self._ends
+            if self._stops != stops or dt_util.utcnow() >= state.ends:
+                # Stopped or expired while waiting for a reading or an earlier send.
+                _LOGGER.info("Battery dispatch not sent: %s while waiting",
+                             "stopped" if self._stops != stops else "expired")
+                return {**self.as_dict(), "response": {"dispatch": False}}
+            if freeze is not None:
+                state.power_watts = self._freeze_power(state)
+            # A reading while queued may have reached this request's own limit.
+            reason = self._limit_hit(state)
+            if reason:
+                raise ServiceValidationError(
+                    f"Battery level {self._soc()}% is already past the {reason} limit",
+                    translation_domain=DOMAIN, translation_key="dispatch_soc_limit",
+                    translation_placeholders={"soc": str(self._soc()), "limit": reason},
+                )
+            previous = self.state
+            self._starting = True
             try:
                 chunk = self._chunk(state)
                 result = await self.coordinator.async_send_dispatch(state.power_watts, chunk)
@@ -311,16 +339,30 @@ class DispatchSession:
                 # Firmware that refuses battery commands from the key (#52):
                 # this one can run through the backup reserve instead.
                 result = {"dispatch": False, "not_granted": True, "fallback": "reserve"}
-            if self._ends != ends:
+            finally:
+                self._starting = False
+            if self._stops != stops:
                 # Stopped while the command was on its way; the stop's resume
                 # is queued behind this lock and hands the battery back.
                 _LOGGER.info("Battery dispatch stopped before it started")
                 return {**self.as_dict(), "response": result}
+            if self.state is not previous:
+                # The old session ended on a reading during the send. Its queued
+                # resume yields to the replacement only if it can still run.
+                if result.get("fallback") or (previous is not None and previous.fallback):
+                    reason = "reserve fallback"
+                else:
+                    reason = self._limit_hit(state)
+                    if not reason and freeze is None and self._stale_for(state) is not None:
+                        reason = "battery_level_unknown"
+                if reason:
+                    _LOGGER.info("Battery dispatch replacement discarded: %s (%.0f W)", reason, state.power_watts)
+                    return {**self.as_dict(), "response": result}
+                previous = self.state
         # Another call in the same direction while running (a planner such as
         # Predbat re-sends its dispatch every cycle, a script re-sizes it):
         # already warned at the start. A freeze in the same direction is a
         # repeat whatever its power; so is a charge, hold or discharge.
-        previous = self.state
         repeat = (previous is not None and previous.freeze == freeze
                   and (freeze is not None or _direction(previous.power_watts) == _direction(power_watts)))
         if result.get("fallback"):
@@ -336,7 +378,7 @@ class DispatchSession:
         self._unsubs = [
             async_track_time_interval(self.hass, self._async_tick,
                                       timedelta(seconds=DISPATCH_RENEW_SECONDS)),
-            async_track_point_in_utc_time(self.hass, self._async_at_end, state.ends),
+            async_track_point_in_utc_time(self.hass, partial(self._async_at_end, state), state.ends),
             # Check the SOC limit on every reading too, not just at renewals,
             # so a target stops on the reading that reaches it.
             self.coordinator.async_add_listener(self._on_reading),
@@ -369,6 +411,8 @@ class DispatchSession:
     async def async_stop(self, reason: str = "stopped") -> dict[str, Any] | None:
         """Hand the battery back to the Powerwall (also when no session is known,
         e.g. one started before a restart)."""
+        self._stops += 1
+        self._pending_charges.clear()
         had_session = self.state is not None
         fallback = self.state is not None and self.state.fallback is not None
         self._end(reason)
@@ -393,10 +437,14 @@ class DispatchSession:
 
     async def async_shutdown(self) -> None:
         """Entry unloading: end the session and try to hand the battery back."""
-        if self.state is None:
+        self._stops += 1
+        self._pending_charges.clear()
+        if self.state is None and not self._starting:
             self._cancel_timers()
+            if self._grid_release_deferred:
+                await self._async_release_grid_charging()
             return
-        fallback = self.state.fallback is not None
+        fallback = self.state is not None and self.state.fallback is not None
         self._end("unloaded", release=False)
         if fallback:
             # If this fails, it's saved and done after the next start.
@@ -442,13 +490,18 @@ class DispatchSession:
     @callback
     def _end(self, reason: str, release: bool = True) -> None:
         self._cancel_timers()
-        self._ends += 1
         state, self.state = self.state, None
         self._sent_at = None
-        if state is None:
-            return
-        if release and self.coordinator.grid_charging_by_dispatch:
+        if (release and (state is not None or self._grid_release_deferred)
+                and self.coordinator.grid_charging_by_dispatch):
             self.hass.async_create_task(self._async_release_grid_charging())
+        if state is None:
+            if self._starting:
+                # Report the interrupted start without firing an ended event
+                # for a session that was never installed.
+                self.last_end_reason = reason
+                self._notify()
+            return
         if release and state.fallback and self.coordinator.reserve_by_dispatch is not None:
             self.hass.async_create_task(self._async_restore_reserve())
         self.last_end_reason = reason
@@ -465,13 +518,18 @@ class DispatchSession:
         fallback = self.state is not None and self.state.fallback is not None
         self._end(reason)
         if not fallback:  # a fallback session sent nothing: _end puts the reserve back
-            try:
-                async with self._send_lock:
-                    await self.coordinator.async_send_resume()
-            except HomeAssistantError as err:
-                # The last command expires on its own within DISPATCH_CHUNK_SECONDS.
-                _LOGGER.warning("Resume after %s failed: %s", reason, scrub(err))
+            async with self._send_lock:
+                if self.state is None:  # a new dispatch may have replaced this one
+                    await self._async_send_resume_quietly(reason)
         await self.coordinator.async_request_refresh()
+
+    async def _async_send_resume_quietly(self, reason: str) -> None:
+        """Send a best-effort resume while holding the send lock."""
+        try:
+            await self.coordinator.async_send_resume()
+        except HomeAssistantError as err:
+            # The last command expires on its own within DISPATCH_CHUNK_SECONDS.
+            _LOGGER.warning("Resume after %s failed: %s", reason, scrub(err))
 
     # ---- the backup reserve instead of a refused command (option) ----
 
@@ -568,9 +626,16 @@ class DispatchSession:
             coordinator.set_reserve_by_dispatch(None)
             _LOGGER.info("Backup reserve put back to %d%% after the battery dispatch", before)
 
-    async def _async_at_end(self, _now: datetime) -> None:
-        if self.state is not None:
-            await self._async_resume_quietly("completed")
+    async def _async_at_end(self, state: DispatchState, _now: datetime) -> None:
+        # An extension may be on its way when the timer fires. Wait for its
+        # reply and only resume if this timer still owns the current session.
+        async with self._send_lock:
+            if self.state is not state:
+                return
+            self._end("completed")
+            if not state.fallback:
+                await self._async_send_resume_quietly("completed")
+        await self.coordinator.async_request_refresh()
 
     # ---- grid charging for a charge (option) ----
 
@@ -606,10 +671,14 @@ class DispatchSession:
         any other way clears the coordinator's flag, so it's left alone then."""
         coordinator = self.coordinator
         async with self._grid_lock:
+            self._grid_release_deferred = False
             if not coordinator.grid_charging_by_dispatch:
                 return
             if self._charging():
                 return  # a new charge needs it
+            if self._pending_charges:
+                self._grid_release_deferred = True
+                return  # the last pending charge rechecks, even on failure
             if coordinator.grid_charging_now() is False:
                 coordinator.set_grid_charging_by_dispatch(False)  # already off
                 return
@@ -735,7 +804,6 @@ class DispatchSession:
 
     async def _async_send_freeze(self, state: DispatchState) -> None:
         """Send a freeze's power now (a renewal, or a reading that moved it)."""
-        power = self._freeze_power(state)
         if not self._renewal_due():
             return  # through the cloud the power follows the readings at renewals only
         age = self._level_age()
@@ -746,26 +814,7 @@ class DispatchSession:
                                 state.freeze)
         else:
             self._stale_logged = False
-        try:
-            async with self._send_lock:
-                if self.state is not state:
-                    return  # ended while waiting for the lock
-                if not self._renewal_due():
-                    return  # a renewal got in first (a reading and the tick together)
-                chunk = self._chunk(state)
-                await self.coordinator.async_send_dispatch(power, chunk)
-                self._mark_sent(chunk)
-            self._failures = 0
-        except HomeAssistantError as err:
-            self._failures += 1
-            _LOGGER.warning("Battery dispatch renewal failed (%s/%s): %s",
-                            self._failures, DISPATCH_MAX_FAILURES, scrub(err))
-            if self._failures >= DISPATCH_MAX_FAILURES and self.state is state:
-                self._end("connection_lost")
-            return
-        if power != state.power_watts:
-            state.power_watts = power
-            self._notify()
+        await self._async_renew(state)
 
     async def _async_stop_at_limit(self, state: DispatchState) -> bool:
         """End the session if the SOC limit is reached; True if it ended."""
@@ -834,19 +883,31 @@ class DispatchSession:
         self.coordinator.sample_loop_lag()
         if not self._renewal_due():
             return
+        await self._async_renew(state)
+
+    async def _async_renew(self, state: DispatchState) -> None:
+        """Renew a fixed dispatch or freeze only while its session is current."""
         try:
             async with self._send_lock:
-                if self.state is not state:
-                    return  # ended while waiting for the lock: don't restart it
+                # The timer may be waiting behind this renewal for the same lock.
+                if self.state is not state or dt_util.utcnow() >= state.ends:
+                    return
                 if not self._renewal_due():
-                    return  # a renewal got in first (a reading and the tick together)
+                    return  # a reading and the tick together
+                # A freeze follows the latest reading, including any that
+                # arrived while this renewal was waiting to send.
+                power = self._freeze_power(state) if state.freeze is not None else state.power_watts
                 chunk = self._chunk(state)
-                await self.coordinator.async_send_dispatch(state.power_watts, chunk)
+                await self.coordinator.async_send_dispatch(power, chunk)
                 self._mark_sent(chunk)
             self._failures = 0
+            if self.state is state and power != state.power_watts:
+                state.power_watts = power
+                self._notify()
         except HomeAssistantError as err:
             self._failures += 1
             _LOGGER.warning("Battery dispatch renewal failed (%s/%s): %s",
                             self._failures, DISPATCH_MAX_FAILURES, scrub(err))
-            if self._failures >= DISPATCH_MAX_FAILURES and self.state is state:
+            # After the deadline the timer owns completion and the final resume.
+            if self._failures >= DISPATCH_MAX_FAILURES and self.state is state and dt_util.utcnow() < state.ends:
                 self._end("connection_lost")
