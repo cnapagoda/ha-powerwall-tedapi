@@ -166,6 +166,7 @@ The response's `status`:
 | `pending` | Tesla doesn't show them yet. The Owner API can take up to 30 minutes; it's checked again after 35 minutes, and a repair appears only if it still doesn't show then. |
 | `mismatch` | A full read-back through the Fleet API shows other rates. A repair says so. |
 | `unchanged` | `only_if_changed` and nothing changed: nothing was sent. |
+| `replaced` | Another tariff was written before this one's read-back finished: the newer write's result counts. |
 
 ## Following dynamic prices
 

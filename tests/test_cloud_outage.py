@@ -179,3 +179,41 @@ def test_two_threads_sign_in_once() -> None:
     assert len(made) == 1 and all(client is made[0] for client in got)
     backend.drop()
     assert backend.get_client() is made[1]
+
+
+def test_a_dropped_client_is_closed_later() -> None:
+    """Another thread may be in the middle of a request through a client
+    that is given up: it is closed after a while, or when the entry unloads."""
+    closed: list[int] = []
+
+    class Client:
+        def __init__(self, number: int) -> None:
+            self.number = number
+
+        def close(self) -> None:
+            closed.append(self.number)
+
+    made: list[Client] = []
+
+    def factory() -> Client:
+        made.append(Client(len(made)))
+        return made[-1]
+
+    backend = cloud_mod.CloudBackend("owner_api", factory)
+    clock = [1000.0]
+    with patch.object(cloud_mod.time, "monotonic", lambda: clock[0]):
+        first = backend.get_client()
+        backend.drop()
+        assert closed == [] and backend.client is None      # still usable by whoever holds it
+        assert backend.get_client() is not first
+        clock[0] += cloud_mod.CLIENT_CLOSE_SECONDS - 1
+        backend.get_client()
+        assert closed == []
+        clock[0] += 1
+        backend.get_client()
+        assert closed == [0]
+        backend.drop()
+        backend.drop()                                       # nothing to give up twice
+        assert closed == [0]
+        backend.drop(now=True)                               # unloading
+        assert closed == [0, 1] and backend._retired == []

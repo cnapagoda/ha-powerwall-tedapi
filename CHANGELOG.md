@@ -17,6 +17,9 @@ A release of fixes for things that go wrong when two actions happen at the same 
 - **Postponing a calibration no longer shows it running again at once.** After **Delay battery calibration**, a reading that still listed the running calibration could turn **Battery calibrating** back on for hours. It now turns on again only if the calibration really goes on or starts again.
 - **MQTT commands no longer run twice after a reload.** If the integration reloaded at the moment MQTT publishing was starting, a command subscription could be left behind.
 - **Importing battery history twice at once imports it once.** Two **Import battery history** calls at the same moment could shift the statistics twice. The second call is now refused as already imported.
+- **Two tariffs written right after each other no longer raise a false repair.** The first write's check could find the second one's rates and report a mismatch. It now answers `replaced`, and the newer write's check counts.
+- **No false "turn on Remote Service Access" repair when a dispatch follows a resume closely.** For firmware that takes battery commands only through Tesla's cloud: the window the integration opens could be closed just as a new dispatch was about to use it. The close and the commands now take turns, and a window in use stays open.
+- **A cloud backup that is signed in again no longer cuts off a write in progress.** The old connection is closed a little later instead of at once.
 - **Two Go off-grid calls at the same moment leave one run.** The second call waits for the first and replaces its run, instead of leaving the first one's reconnect timer behind.
 
 ## 2.14.0

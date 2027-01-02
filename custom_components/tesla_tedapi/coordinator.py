@@ -832,6 +832,7 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._tariff_wanted: dict[str, Any] | None = None
         self._tariff_pending: list[tuple[float, dict[str, Any]]] = []
         self._tariff_check_at: float | None = None
+        self._tariff_writes = 0  # counts set_tariff writes: only the newest one's read-back decides
         self._tariff_last_sent: dict[Any, float] | None = None
         # Settings can be changed over a signed connection, or through the cloud.
         self.control_enabled: bool = self._conn_mode == MODE_V1R or self.cloud_enabled
@@ -878,6 +879,11 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._remote_service_saved: str | None = None
         self._remote_service_closing = False
         self._remote_service_close_failed = False
+        # A command through Tesla's cloud (which may open the window first)
+        # and the close of that window take turns, and the close leaves a
+        # window alone that a dispatch sent since is using.
+        self._remote_service_lock = threading.Lock()
+        self._cloud_dispatch_at: float | None = None
         # When the last battery dispatch command was sent (monotonic): it
         # has run out DISPATCH_CLOUD_CHUNK_SECONDS later at most.
         self._dispatch_sent_at: float | None = None
@@ -2109,11 +2115,18 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     "warnings": warnings}
         backend = await self.hass.async_add_executor_job(self._write_tariff, tou_settings)
         _LOGGER.info("Tesla tariff written through %s", backend.label)
+        self._tariff_writes += 1
+        write = self._tariff_writes
         self._tariff_wanted = wanted
         self._tariff_last_sent = tariff_mod.as_sent(wanted)
         waits = {"full": TARIFF_READBACK_WAITS, "once": (TARIFF_READBACK_ONCE_SECONDS,)}.get(read_back, ())
-        confirmed = await self._read_back_tariff(backend, waits) if waits else False
-        if confirmed:
+        confirmed = await self._read_back_tariff(backend, waits, wanted) if waits else False
+        if write != self._tariff_writes:
+            # Another tariff was written during the read-back: Tesla showing
+            # that one isn't a fault of this one, and its own read-back decides.
+            status = "replaced"
+            _LOGGER.debug("Tesla tariff written through %s was replaced by a newer write", backend.label)
+        elif confirmed:
             status = "confirmed"
             self._tariff_matches()
         elif read_back == "full" and backend.name != BACKEND_OWNER:
@@ -2138,11 +2151,15 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._tariff_pending = [*self._tariff_pending, (time.monotonic(), wanted)][-TARIFF_PENDING_MAX:]
         self._tariff_check_at = self._tariff_pending[0][0] + TARIFF_PENDING_SECONDS
 
-    async def _read_back_tariff(self, backend: CloudBackend, waits: tuple[float, ...]) -> bool:
+    async def _read_back_tariff(self, backend: CloudBackend, waits: tuple[float, ...],
+                                wanted: dict[str, Any]) -> bool:
         """Whether the backend written through shows the wanted rates within
-        the read-back waits."""
+        the read-back waits. Given up when a newer write came."""
+        write = self._tariff_writes
         for wait in waits:
             await asyncio.sleep(wait)
+            if write != self._tariff_writes:
+                return False
             try:
                 # get_client can log in or renew the token: run it in the
                 # executor with the read, not on the event loop.
@@ -2152,7 +2169,7 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 continue
             if isinstance(actual, dict) and actual:
                 self.tariff, self.tariff_backend = actual, backend.label
-                if tariff_mod.same_rates(self._tariff_wanted, tariff_mod.normalize(actual)):
+                if tariff_mod.same_rates(wanted, tariff_mod.normalize(actual)):
                     return True
         return False
 
@@ -2432,8 +2449,10 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         No refusal: a cloud-only entry, which sends every command this way."""
         self._pending_refusal = self._not_granted_error(refusal) if refusal is not None else None
         try:
-            self._remote_service_for_cloud()
-            result = call(self._command_relay())
+            with self._remote_service_lock:
+                self._remote_service_for_cloud()
+                result = call(self._command_relay())
+                self._cloud_dispatch_at = time.monotonic() if kind == "dispatch" and result else None
         except HomeAssistantError:
             raise
         except Exception as err:  # noqa: BLE001
@@ -2530,7 +2549,9 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._command_failed(err, "battery resume")
             raise
         self._command_went(result, "battery resume")
-        # Nothing of ours runs any more: a window opened here isn't needed.
+        # Nothing of ours runs any more: a window opened here isn't needed
+        # (unless a new dispatch goes through the cloud before it's closed).
+        self._cloud_dispatch_at = None
         await self.async_close_remote_service()
         return result
 
@@ -2724,6 +2745,13 @@ class TedapiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     def _close_remote_service(self) -> None:
         """Close the window opened here, if the gateway still reports that
         one. Any other window is left alone."""
+        with self._remote_service_lock:
+            sent = self._cloud_dispatch_at
+            if sent is not None and time.monotonic() - sent <= DISPATCH_CLOUD_CHUNK_SECONDS:
+                return  # a dispatch went through the cloud since the close was asked for
+            self._close_remote_service_now()
+
+    def _close_remote_service_now(self) -> None:
         opened = dt_util.parse_datetime(self.remote_service_opened or "")
         now = dt_util.utcnow()
         if opened is None or opened <= now:

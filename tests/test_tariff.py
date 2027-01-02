@@ -833,3 +833,27 @@ def test_nem3_schedule_has_an_hourly_export_price() -> None:
     over = tariff.schedule(norm, friday, friday + timedelta(hours=2))
     assert [(item["start"].hour, item["sell_period"], item["sell_rate"]) for item in over] == [
         (23, "hour_23_weekday", nem3_price(11, 23, False)), (0, "hour_0_weekend", nem3_price(11, 0, True))]
+
+
+async def test_a_newer_write_during_the_read_back_replaces_the_older(hass: HomeAssistant, fake_powerwall) -> None:
+    """Two tariffs written one right after the other: the first one's
+    read-back finds the second one's rates. That is no fault of the first:
+    it answers "replaced", and no repair comes."""
+    import asyncio  # noqa: PLC0415
+    from unittest.mock import patch  # noqa: PLC0415
+
+    entry = await _setup(hass, {**V1R, **ACCOUNT}, {"tesla_tariff": True})
+    coordinator = entry.runtime_data.coordinator
+    with patch("custom_components.tesla_tedapi.coordinator.TARIFF_READBACK_WAITS", (0.2, 0.2)):
+        first = hass.async_create_task(coordinator.async_set_tariff({"tariff_content_v2": V2}, False))
+        for _ in range(200):
+            if coordinator._tariff_writes == 1:
+                break
+            await asyncio.sleep(0.005)
+        second = await coordinator.async_set_tariff({"tariff_content_v2": V2_LOW}, False)
+        older = await first
+    assert coordinator._tariff_writes == 2
+    assert older["status"] == "replaced" and older["confirmed"] is False
+    assert second["status"] == "confirmed"
+    assert coordinator._tariff_pending == [] and coordinator._tariff_wanted is None
+    assert ir.async_get(hass).async_get_issue(DOMAIN, f"tariff_write_{entry.entry_id}") is None

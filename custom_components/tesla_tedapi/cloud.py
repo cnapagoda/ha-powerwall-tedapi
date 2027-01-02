@@ -40,6 +40,9 @@ _LOGGER = logging.getLogger(__name__)
 LABELS = {BACKEND_OWNER: "Owner API", BACKEND_FLEET: "Tesla Fleet"}
 # How long the reachability check waits for Tesla's server.
 PROBE_TIMEOUT = 5
+# A client given up is closed this long afterwards: longer than any request
+# still running through it takes.
+CLIENT_CLOSE_SECONDS = 120
 
 
 async def async_reachable(hass: HomeAssistant, url: str) -> bool:
@@ -139,6 +142,10 @@ class CloudBackend:
     # and two that start together would each sign in (a second refresh can
     # make the first one's token invalid).
     _signing_in: threading.Lock = field(default_factory=threading.Lock, repr=False)
+    # Clients given up (drop), each with the monotonic time: closed only
+    # after CLIENT_CLOSE_SECONDS, as a request in another thread may still
+    # be using one.
+    _retired: list[tuple[float, Any]] = field(default_factory=list, repr=False)
 
     @property
     def label(self) -> str:
@@ -188,15 +195,36 @@ class CloudBackend:
             renew = getattr(client, "renew_token", None)
             if renew is not None:
                 renew()
-            return client
+            due = self._take_retired(now=False)
+        self._close(due)
+        return client
 
-    def drop(self) -> None:
-        """Make a new client next time (e.g. log in again)."""
+    def drop(self, *, now: bool = False) -> None:
+        """Make a new client next time (e.g. log in again). The old one is
+        closed later: a write in another thread may be in the middle of a
+        request through it. now: close it (and any given up before) at once,
+        when the entry unloads."""
         with self._signing_in:
             client, self.client = self.client, None
-        close = getattr(client, "close", None)
-        if close is not None:
-            close()
+            if client is not None:
+                self._retired.append((time.monotonic(), client))
+            due = self._take_retired(now=now)
+        self._close(due)
+
+    def _take_retired(self, *, now: bool) -> list[Any]:
+        """The clients given up long enough ago to close (all of them: now)."""
+        at = time.monotonic()
+        due = [client for since, client in self._retired if now or at - since >= CLIENT_CLOSE_SECONDS]
+        self._retired = [(since, client) for since, client in self._retired
+                         if not (now or at - since >= CLIENT_CLOSE_SECONDS)]
+        return due
+
+    @staticmethod
+    def _close(clients: list[Any]) -> None:
+        for client in clients:
+            close = getattr(client, "close", None)
+            if close is not None:
+                close()
 
 
 def site_extras(info: dict[str, Any], user_settings: dict[str, Any], components: dict[str, Any],
